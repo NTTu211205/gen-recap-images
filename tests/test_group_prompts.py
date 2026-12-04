@@ -1,6 +1,5 @@
 # Verify short product-specific prompts and complete group coverage.
 
-import json
 import unittest
 
 from src.catalog.product_catalog import build_catalog_plan
@@ -48,16 +47,14 @@ class GroupPromptTests(unittest.TestCase):
             "tên sản phẩm": f"Phone {i}", "category_id": "27",
             "category_name": "Điện thoại", "quantity_sold": i,
         } for i in range(8)}
-        plan = build_catalog_plan(
-            list(catalog), catalog,
-            translate_product=lambda text: json.loads(text)["name"],
-        )
+        plan = build_catalog_plan(list(catalog), catalog)
         category = plan["categories"][0]
         self.assertEqual(len(category["selected_products"]), 8)
         self.assertEqual(category["omitted_count"], 0)
-        self.assertEqual(len(plan["requests"]), 8)
-        self.assertEqual(len(category["request_keys"]), 8)
-        for index, key in enumerate(category["request_keys"]):
-            settings = category["request_settings"][key]
-            self.assertEqual(settings["productcode"], str(7 - index))
-            self.assertEqual(plan["requests"][key]["n"], 1)
+        self.assertEqual(len(plan["requests"]), 3)
+        self.assertEqual(len(category["request_keys"]), 3)
+        key = category["request_keys"][0]
+        settings = category["request_settings"][key]
+        self.assertEqual(settings["productcode"], "7")
+        self.assertEqual(len(settings["productcodes"]), 3)
+        self.assertEqual(plan["requests"][key]["n"], 1)

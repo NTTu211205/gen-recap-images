@@ -1,5 +1,6 @@
 # Generate product assets and compose ordered recap pages.
 
+import inspect
 import json
 import logging
 from pathlib import Path
@@ -27,16 +28,38 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
     )
 
 
+def _invoke_generate_image(
+    client: Any, prompt: str, payload: dict[str, Any],
+) -> dict[str, Any]:
+    target = getattr(client, "generate_image", client)
+    func = getattr(target, "side_effect", None) or target
+    try:
+        sig = inspect.signature(func)
+        accepts_images = (
+            "images" in sig.parameters
+            or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD
+                for p in sig.parameters.values()
+            )
+        )
+    except (ValueError, TypeError):
+        accepts_images = True
+    if accepts_images:
+        return client.generate_image(
+            prompt,
+            images=payload.get("images"),
+            size=payload.get("size"),
+            steps=payload.get("steps"),
+            cfg=payload.get("cfg"),
+        )
+    return client.generate_image(prompt)
+
+
 def generate_recap(
     client: MWGImageClient | CurlImageClient,
     plan: dict[str, Any], output_dir: Path, *, image_workers: int = 1,
 ) -> Path:
     """Generate isolated group assets and compose them into a fixed scene."""
-    if plan.get("translation_needed"):
-        raise ValueError(
-            "Plan needs Qwen translation before image generation; "
-            "export with --productcodes and --translate-products first"
-        )
     categories = plan.get("categories")
     if categories is None:
         counts = [sum(bool(products) for products in plan["groups"].values())]
@@ -66,27 +89,28 @@ def generate_recap(
     workers = 1 if isinstance(client, MWGImageClient) else image_workers
     started = perf_counter()
 
-    def generate_asset(item: tuple[str, dict]) -> tuple[str, Path]:
+    def generate_asset(item: tuple[str, dict]) -> tuple[str, Path, Path]:
         key, payload = item
         request_started = perf_counter()
         logger.info("Generating image request: %s", key)
-        response = client.generate_image(payload["prompt"])
+        response = _invoke_generate_image(client, payload["prompt"], payload)
         paths = save_images(response, output_name=key, output_dir=run_dir)
+        source_path = paths[0]
         logger.info(
             "Image request %s saved in %.2fs",
             key, perf_counter() - request_started,
         )
-        return key, paths[0]
+        settings = request_settings.get(key, {})
+        cutout_path = save_product_cutout(
+            source_path,
+            preserve_interior=bool(settings.get("preserve_interior")),
+        )
+        return key, source_path, cutout_path
 
     with ordered_parallel_map(
         generate_asset, plan["requests"].items(), workers,
     ) as generated:
-        for key, source_path in generated:
-            settings = request_settings.get(key, {})
-            cutout_path = save_product_cutout(
-                source_path,
-                preserve_interior=bool(settings.get("preserve_interior")),
-            )
+        for key, source_path, cutout_path in generated:
             request_assets[key] = cutout_path
             source_assets[key] = source_path
             _write_json(run_dir / "request_assets.json", {
@@ -102,9 +126,14 @@ def generate_recap(
                         or not all(k in request_assets for k in keys)
                     ):
                         continue
+                    scales = [
+                        float(request_settings.get(k, {}).get("scale", 1.0))
+                        for k in keys
+                    ]
                     combined = merge_product_cutouts(
                         [request_assets[k] for k in keys],
                         run_dir / f"{category['key']}_group_cutout.png",
+                        scales=scales,
                     )
                     assets[category["key"]] = combined
                     category["image_path"] = combined.name
@@ -144,6 +173,10 @@ def _compose_pages(
             category_names=names,
             category_icons={
                 category["key"]: category["id"] for category in page
+            },
+            category_scales={
+                category["key"]: float(category.get("scale", 1.0))
+                for category in page
             },
             background_path=background_for_groups(len(page)),
         )

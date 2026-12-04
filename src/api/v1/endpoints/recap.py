@@ -1,60 +1,60 @@
-# Accept product codes and return the completed recap as a PNG file.
+# Render an animated MWG intro image (rising stars) via Playwright as base64.
+# The legacy productcodes recap pipeline is temporarily disconnected.
 
 import logging
 from typing import Annotated
 
 import requests
-from fastapi import APIRouter, Body, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 
-from src.api.dependencies import get_recap_service
-from src.schemas.recap import ErrorResponse, ProductCode
-from src.services.recap_service import (
-    ProductSelectionError, RecapBusyError, RecapService,
+from src.api.dependencies import get_intro_recap_service
+from src.schemas.recap import (
+    ErrorResponse, IntroRecapRequest, IntroRecapResponse,
 )
+from src.services.intro_recap_service import IntroRecapService
+from src.services.recap_service import RecapBusyError
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Recap"])
 
 
 @router.post(
-    "/recap", response_class=FileResponse,
-    summary="Generate a final shopping recap image",
+    "/recap",
+    response_model=IntroRecapResponse,
+    summary="Generate an animated intro recap image with rising stars",
     description=(
-        "Accept 1-50 product codes as strings. Wait for generation and return "
-        "an inline PNG image. If the recap has multiple pages, stack them "
-        "vertically into one image. No automatic upstream retries."
+        "Temporarily bypasses the legacy product-code recap pipeline. "
+        "Uses Playwright to animate the extracted star icons moving upward "
+        "over the blank purple background with the 3D shopping cart and "
+        "Dancing Script typography, returning an animated WebP (or GIF) "
+        "encoded as base64 JSON. Request body is optional."
     ),
     responses={
-        200: {
-            "description": "Final recap PNG",
-            "content": {"image/png": {
-                "schema": {"type": "string", "format": "binary"},
-            }},
-        },
-        422: {"model": ErrorResponse, "description": "Invalid product codes"},
         500: {"model": ErrorResponse, "description": "Local generation error"},
-        502: {"model": ErrorResponse, "description": "MWG generation failed"},
+        502: {"model": ErrorResponse, "description": "Upstream error"},
         503: {"model": ErrorResponse, "description": "Generation is busy"},
-        504: {"model": ErrorResponse, "description": "MWG request timed out"},
+        504: {"model": ErrorResponse, "description": "Request timed out"},
     },
 )
 def generate_image(
-    productcodes: Annotated[list[ProductCode], Body(
-        min_length=1, max_length=50,
-        examples=[["0164779000163", "0164779000164"]],
-        description="Use strings to preserve leading zeroes in product codes.",
-    )],
-    service: Annotated[RecapService, Depends(get_recap_service)],
-) -> FileResponse:
-    """Run blocking network and inference work in FastAPI's thread pool."""
+    response: Response,
+    service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
+    payload: Annotated[IntroRecapRequest | None, Body()] = None,
+) -> IntroRecapResponse:
+    """Run blocking Playwright capture and animation encoding off-loop."""
+    req = payload or IntroRecapRequest()
     try:
-        path = service.generate(productcodes)
-    except ProductSelectionError as error:
-        raise HTTPException(422, detail={
-            "message": "Some codes are missing or unsupported",
-            "products": error.excluded,
-        }) from None
+        result = service.generate(
+            title=req.title,
+            subtitle_line1=req.subtitle_line1,
+            subtitle_line2=req.subtitle_line2,
+            size=req.size,
+            output_format=req.output_format,
+            frames=req.frames,
+            fps=req.fps,
+            include_stars=req.include_stars,
+            include_cart=req.include_cart,
+        )
     except RecapBusyError:
         raise HTTPException(
             503, "A recap is already being generated; try again later",
@@ -68,8 +68,12 @@ def generate_image(
     except Exception as error:
         logger.error("Recap generation failed (%s)", type(error).__name__)
         raise HTTPException(500, "Recap generation failed") from None
-    return FileResponse(
-        path, media_type="image/png", filename="recap_final.png",
-        content_disposition_type="inline",
-        headers={"Cache-Control": "no-store"},
+
+    response.headers["Cache-Control"] = "no-store"
+    return IntroRecapResponse(
+        image_base64=result.image_base64,
+        mime_type=result.mime_type,
+        data_uri=result.data_uri,
+        is_animated=result.is_animated,
+        frames=result.frames,
     )

@@ -10,17 +10,24 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.v1.router import api_router
 from src.core.config import settings
-from src.services.recap_service import RecapService
+from src.services.intro_recap_service import IntroRecapService
+# Legacy full recap pipeline temporarily disconnected:
+# from src.services.recap_service import RecapService
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.recap_service = await run_in_threadpool(
-        RecapService.from_settings, settings,
+    service = await run_in_threadpool(
+        IntroRecapService.from_settings, settings,
     )
+    app.state.intro_recap_service = service
+    app.state.recap_service = None
     try:
         yield
     finally:
+        if service is not None:
+            await run_in_threadpool(service.close)
+        app.state.intro_recap_service = None
         app.state.recap_service = None
 
 
@@ -32,10 +39,9 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[],
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_origins=["http://localhost:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 app.include_router(api_router, prefix="/api")
 

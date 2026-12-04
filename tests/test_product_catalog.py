@@ -27,18 +27,21 @@ class ProductCatalogTests(unittest.TestCase):
             "001": {"tên sản phẩm": "Loa Marshall", "category_id": "132"},
             "002": {"tên sản phẩm": "Tai nghe Sony", "category_id": "133"},
         }
-        plan = build_catalog_plan(
-            list(catalog), catalog,
-            translate_product=lambda text: json.loads(text)["name"],
-        )
-        settings = {
-            option["productcode"]: option["preserve_interior"]
+        plan = build_catalog_plan(list(catalog), catalog)
+        products = {
+            p["productcode"]: p["preserve_interior"]
+            for category in plan["categories"]
+            for p in category["selected_products"]
+        }
+        self.assertEqual(products, {"001": True, "002": False})
+        group_setting = next(
+            option["preserve_interior"]
             for category in plan["categories"]
             for option in category["request_settings"].values()
-        }
-        self.assertEqual(settings, {"001": True, "002": False})
+        )
+        self.assertTrue(group_setting)
 
-    def test_parallel_translation_preserves_plan_and_deduplicates_codes(self):
+    def test_plan_preserves_and_deduplicates_codes(self):
         catalog = {
             "001": {
                 "tên sản phẩm": "Phone A", "category_id": "27",
@@ -49,28 +52,9 @@ class ProductCatalogTests(unittest.TestCase):
                 "quantity_sold": 10,
             },
         }
-        second_done = Event()
-        calls = []
-
-        def translate(text):
-            name = json.loads(text)["name"]
-            calls.append(name)
-            if name == "Phone A":
-                self.assertTrue(second_done.wait(2))
-            else:
-                second_done.set()
-            return name
-
-        parallel = build_catalog_plan(
-            ["001", "002", "001"], catalog,
-            translate_product=translate, translation_workers=2,
-        )
-        sequential = build_catalog_plan(
-            ["001", "002", "001"], catalog,
-            translate_product=lambda text: json.loads(text)["name"],
-        )
-        self.assertEqual(parallel, sequential)
-        self.assertCountEqual(calls, ["Phone A", "Phone B"])
+        plan = build_catalog_plan(["001", "002", "001"], catalog)
+        self.assertEqual(len(plan["requests"]), 1)
+        self.assertEqual(len(plan["categories"][0]["selected_products"]), 2)
 
     def test_parallel_images_keep_group_identity_when_completed_out_of_order(
         self,
@@ -137,18 +121,19 @@ class ProductCatalogTests(unittest.TestCase):
         } for code in "abcd"}
         plan = build_catalog_plan(
             ["a", "a", "b", "c", "d"], catalog,
-            translate_product=lambda text: json.loads(text)["name"],
         )
         category = plan["categories"][0]
         self.assertEqual([
             product["productcode"] for product in category["selected_products"]
         ], ["a", "b", "c", "d"])
         self.assertEqual(category["omitted_count"], 0)
+        descriptions = "\n".join(plan["groups"][category["key"]])
+        self.assertIn("Phone D", descriptions)
         prompt = "\n".join(
             plan["requests"][key]["prompt"] for key in category["request_keys"]
         )
-        self.assertIn("Phone D", prompt)
-        self.assertEqual(len(plan["requests"]), 4)
+        self.assertIn("Điện thoại", prompt)
+        self.assertEqual(len(plan["requests"]), 2)
 
     def test_layout_keeps_image_key_and_category_name_together(self):
         for count in range(1, 9):
@@ -214,7 +199,6 @@ class ProductCatalogTests(unittest.TestCase):
         } for index in range(9)}
         plan = build_catalog_plan(
             list(catalog), catalog,
-            translate_product=lambda text: json.loads(text)["name"],
             category_groups=category_groups,
         )
         # Request order must not control label placement.
@@ -348,7 +332,9 @@ class ProductCatalogTests(unittest.TestCase):
                     generate_recap(client, plan, root, image_workers=2)
             compose.assert_not_called()
             run_dir = next(root.glob("recap_*"))
-            saved = list(run_dir.glob("b_*.png"))
+            saved = [
+                p for p in run_dir.glob("b_*.png") if "_cutout" not in p.name
+            ]
             self.assertEqual(len(saved), 1)
             self.assertEqual(saved[0].read_bytes(), data.getvalue())
         self.assertEqual(client.generate_image.call_count, 2)
@@ -376,14 +362,9 @@ class ProductCatalogTests(unittest.TestCase):
             "tên sản phẩm": f"Product {i}", "category_id": "27",
             "category_name": "Điện thoại",
         } for i in range(10)}
-        plan = build_catalog_plan(
-            list(catalog), catalog,
-            translate_product=lambda text: (
-                json.loads(text)["name"] + " detail" * 110
-            ),
-        )
+        plan = build_catalog_plan(list(catalog), catalog)
         category = plan["categories"][0]
-        self.assertGreater(len(category["request_keys"]), 1)
+        self.assertEqual(len(category["request_keys"]), 4)
         image = Image.new("RGBA", (100, 100))
         ImageDraw.Draw(image).rectangle((25, 15, 75, 85), fill="red")
         data = io.BytesIO()
