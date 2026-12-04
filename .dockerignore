@@ -9,4 +9,6 @@
 **/*.py[cod]
 output
 tests
+db
+docker-compose.yml
 .DS_Store

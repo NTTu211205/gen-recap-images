@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mwg-recap-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mwg_recap}
+      POSTGRES_USER: ${POSTGRES_USER:-mwg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mwg_secret}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - mwg-recap-pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-mwg} -d ${POSTGRES_DB:-mwg_recap}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  adminer:
+    image: adminer:latest
+    container_name: mwg-recap-adminer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+      ADMINER_DESIGN: nette
+    ports:
+      - "${ADMINER_PORT:-8081}:8080"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mwg-videorecap:local
+    container_name: mwg-videorecap-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mwg}:${POSTGRES_PASSWORD:-mwg_secret}@postgres:5432/${POSTGRES_DB:-mwg_recap}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - mwg-recap-output:/app/output
+    stop_grace_period: 180s
+
+volumes:
+  mwg-recap-pgdata:
+    name: mwg-recap-pgdata
+  mwg-recap-output:
+    name: mwg-videorecap-output

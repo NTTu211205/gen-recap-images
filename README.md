@@ -114,7 +114,43 @@ tests/
 `api` phụ thuộc `services`; service dùng `catalog`, `clients` và `imaging`.
 API và CLI gọi chung pipeline; pipeline không phụ thuộc endpoint hay CLI.
 
-## Chạy bằng Docker
+## Chạy bằng Docker Compose (1 lệnh toàn bộ dự án)
+
+Chạy toàn bộ hệ thống gồm **FastAPI (`api`)**, **PostgreSQL 16 (`postgres`)** đã tự động tạo 4 bảng (`customers`, `products`, `orders`, `order_details`) + nạp dữ liệu từ `data/KH_1053047337.xlsx`, và **Adminer (`adminer`)** bằng một lệnh tại thư mục `MWG-VideoRecap`:
+
+```bash
+docker compose up -d --build
+```
+
+Các cổng mặc định (có thể đổi trong `.env`):
+
+| Service | URL / Kết nối | Biến cấu hình |
+| --- | --- | --- |
+| FastAPI (Swagger) | <http://localhost:8000/api/docs> | `APP_PORT=8000` |
+| Adminer (DB UI) | <http://localhost:8081> | `ADMINER_PORT=8081` |
+| PostgreSQL | `localhost:5432` (`db=mwg_recap`, `user=mwg`, `pass=mwg_secret`) | `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
+
+Đăng nhập Adminer tại <http://localhost:8081>:
+- **System**: `PostgreSQL`
+- **Server**: `postgres`
+- **Username**: `mwg`
+- **Password**: `mwg_secret`
+- **Database**: `mwg_recap`
+
+Nạp thêm / cập nhật dữ liệu từ file Excel khác (idempotent):
+
+```bash
+python3 db/import_excel.py data/KH_1053047337.xlsx | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U mwg -d mwg_recap
+```
+
+Dừng toàn bộ hệ thống:
+
+```bash
+docker compose down        # giữ dữ liệu DB và output
+docker compose down -v     # xóa cả volume DB để init lại từ đầu
+```
+
+## Chạy bằng Docker (độc lập)
 
 Chạy các lệnh bên dưới tại thư mục gốc project. Máy cần Docker Engine hoặc
 Docker Desktop đang hoạt động; kiểm tra bằng `docker info`. Không cần cài
