@@ -24,6 +24,34 @@ services:
       retries: 10
       start_period: 5s
 
+  # Re-applies db/init/*.sql on every `docker compose up`. The postgres image
+  # only runs them for an empty volume; all scripts are idempotent upserts,
+  # so an existing volume also gets new columns, catalog and image links.
+  db-migrate:
+    image: postgres:16-alpine
+    container_name: mwg-recap-db-migrate
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-mwg_recap}
+      PGUSER: ${POSTGRES_USER:-mwg}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-mwg_secret}
+      PGOPTIONS: "-c client_min_messages=warning"
+    volumes:
+      - ./db/init:/init:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        for f in /init/*.sql; do
+          echo "Applying $$f"
+          psql -v ON_ERROR_STOP=1 -q -f "$$f"
+        done
+        psql -At -c "SELECT 'products: ' || COUNT(*) || ', with url_image: ' || COUNT(url_image) FROM products"
+
   adminer:
     image: adminer:latest
     container_name: mwg-recap-adminer
@@ -47,6 +75,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     env_file:
       - .env
     environment:

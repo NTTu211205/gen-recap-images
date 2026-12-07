@@ -1,10 +1,9 @@
-# Render animated MWG recap slides via Playwright and return base64 JSON.
-# All visual/spending options are configured via .env; endpoint is GET.
+# Return the 4 animated recap slides (SVG) for a customer as base64 JSON.
+# Slide text is configured via .env; metrics come from PostgreSQL.
 
 import logging
 from typing import Annotated
 
-import requests
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 
 from src.api.dependencies import get_intro_recap_service
@@ -15,8 +14,9 @@ from src.db.orders_repository import (
 from src.schemas.recap import (
     ErrorResponse, IntroRecapResponse, RecapImageItem,
 )
-from src.services.intro_recap_service import IntroRecapService
-from src.services.recap_service import RecapBusyError
+from src.services.intro_recap_service import (
+    IntroRecapService, RecapBusyError,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Recap"])
@@ -27,9 +27,10 @@ router = APIRouter(tags=["Recap"])
     response_model=IntroRecapResponse,
     summary="Generate animated recap images for a customer",
     description=(
-        "Render the animated MWG recap slides (`image_1`, `image_2`, "
-        "`image_3`, `image_4`, `image_5`) as self-contained animated SVG "
-        "(`image/svg+xml`, or `webp`/`gif` via `.env`) with live spending, "
+        "Render the animated MWG recap slides (`image_1` intro, "
+        "`image_2` summary, `image_3` top chain, `image_4` outro) as "
+        "self-contained animated SVG "
+        "(`image/svg+xml`) with live spending, "
         "discount, and top visited store chain queried from PostgreSQL "
         "`orders`, returning all images encoded as base64 JSON."
     ),
@@ -37,12 +38,10 @@ router = APIRouter(tags=["Recap"])
         404: {"model": ErrorResponse, "description": "Customer not found"},
         422: {"model": ErrorResponse, "description": "Invalid customerId"},
         500: {"model": ErrorResponse, "description": "Local generation error"},
-        502: {"model": ErrorResponse, "description": "Upstream error"},
         503: {
             "model": ErrorResponse,
             "description": "Service busy or database unavailable",
         },
-        504: {"model": ErrorResponse, "description": "Request timed out"},
     },
 )
 def generate_image(
@@ -59,7 +58,7 @@ def generate_image(
     response: Response,
     service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
 ) -> IntroRecapResponse:
-    """Run blocking Playwright capture and animation encoding off-loop."""
+    """Build the SVG slides in the threadpool (DB query is blocking)."""
     try:
         result = service.generate(customerId)
     except CustomerNotFoundError:
@@ -72,11 +71,6 @@ def generate_image(
             503, "A recap is already being generated; try again later",
             headers={"Retry-After": "5"},
         ) from None
-    except requests.Timeout:
-        raise HTTPException(504, "MWG generation timed out") from None
-    except (requests.RequestException, ValueError) as error:
-        logger.warning("MWG generation failed (%s)", type(error).__name__)
-        raise HTTPException(502, "MWG generation failed") from None
     except Exception as error:
         logger.error("Recap generation failed (%s)", type(error).__name__)
         raise HTTPException(500, "Recap generation failed") from None

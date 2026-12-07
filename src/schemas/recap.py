@@ -1,13 +1,8 @@
 # Define the public recap output types and JSON error response.
 
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import BaseModel, StringConstraints
-
-ProductCode = Annotated[str, StringConstraints(
-    strict=True, strip_whitespace=True, min_length=1, max_length=32,
-    pattern=r"^[0-9]+$",
-)]
+from pydantic import BaseModel
 
 
 class RecapImageItem(BaseModel):

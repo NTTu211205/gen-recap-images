@@ -1,9 +1,9 @@
-# Generate self-contained animated SVG slides (image/svg+xml) with pure CSS.
+# Generate the 4 self-contained animated SVG recap slides with pure CSS.
 # Zero JavaScript is used so animations run natively inside <img src="...">:
 # - Slide 1 (image_1): infinite rising stars/MWG coins (randomly
 #   alternating) + oscillating yellow droplets.
 # - Slide 2 (image_2): one-shot count-up numbers (freeze forever) + infinite
-#   rising stars, twinkling calendar sparkle, and floating brand pills.
+#   rising stars/coins, twinkling calendar sparkle, floating brand pills.
 
 from __future__ import annotations
 
@@ -17,12 +17,79 @@ import unicodedata
 
 from PIL import Image, ImageFont
 
-from src.imaging.intro_animation import (
-    RISING_STAR_SPECS,
-    STATIC_ACCENT_ICONS,
-    SUMMARY_BRAND_LAYOUT,
-    _parse_counter_spec,
+# Anchored corner/accent icons (icon_file, cx_ratio, cy_ratio, width_ratio)
+STATIC_ACCENT_ICONS: tuple[tuple[str, float, float, float], ...] = (
+    ("yellow_droplets.png", 0.870, 0.180, 0.120),
 )
+
+# Rising stars & sparkles: (icon_file, cx, start_cy, width_ratio, phase, sway)
+StarSpec = tuple[str, float, float, float, float, float]
+BrandSpec = tuple[str, float, float, float, float]
+
+# Staggered brand pill layout: (filename, cx, cy, width_ratio, float_phase)
+SUMMARY_BRAND_LAYOUT: tuple[BrandSpec, ...] = (
+    ("dienmayxanh.png", 0.515, 0.432, 0.255, 0.00),
+    ("avakids.png", 0.210, 0.476, 0.255, 0.14),
+    ("thegioididong.png", 0.755, 0.498, 0.255, 0.28),
+    ("bachhoaxanh.png", 0.385, 0.538, 0.255, 0.42),
+    ("topzone.png", 0.675, 0.568, 0.255, 0.57),
+    ("erablue.png", 0.275, 0.614, 0.255, 0.71),
+    ("ankhang.png", 0.655, 0.632, 0.255, 0.86),
+)
+
+RISING_STAR_SPECS: tuple[StarSpec, ...] = (
+    ("star_4point_lavender.png", 0.104, 0.193, 0.082, 0.00, 0.008),
+    ("star_4point_lavender.png", 0.172, 0.150, 0.050, 0.15, -0.006),
+    ("star_4point_lavender.png", 0.122, 0.453, 0.064, 0.30, 0.007),
+    ("star_4point_lavender.png", 0.727, 0.498, 0.068, 0.45, -0.008),
+    ("star_4point_lavender.png", 0.922, 0.404, 0.028, 0.60, 0.005),
+    ("star_4point_lavender.png", 0.370, 0.483, 0.030, 0.72, -0.005),
+    ("star_4point_lavender.png", 0.095, 0.355, 0.024, 0.85, 0.006),
+    ("star_4point_lavender.png", 0.788, 0.256, 0.022, 0.22, -0.005),
+    ("star_4point_lavender.png", 0.240, 0.760, 0.048, 0.55, 0.007),
+    ("star_4point_lavender.png", 0.840, 0.700, 0.042, 0.12, -0.006),
+    ("star_4point_yellow.png", 0.892, 0.440, 0.064, 0.35, -0.008),
+    ("star_4point_yellow.png", 0.145, 0.690, 0.044, 0.80, 0.007),
+    ("star_5point_pink.png", 0.514, 0.149, 0.040, 0.18, 0.006),
+    ("star_5point_pink.png", 0.659, 0.168, 0.030, 0.64, -0.006),
+    ("star_5point_pink.png", 0.610, 0.780, 0.036, 0.40, 0.005),
+    ("dot_lavender.png", 0.080, 0.427, 0.035, 0.10, 0.005),
+    ("dot_lavender.png", 0.644, 0.123, 0.022, 0.25, -0.004),
+    ("dot_lavender.png", 0.338, 0.177, 0.017, 0.42, 0.004),
+    ("dot_lavender.png", 0.436, 0.126, 0.014, 0.58, -0.004),
+    ("dot_lavender.png", 0.268, 0.460, 0.016, 0.74, 0.004),
+    ("dot_lavender.png", 0.242, 0.480, 0.013, 0.88, -0.004),
+    ("dot_lavender.png", 0.274, 0.506, 0.020, 0.33, 0.005),
+    ("dot_lavender.png", 0.724, 0.548, 0.020, 0.51, -0.005),
+    ("dot_lavender.png", 0.778, 0.580, 0.015, 0.67, 0.004),
+    ("dot_lavender.png", 0.924, 0.312, 0.013, 0.91, -0.004),
+    ("dot_lavender.png", 0.360, 0.830, 0.018, 0.17, 0.005),
+    ("dot_lavender.png", 0.690, 0.840, 0.022, 0.79, -0.005),
+)
+
+
+def _parse_counter_spec(
+    raw: str,
+    *,
+    start_p: float,
+    end_p: float,
+) -> dict[str, object]:
+    """Parse a formatted integer string into JS count-up animation config."""
+    text = raw.strip()
+    digits = text.replace(".", "").replace(",", "")
+    if digits.isdigit():
+        sep = "." if "." in text else ("," if "," in text else "")
+        target: int | None = int(digits)
+    else:
+        sep = ""
+        target = None
+    return {
+        "target": target,
+        "separator": sep,
+        "finalText": text,
+        "startP": start_p,
+        "endP": end_p,
+    }
 
 
 @lru_cache(maxsize=64)
@@ -529,6 +596,8 @@ def build_summary_svg(
             opacity_mult=0.62,
             y_min=0.02,
             y_max=0.88,
+            swap_icons=COIN_ICON_MAP,
+            seed=2,
         )
 
     # Calendar geometry
@@ -809,136 +878,6 @@ def build_summary_svg(
         font-size="{label_px}"
         font-weight="600">Tiết kiệm số tiền lên tới</text>
 {save_counter_markup}
-</svg>
-"""
-
-
-def build_products_svg(
-    *,
-    width: int,
-    height: int,
-    background_path: Path,
-    icons_dir: Path,
-    title_font_path: Path,
-    subtitle_font_path: Path,
-    title_line1: str = "Cùng nhìn lại các sản",
-    title_line2: str = "phẩm tiêu biểu",
-    title_line3: str = "bạn đã mua",
-    include_stars: bool = True,
-) -> str:
-    """Build Slide 3 (image_3): featured products showcase base template."""
-    bg_uri = _cached_data_uri(str(background_path), "image/png")
-    logo_path = icons_dir / "mwg_logo.png"
-    logo_uri = _cached_data_uri(str(logo_path), "image/png")
-    logo_ratio = _cached_image_ratio(str(logo_path))
-
-    bold_font_uri = _cached_data_uri(str(title_font_path), "font/ttf")
-    semi_font_uri = _cached_data_uri(str(subtitle_font_path), "font/ttf")
-
-    stars_defs, stars_css, stars_markup = ("", "", "")
-    if include_stars:
-        coin_specs = tuple(
-            (COIN_ICON_MAP.get(name, name), cx_, cy_, w_ * 1.25, ph, sw)
-            for name, cx_, cy_, w_, ph, sw in RISING_STAR_SPECS[::2]
-        )
-        stars_defs, stars_css, stars_markup = _build_stars_defs_and_markup(
-            specs=coin_specs,
-            icons_dir=icons_dir,
-            width=width,
-            height=height,
-            scale_factor=0.80,
-            duration_s=7.2,
-            opacity_mult=0.95,
-            y_min=0.02,
-            y_max=0.88,
-        )
-
-    max_w = width * 0.90
-    t1 = title_line1.strip()
-    t2 = title_line2.strip()
-    t3 = title_line3.strip()
-    base_px = round(width * 0.104)
-    t1_px = _fit_font_size(t1, title_font_path, base_px, max_w)
-    t2_px = _fit_font_size(t2, title_font_path, base_px, max_w)
-    t3_px = _fit_font_size(t3, title_font_path, base_px, max_w)
-
-    cx = width / 2
-    logo_w = width * 0.270
-    logo_h = logo_w * logo_ratio
-    logo_x = cx - logo_w / 2
-    logo_y = height * 0.088 - logo_h / 2
-
-    t1_y = height * 0.135 + t1_px * 0.86
-    t2_y = height * 0.205 + t2_px * 0.86
-    t3_y = height * 0.275 + t3_px * 0.86
-
-    t1_esc = html_lib.escape(t1)
-    t2_esc = html_lib.escape(t2)
-    t3_esc = html_lib.escape(t3)
-
-    return f"""<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg"
-     viewBox="0 0 {width} {height}" width="{width}" height="{height}">
-  <defs>
-    <filter id="logo-glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="2" stdDeviation="5"
-                    flood-color="#ffce28" flood-opacity="0.28" />
-    </filter>
-    <filter id="text-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="blur1" />
-      <feFlood flood-color="#ebe1ff" flood-opacity="0.80" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="blur2" />
-      <feFlood flood-color="#bed2ff" flood-opacity="0.48" result="col2" />
-      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
-      <feMerge>
-        <feMergeNode in="glow2" />
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-{stars_defs}
-  </defs>
-  <style><![CDATA[
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{bold_font_uri}') format('truetype');
-    font-weight: 700;
-    font-style: normal;
-  }}
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{semi_font_uri}') format('truetype');
-    font-weight: 600;
-    font-style: normal;
-  }}
-  .script-text {{
-    fill: #ffffff;
-    font-family: 'DancingScript', cursive;
-    text-anchor: middle;
-    filter: url(#text-glow);
-  }}
-{stars_css}
-  ]]></style>
-
-  <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
-         preserveAspectRatio="none" />
-  <g id="stars-layer">
-{stars_markup}
-  </g>
-
-  <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
-         width="{logo_w:.1f}" height="{logo_h:.1f}"
-         filter="url(#logo-glow)" />
-
-  <text class="script-text" x="{cx:.1f}" y="{t1_y:.1f}"
-        font-size="{t1_px}" font-weight="700">{t1_esc}</text>
-  <text class="script-text" x="{cx:.1f}" y="{t2_y:.1f}"
-        font-size="{t2_px}" font-weight="700">{t2_esc}</text>
-  <text class="script-text" x="{cx:.1f}" y="{t3_y:.1f}"
-        font-size="{t3_px}" font-weight="700">{t3_esc}</text>
-
-  <g id="products-showcase"></g>
 </svg>
 """
 
@@ -1676,8 +1615,8 @@ def build_top_brand_svg(
     brand_filename: str = "store_dienmayxanh.png",
     brand_label: str = "Điện máy XANH",
     visit_count: int = 12,
-    title_line1: str = "Địa điểm được bạn ghé",
-    title_line2: str = "thăm nhiều nhất",
+    title_line1: str = "Chuỗi cửa hàng được bạn",
+    title_line2: str = "mua nhiều nhất",
     include_stars: bool = True,
 ) -> str:
     """Build Slide 4 (image_4): customer's most-visited 3D MWG store icon."""
@@ -1710,6 +1649,8 @@ def build_top_brand_svg(
             opacity_mult=0.65,
             y_min=0.02,
             y_max=0.88,
+            swap_icons=COIN_ICON_MAP,
+            seed=4,
         )
 
     max_w = width * 0.90
@@ -1774,7 +1715,7 @@ def build_top_brand_svg(
             f"{visit_counter}\n"
             f'  <text class="script-text" x="{cx:.1f}" '
             f'y="{visit_lbl_y:.1f}" font-size="{visit_lbl_px}" '
-            f'font-weight="600">lần ghé thăm</text>'
+            f'font-weight="600">đơn hàng</text>'
         )
 
     t1_esc = html_lib.escape(t1)
