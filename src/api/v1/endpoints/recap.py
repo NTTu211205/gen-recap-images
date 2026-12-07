@@ -1,8 +1,9 @@
-# Return the 4 animated recap slides (SVG) for a customer as base64 JSON.
+# Return a customer's 4 animated recap slides: SVG data URIs or one GIF.
 # Slide text is configured via .env; metrics come from PostgreSQL.
 
 import logging
-from typing import Annotated
+from collections.abc import Callable
+from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 
@@ -21,46 +22,32 @@ from src.services.intro_recap_service import (
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Recap"])
 
-
-@router.get(
-    "/recap/{customerId}",
-    response_model=IntroRecapResponse,
-    summary="Generate animated recap images for a customer",
-    description=(
-        "Render the animated MWG recap slides (`image_1` intro, "
-        "`image_2` summary, `image_3` top chain, `image_4` outro) as "
-        "self-contained animated SVG "
-        "(`image/svg+xml`) with live spending, "
-        "discount, and top visited store chain queried from PostgreSQL "
-        "`orders`, returning all images encoded as base64 JSON."
+T = TypeVar("T")
+CustomerId = Annotated[
+    str,
+    Path(
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_-]+$",
+        examples=["1053047337"],
+        description="Customer identifier.",
     ),
-    responses={
-        404: {"model": ErrorResponse, "description": "Customer not found"},
-        422: {"model": ErrorResponse, "description": "Invalid customerId"},
-        500: {"model": ErrorResponse, "description": "Local generation error"},
-        503: {
-            "model": ErrorResponse,
-            "description": "Service busy or database unavailable",
-        },
+]
+ERROR_RESPONSES = {
+    404: {"model": ErrorResponse, "description": "Customer not found"},
+    422: {"model": ErrorResponse, "description": "Invalid customerId"},
+    500: {"model": ErrorResponse, "description": "Local generation error"},
+    503: {
+        "model": ErrorResponse,
+        "description": "Service busy or database unavailable",
     },
-)
-def generate_image(
-    customerId: Annotated[
-        str,
-        Path(
-            min_length=1,
-            max_length=64,
-            pattern=r"^[A-Za-z0-9_-]+$",
-            examples=["1053047337"],
-            description="Customer identifier.",
-        ),
-    ],
-    response: Response,
-    service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
-) -> IntroRecapResponse:
-    """Build the SVG slides in the threadpool (DB query is blocking)."""
+}
+
+
+def _run_safely(generate: Callable[[str], T], customer_id: str) -> T:
+    """Map service errors to HTTP errors without leaking their messages."""
     try:
-        result = service.generate(customerId)
+        return generate(customer_id)
     except CustomerNotFoundError:
         raise HTTPException(404, "Customer not found") from None
     except DatabaseConnectionError:
@@ -75,6 +62,28 @@ def generate_image(
         logger.error("Recap generation failed (%s)", type(error).__name__)
         raise HTTPException(500, "Recap generation failed") from None
 
+
+@router.get(
+    "/recap/{customerId}",
+    response_model=IntroRecapResponse,
+    summary="Generate animated recap images for a customer",
+    description=(
+        "Render the animated MWG recap slides (`image_1` intro, "
+        "`image_2` summary, `image_3` top chain, `image_4` outro) as "
+        "self-contained animated SVG "
+        "(`image/svg+xml`) with live spending, "
+        "discount, and top visited store chain queried from PostgreSQL "
+        "`orders`, returning all images encoded as base64 JSON."
+    ),
+    responses=ERROR_RESPONSES,
+)
+def generate_image(
+    customerId: CustomerId,
+    response: Response,
+    service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
+) -> IntroRecapResponse:
+    """Build the SVG slides in the threadpool (DB query is blocking)."""
+    result = _run_safely(service.generate, customerId)
     response.headers["Cache-Control"] = "no-store"
     return IntroRecapResponse(
         customer_id=result.customer_id,
@@ -89,4 +98,40 @@ def generate_image(
             )
             for item in result.images
         ],
+    )
+
+
+@router.get(
+    "/recap/{customerId}/gif",
+    response_class=Response,
+    summary="Generate the recap as one animated GIF",
+    description=(
+        "Same 4 slides as `/recap/{customerId}`, played one after another "
+        "in a single looping GIF (per-slide `GIF_SLIDE_SECONDS`, size "
+        "`GIF_SIZE`, `GIF_FPS` frames per second from `.env`). Returns the "
+        "GIF bytes directly (`image/gif`). Takes several seconds."
+    ),
+    responses={
+        200: {
+            "content": {"image/gif": {}},
+            "description": "Animated GIF of the 4 recap slides",
+        },
+        **ERROR_RESPONSES,
+    },
+)
+def generate_gif(
+    customerId: CustomerId,
+    service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
+) -> Response:
+    """Render in the threadpool: DB query and Chromium capture block."""
+    result = _run_safely(service.generate_gif, customerId)
+    return Response(
+        content=result.gif,
+        media_type="image/gif",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": (
+                f'inline; filename="recap_{result.customer_id}.gif"'
+            ),
+        },
     )

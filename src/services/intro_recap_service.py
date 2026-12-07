@@ -2,7 +2,9 @@
 # Text comes from .env; spend, savings and top chain come from PostgreSQL.
 
 import base64
+import hashlib
 import logging
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +25,7 @@ from src.db.orders_repository import (
     format_vnd,
     resolve_brand_asset,
 )
+from src.imaging.gif_render import GifSlide, SvgGifRenderer
 from src.imaging.svg_animation import (
     SUMMARY_BRAND_LAYOUT,
     build_intro_svg,
@@ -57,6 +60,11 @@ DEFAULT_OUTRO_THANKS_LINE2 = "hành cùng MWG"
 DEFAULT_OUTRO_FOOTER_LINE1 = "Cùng MWG tạo ra những trải nghiệm"
 DEFAULT_OUTRO_FOOTER_LINE2 = "mua sắm đáng nhớ nhé !"
 
+# The outro intro (fireworks + typed lines) lasts ~5.3s; play slightly faster
+# so the whole reveal finishes with a brief hold inside the 5s GIF slot.
+GIF_SLIDE_SPEED = {"image_4": 1.25}
+_GIF_CACHE_VERSION = "fastoctree-fs-v3"
+
 REQUIRED_ICONS = (
     "mwg_logo.png",
     "shopping_cart.png",
@@ -88,6 +96,13 @@ class RecapSlideResult:
     output_path: Path
     is_animated: bool = True
     frames: int = 1
+
+
+@dataclass(frozen=True)
+class GifRecapResult:
+    customer_id: str
+    gif: bytes
+    output_path: Path
 
 
 @dataclass(frozen=True)
@@ -152,6 +167,12 @@ class IntroRecapService:
         outro_footer_line1: str = DEFAULT_OUTRO_FOOTER_LINE1,
         outro_footer_line2: str = DEFAULT_OUTRO_FOOTER_LINE2,
         orders_repo: PostgresOrdersRepository | None = None,
+        gif_size: str = "1080x1920",
+        gif_fps: int = 12,
+        gif_slide_seconds: tuple[float, ...] = (3.0, 8.0, 8.0, 5.0),
+        gif_workers: int = 4,
+        gif_cache: bool = True,
+        gif_renderer: SvgGifRenderer | None = None,
     ) -> None:
         self.background_path = background_path
         self.icons_dir = icons_dir
@@ -180,6 +201,12 @@ class IntroRecapService:
         self.outro_footer_line1 = outro_footer_line1
         self.outro_footer_line2 = outro_footer_line2
         self._orders_repo = orders_repo
+        self.gif_size = gif_size
+        self.gif_fps = gif_fps
+        self.gif_slide_seconds = gif_slide_seconds
+        self.gif_workers = gif_workers
+        self.gif_cache = gif_cache
+        self._gif_renderer = gif_renderer
         self._capacity = BoundedSemaphore(1)
 
     @classmethod
@@ -237,7 +264,29 @@ class IntroRecapService:
                 dsn=settings.resolved_database_url(),
                 connect_timeout=settings.DB_CONNECT_TIMEOUT_SECONDS,
             ),
+            gif_size=settings.GIF_SIZE,
+            gif_fps=settings.GIF_FPS,
+            gif_slide_seconds=settings.gif_slide_seconds(),
+            gif_workers=settings.GIF_WORKERS,
+            gif_cache=settings.GIF_CACHE,
         )
+
+    def close(self) -> None:
+        if self._gif_renderer is not None:
+            self._gif_renderer.close()
+
+    def warm_up_gif(self) -> None:
+        """Launch Chromium now (non-blocking) instead of on the first GIF."""
+        self._get_gif_renderer().warm_up()
+
+    def _get_gif_renderer(self) -> SvgGifRenderer:
+        if self._gif_renderer is None:
+            width, height = _parse_size(self.gif_size)
+            self._gif_renderer = SvgGifRenderer(
+                width=width, height=height, fps=self.gif_fps,
+                seconds_per_slide=3.0, workers=self.gif_workers,
+            )
+        return self._gif_renderer
 
     def generate(self, customer_id: str) -> IntroRecapResult:
         if not self._capacity.acquire(blocking=False):
@@ -272,8 +321,8 @@ class IntroRecapService:
             frames=1,
         )
 
-    def _generate(self, customer_id: str) -> IntroRecapResult:
-        started = perf_counter()
+    def _build_svgs(self, customer_id: str) -> list[tuple[str, str]]:
+        """Query the DB once and build the 4 slides as SVG markup."""
         width, height = _parse_size(self.size)
         total_spend = self.summary_total_spend
         total_savings = self.summary_total_savings
@@ -291,10 +340,6 @@ class IntroRecapService:
             top_chain_visits = stats.top_chain_visits
 
         brand_filename, brand_label = resolve_brand_asset(top_chain_name)
-
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        safe_id = _safe_filename_segment(customer_id)
-        batch_id = uuid4().hex
 
         svg_1 = build_intro_svg(
             width=width,
@@ -353,35 +398,70 @@ class IntroRecapService:
             footer_line2=self.outro_footer_line2,
             include_stars=self.include_stars,
         )
-        slides = [
-            self._encode_svg_slide(
-                slide_name="image_1",
-                svg_content=svg_1,
-                safe_id=safe_id,
-                batch_id=batch_id,
-            ),
-            self._encode_svg_slide(
-                slide_name="image_2",
-                svg_content=svg_2,
-                safe_id=safe_id,
-                batch_id=batch_id,
-            ),
-            self._encode_svg_slide(
-                slide_name="image_3",
-                svg_content=svg_3,
-                safe_id=safe_id,
-                batch_id=batch_id,
-            ),
-            self._encode_svg_slide(
-                slide_name="image_4",
-                svg_content=svg_4,
-                safe_id=safe_id,
-                batch_id=batch_id,
-            ),
+        return [
+            ("image_1", svg_1), ("image_2", svg_2),
+            ("image_3", svg_3), ("image_4", svg_4),
         ]
 
+    def _generate(self, customer_id: str) -> IntroRecapResult:
+        started = perf_counter()
+        svgs = self._build_svgs(customer_id)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        safe_id = _safe_filename_segment(customer_id)
+        batch_id = uuid4().hex
+        slides = [
+            self._encode_svg_slide(
+                slide_name=name, svg_content=svg,
+                safe_id=safe_id, batch_id=batch_id,
+            )
+            for name, svg in svgs
+        ]
         logger.info(
             "Rendered %s SVG recap slides for customer=%s in %.2fs",
             len(slides), customer_id, perf_counter() - started,
         )
         return IntroRecapResult(customer_id=customer_id, images=slides)
+
+    def _gif_cache_path(self, slides: list[GifSlide]) -> Path:
+        """Content address: same SVGs (same DB numbers, same .env text) and
+        same GIF settings give the same file, so a repeat call is instant."""
+        digest = hashlib.sha256(
+            repr((_GIF_CACHE_VERSION, self.gif_size, self.gif_fps,
+                  [(s.speed, s.seconds) for s in slides])).encode("utf-8"),
+        )
+        for slide in slides:
+            digest.update(slide.svg.encode("utf-8"))
+        return self.output_dir / "gif_cache" / f"{digest.hexdigest()[:32]}.gif"
+
+    def generate_gif(self, customer_id: str) -> GifRecapResult:
+        """All 4 slides in one looping GIF, timed by GIF_SLIDE_SECONDS."""
+        if not self._capacity.acquire(blocking=False):
+            raise RecapBusyError("A recap is already being generated")
+        try:
+            started = perf_counter()
+            svgs = self._build_svgs(customer_id)
+            slides = [
+                GifSlide(svg, GIF_SLIDE_SPEED.get(name, 1.0), seconds)
+                for (name, svg), seconds in zip(svgs, self.gif_slide_seconds)
+            ]
+            output_path = self._gif_cache_path(slides)
+            if self.gif_cache and output_path.is_file():
+                gif = output_path.read_bytes()
+                source = "cache"
+            else:
+                gif = self._get_gif_renderer().render(slides)
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                temp = output_path.with_name(
+                    f"{output_path.stem}.{os.getpid()}.tmp",
+                )
+                temp.write_bytes(gif)
+                os.replace(temp, output_path)
+                source = "rendered"
+            logger.info(
+                "Recap GIF (%.1f MB, %s) for customer=%s in %.2fs",
+                len(gif) / 1e6, source, customer_id,
+                perf_counter() - started,
+            )
+            return GifRecapResult(customer_id, gif, output_path)
+        finally:
+            self._capacity.release()

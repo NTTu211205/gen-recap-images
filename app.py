@@ -19,9 +19,11 @@ async def lifespan(app: FastAPI):
         IntroRecapService.from_settings, settings,
     )
     app.state.intro_recap_service = service
+    service.warm_up_gif()
     try:
         yield
     finally:
+        await run_in_threadpool(service.close)
         app.state.intro_recap_service = None
 
 

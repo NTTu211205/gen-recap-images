@@ -23,7 +23,8 @@ FROM python:3.12-slim-bookworm AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/app/.venv/bin:$PATH"
+    PATH="/app/.venv/bin:$PATH" \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --create-home app
@@ -31,6 +32,13 @@ RUN groupadd --gid 10001 app \
 WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
+
+# Headless Chromium for the GIF endpoint (frames are captured from the SVGs).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && playwright install --with-deps chromium \
+    && chmod -R a+rX /ms-playwright \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY app.py ./
 COPY src/ ./src/

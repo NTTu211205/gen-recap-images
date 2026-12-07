@@ -280,6 +280,7 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertNotIn("<script", svg_1_text)
         self.assertIn("45.327.150", svg_2_text)
         self.assertIn(">500<", svg_2_text)
+        self.assertIn(">VNĐ</tspan>", svg_2_text)
         self.assertIn(" 24 </tspan>giao dịch", svg_2_text)
         self.assertNotIn(" 30 </tspan>", svg_2_text)
         orders_repo.get_customer_spending.assert_called_with(
@@ -335,6 +336,9 @@ class IntroRecapUnitTests(unittest.TestCase):
         )
         self.assertIn("45.327.150", svg2)
         self.assertIn(">500<", svg2)
+        self.assertIn(">VNĐ</tspan>", svg2)
+        self.assertIn('id="spend-val"', svg2)
+        self.assertIn('id="save-val"', svg2)
         self.assertIn("count-land", svg2)
         self.assertIn("brand-bob", svg2)
         self.assertIn("icon-swap-show", svg2)
@@ -355,6 +359,7 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn("mua nhiều nhất", svg4)
         self.assertIn('data-brand="Thế Giới Di Động"', svg4)
         self.assertIn(">8<", svg4)
+        self.assertNotIn("VNĐ", svg4)
         self.assertIn("icon-swap-show", svg4)
 
         svg5 = build_outro_svg(

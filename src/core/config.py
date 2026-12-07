@@ -67,6 +67,21 @@ class Settings(BaseSettings):
         default="mua sắm đáng nhớ nhé !", max_length=100,
     )
 
+    # GET /recap/{id}/gif: the 4 slides in one looping GIF
+    GIF_SIZE: str = Field(
+        default="1080x1920", pattern=r"^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$",
+    )
+    # Parallel Chromium tabs capturing frames (more = faster on more CPUs)
+    GIF_WORKERS: int = Field(default=4, ge=1, le=8)
+    # Reuse output/gif_cache/<hash>.gif when slides and settings are unchanged
+    GIF_CACHE: bool = True
+    GIF_FPS: int = Field(default=12, ge=4, le=30)
+    # Seconds each slide shows, in order image_1..image_4 (1-10 each)
+    GIF_SLIDE_SECONDS: str = Field(
+        default="3,8,8,5",
+        pattern=r"^\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?){3}\s*$",
+    )
+
     # PostgreSQL connection settings
     DATABASE_URL: SecretStr | None = None
     POSTGRES_HOST: str = "localhost"
@@ -77,6 +92,14 @@ class Settings(BaseSettings):
     DB_CONNECT_TIMEOUT_SECONDS: int = Field(default=5, ge=1, le=60)
 
     OUTPUT_DIR: Path = paths.OUTPUT_DIR
+
+    def gif_slide_seconds(self) -> tuple[float, ...]:
+        values = tuple(
+            float(part) for part in self.GIF_SLIDE_SECONDS.split(",")
+        )
+        if not all(1.0 <= value <= 10.0 for value in values):
+            raise ValueError("GIF_SLIDE_SECONDS values must be 1-10 seconds")
+        return values
 
     def cors_allow_origins_list(self) -> list[str]:
         origins = [

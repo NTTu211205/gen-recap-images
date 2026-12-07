@@ -1,8 +1,9 @@
 # MWG Video Recap
 
 API tạo bộ **recap mua sắm cuối năm** cho từng khách hàng MWG: 4 slide ảnh động
-SVG (720×1280, chỉ dùng CSS, chạy trực tiếp trong `<img src="...">`), số liệu lấy
-từ PostgreSQL, chữ trên slide cấu hình trong `.env`.
+SVG (720×1280, chỉ dùng CSS, chạy trực tiếp trong `<img src="...">`) hoặc gộp
+thành **một file GIF** lặp lại; số liệu lấy từ PostgreSQL, chữ trên slide cấu
+hình trong `.env`.
 
 | `slide` | Nội dung | Số liệu |
 | --- | --- | --- |
@@ -68,6 +69,38 @@ phần sau dấu phẩy đầu tiên. Mỗi lượt cũng ghi 4 file SVG
 vào `output/` (volume `mwg-videorecap-output`); thư mục này không được public, cần
 dọn định kỳ. Health: `GET /api/v1/health`.
 
+### GIF: `GET /api/v1/recap/{customerId}/gif`
+
+Trả thẳng file `image/gif` (không phải JSON): 4 slide nối nhau rồi lặp vô hạn.
+Thời lượng từng slide theo `GIF_SLIDE_SECONDS` (mặc định `3,8,8,5`: `image_1` 3 giây,
+`image_2` và `image_3` mỗi slide 8 giây, `image_4` 5 giây, tổng 24 giây).
+Mặc định 1080×1920 (Full HD 9:16), 12 khung/giây, khoảng 48 MB (có thể chỉnh
+`GIF_SIZE` / `GIF_FPS` trong `.env` nếu cần nhẹ và nhanh hơn).
+
+Tốc độ: khung hình được chụp song song bởi `GIF_WORKERS` tab Chromium (mặc định 4)
+và Chromium được khởi động sẵn cùng API. Lần tạo đầu của một khách mất khoảng 15
+giây trên máy 2 CPU, nhanh hơn khi container có nhiều CPU hơn (Docker Desktop →
+Settings → Resources → CPUs; nên đặt `GIF_WORKERS` bằng số CPU). GIF được cache
+theo nội dung trong `output/gif_cache/`: gọi lại cùng khách khi số liệu và cấu hình
+không đổi trả về ngay (khoảng 0,03 giây); số liệu DB hoặc `.env` đổi thì tự tạo GIF
+mới. Tắt bằng `GIF_CACHE=false`; dọn thư mục cache định kỳ.
+
+```bash
+curl --fail -o recap.gif http://localhost:8000/api/v1/recap/1053047337/gif
+```
+
+```html
+<img src="http://localhost:8000/api/v1/recap/1053047337/gif" alt="Recap">
+```
+
+GIF được chụp từ chính 4 SVG bằng Chromium headless (Playwright), nên hình giống
+hệt bản SVG. Slide chúc mừng năm mới có hiệu ứng mở màn khoảng 5,5 giây nên được
+phát nhanh 1,25 lần (`GIF_SLIDE_SPEED` trong `intro_recap_service.py`) để vừa trọn
+5 giây và giữ lại nhịp nghỉ ngắn ở cuối. GIF giới hạn 256 màu; mỗi slide dùng một
+bảng màu `FASTOCTREE` riêng (lấy mẫu 6 khung, dithering Floyd-Steinberg, giữ nguyên
+điểm ảnh tĩnh) và chỉ lưu vùng thay đổi giữa các khung. File GIF được lưu trong
+`output/gif_cache/`.
+
 | HTTP | Ý nghĩa |
 | --- | --- |
 | 404 | Không tìm thấy `customerId` trong DB |
@@ -75,7 +108,8 @@ dọn định kỳ. Health: `GET /api/v1/health`.
 | 503 | Đang tạo một recap khác (kèm `Retry-After`) hoặc không kết nối được PostgreSQL |
 | 500 | Lỗi xử lý cục bộ |
 
-Mỗi process chỉ tạo một recap tại một thời điểm; request đồng thời nhận `503`.
+Cả hai endpoint áp dụng chung bảng lỗi trên. Mỗi process chỉ tạo một recap tại
+một thời điểm (SVG hoặc GIF); request đồng thời nhận `503`.
 
 ## Cách tính số liệu
 
@@ -106,6 +140,11 @@ Các biến `SUMMARY_TRANSACTIONS`, `SUMMARY_TOTAL_SPEND`, `SUMMARY_TOTAL_SAVING
 | `OUTRO_TITLE_LINE1`, `OUTRO_YEAR` | `Chúc mừng năm mới` / `2027` | Tiêu đề vàng `image_4` |
 | `OUTRO_THANKS_LINE1/2` | `Cảm ơn bạn đã đồng` / `hành cùng MWG` | Lời cảm ơn `image_4` |
 | `OUTRO_FOOTER_LINE1/2` | `Cùng MWG tạo ra những trải nghiệm` / `mua sắm đáng nhớ nhé !` | Dòng kết `image_4` |
+| `GIF_SIZE` | `1080x1920` | Kích thước GIF (`WxH`); `720x1280` hoặc `540x960` nhẹ và nhanh hơn, kém nét hơn |
+| `GIF_WORKERS` | `4` | Số tab Chromium chụp song song (`1`–`8`), nên bằng số CPU |
+| `GIF_CACHE` | `true` | Dùng lại GIF đã tạo khi slide không đổi |
+| `GIF_FPS` | `12` | Số khung/giây của GIF (`4`–`30`) |
+| `GIF_SLIDE_SECONDS` | `3,8,8,5` | Số giây hiển thị của `image_1`,`image_2`,`image_3`,`image_4` trong GIF (mỗi giá trị `1`–`10`) |
 | `CORS_ALLOW_ORIGINS` | *(trống)* | Danh sách origin, cách nhau bởi dấu phẩy, được gọi API từ trình duyệt. Chỉ đọc từ `.env`; để trống thì không bật CORS |
 | `POSTGRES_*`, `DATABASE_URL` | xem `.env.example` | Kết nối DB; Compose tự đặt `DATABASE_URL` tới `postgres:5432` |
 
@@ -164,10 +203,12 @@ src/
   core/paths.py                 # Đường dẫn ảnh, font, output
   db/orders_repository.py       # Truy vấn chi tiêu, tiết kiệm, chuỗi mua nhiều nhất
   imaging/svg_animation.py      # Dựng 4 slide SVG (CSS animation, nhúng ảnh/font)
+  imaging/gif_render.py         # Chụp 4 SVG bằng Chromium headless -> 1 GIF
   schemas/recap.py              # Response model
   services/intro_recap_service.py  # Ghép số liệu DB + chữ .env thành 4 slide
 background/                     # Ảnh nền, icon, logo chuỗi, font Dancing Script
 data/                           # Excel khách mẫu, catalog JSON, link ảnh bổ sung
 db/                             # Script sinh SQL + db/init/*.sql
-tests/test_recap_api.py
+tests/test_recap_api.py         # Endpoint SVG, số liệu DB, lỗi
+tests/test_recap_gif.py         # Endpoint GIF, bộ mã hóa GIF
 ```

@@ -522,6 +522,8 @@ def _build_counter_svg_elements(
     start_delay: float,
     step_dur: float,
     total_duration: float | None = None,
+    suffix: str = "",
+    suffix_ratio: float = 0.36,
 ) -> str:
     """Emit stacked SVG <text> nodes: count up ONCE, then freeze forever."""
     intermediates, final_text, final_delay, animated = _build_countup_steps(
@@ -531,12 +533,20 @@ def _build_counter_svg_elements(
         step_dur=step_dur,
         total_duration=total_duration,
     )
+    suffix_markup = ""
+    if suffix:
+        unit_px = max(14, round(font_size * suffix_ratio))
+        suffix_esc = html_lib.escape(suffix)
+        suffix_markup = (
+            f'<tspan class="count-suffix" font-size="{unit_px}" '
+            f'font-weight="600" dx="0.22em">{suffix_esc}</tspan>'
+        )
     final_esc = html_lib.escape(final_text)
     if not animated:
         return (
             f'  <text id="{element_id}" class="{css_class}" '
             f'x="{x:.1f}" y="{y:.1f}" font-size="{font_size}" '
-            f'font-weight="700">{final_esc}</text>'
+            f'font-weight="700">{final_esc}{suffix_markup}</text>'
         )
 
     lines: list[str] = [f'  <g id="{element_id}-group">']
@@ -547,14 +557,14 @@ def _build_counter_svg_elements(
             f'x="{x:.1f}" y="{y:.1f}" font-size="{font_size}" '
             f'font-weight="700" '
             f'style="animation: count-flash {dur:.3f}s steps(1, end) '
-            f'{delay:.3f}s 1 none;">{esc}</text>'
+            f'{delay:.3f}s 1 none;">{esc}{suffix_markup}</text>'
         )
     lines.append(
         f'    <g transform="translate({x:.1f} {y:.1f})">\n'
         f'      <text id="{element_id}" class="{css_class} count-final" '
         f'x="0" y="0" font-size="{font_size}" font-weight="700" '
         f'style="animation: count-land 0.36s ease-out '
-        f'{final_delay:.3f}s 1 forwards;">{final_esc}</text>\n'
+        f'{final_delay:.3f}s 1 forwards;">{final_esc}{suffix_markup}</text>\n'
         f"    </g>"
     )
     lines.append("  </g>")
@@ -640,13 +650,15 @@ def build_summary_svg(
     tx_text_px = round(width * 0.072)
     tx_num_px = round(width * 0.112)
     label_px = round(width * 0.076)
+    # Reserve horizontal space for the trailing small "VNĐ" unit
+    amount_max_w = max_text_w - width * 0.11
     spend_px = _fit_font_size(
         total_spend.strip(), title_font_path,
-        round(width * 0.124), max_text_w,
+        round(width * 0.124), amount_max_w,
     )
     savings_px = _fit_font_size(
         total_savings.strip(), title_font_path,
-        round(width * 0.116), max_text_w,
+        round(width * 0.116), amount_max_w,
     )
 
     cx = width / 2
@@ -703,6 +715,7 @@ def build_summary_svg(
         steps=26,
         start_delay=0.0,
         step_dur=0.075,
+        suffix="VNĐ",
     )
     save_counter_markup = _build_counter_svg_elements(
         element_id="save-val",
@@ -714,6 +727,7 @@ def build_summary_svg(
         steps=24,
         start_delay=0.25,
         step_dur=0.075,
+        suffix="VNĐ",
     )
 
     year_esc = html_lib.escape(year.strip())
@@ -925,17 +939,11 @@ def _build_fireworks_defs_and_markup(
     width: int,
     height: int,
 ) -> tuple[str, str, str]:
-    """Build pure-CSS launching & bursting fireworks for image_5."""
-    defs = (
-        '    <filter id="fw-glow" x="-60%" y="-60%" width="220%" '
-        'height="220%">\n'
-        '      <feGaussianBlur stdDeviation="3.2" result="blur" />\n'
-        "      <feMerge>\n"
-        '        <feMergeNode in="blur" />\n'
-        '        <feMergeNode in="SourceGraphic" />\n'
-        "      </feMerge>\n"
-        "    </filter>"
-    )
+    """Build pure-CSS launching & bursting fireworks for the outro slide."""
+    # No SVG filter here: a blur filter over a burst whose children are all
+    # transparent (between explosions) renders as a black box in Chromium.
+    # A wide, faint copy of each spark gives the glow instead.
+    defs = ""
     css_lines: list[str] = [
         "  @keyframes fw-rocket {\n"
         "    0% { transform: translateY(240px) scaleY(1.1); opacity: 0; }\n"
@@ -988,6 +996,8 @@ def _build_fireworks_defs_and_markup(
                 f'          <line x1="0" y1="0" x2="{tail_x:.1f}" '
                 f'y2="{tail_y:.1f}" stroke="{col}" stroke-width="2.2" '
                 f'stroke-linecap="round" opacity="0.85" />\n'
+                f'          <circle cx="0" cy="0" r="6.5" fill="{col}" '
+                f'opacity="0.28" />\n'
                 f'          <circle cx="0" cy="0" r="2.8" fill="{col}" />\n'
                 f"        </g>"
             )
@@ -1017,8 +1027,7 @@ def _build_fireworks_defs_and_markup(
 
         sparks_str = "\n".join(sparks_markup)
         markup_lines.append(
-            f'    <g transform="translate({fx:.1f} {fy:.1f})" '
-            f'filter="url(#fw-glow)">\n'
+            f'    <g transform="translate({fx:.1f} {fy:.1f})">\n'
             f'      <g style="animation: fw-rocket {dur_s:.2f}s ease-out '
             f'{delay_s:.2f}s infinite;">\n'
             f'        <line x1="0" y1="0" x2="0" y2="34" stroke="{secondary}" '
@@ -1181,15 +1190,7 @@ def _build_grand_firework_defs_and_markup(
         '      <stop offset="68%" stop-color="#ff4d6d" '
         'stop-opacity="0.28" />\n'
         '      <stop offset="100%" stop-color="#0c1b4d" stop-opacity="0" />\n'
-        "    </radialGradient>\n"
-        '    <filter id="mega-fw-glow" x="-60%" y="-60%" width="220%" '
-        'height="220%">\n'
-        '      <feGaussianBlur stdDeviation="4.5" result="blur" />\n'
-        "      <feMerge>\n"
-        '        <feMergeNode in="blur" />\n'
-        '        <feMergeNode in="SourceGraphic" />\n'
-        "      </feMerge>\n"
-        "    </filter>"
+        "    </radialGradient>"
     )
 
     css_lines: list[str] = [
@@ -1201,6 +1202,12 @@ def _build_grand_firework_defs_and_markup(
         f"    100% {{ transform: translateY(-10px) scaleY(0.2); "
         f"opacity: 0; }}\n"
         f"  }}",
+        # Stop rendering the burst group once it is over (~2.03s). It has
+        # no blur filter: over fully transparent children Chromium paints a
+        # filtered group as a black box (seen before launch and after burst).
+        "  @keyframes mega-done {\n"
+        "    to { visibility: hidden; }\n"
+        "  }\n"
         "  @keyframes mega-flash {\n"
         "    0% { transform: scale(0.08); opacity: 0; }\n"
         "    18% { transform: scale(1.15); opacity: 1; }\n"
@@ -1308,7 +1315,7 @@ def _build_grand_firework_defs_and_markup(
     sparks_str = "\n".join(sparks)
     markup = (
         f'    <g id="grand-firework" transform="translate({fx:.1f} {fy:.1f})" '
-        f'filter="url(#mega-fw-glow)">\n'
+        f'style="animation: mega-done 0.01s linear 2.20s 1 forwards;">\n'
         f'      <g class="mega-part" style="animation: mega-rocket 0.72s '
         f'ease-out 0.00s 1 forwards;">\n'
         f'        <line x1="0" y1="0" x2="0" y2="90" stroke="#ffe566" '
