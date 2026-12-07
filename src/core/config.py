@@ -59,6 +59,17 @@ class Settings(BaseSettings):
     SUMMARY_FRAMES: int = Field(default=30, ge=8, le=120)
     SUMMARY_FPS: int = Field(default=10, ge=4, le=30)
 
+    # Featured products slide (image_3) settings
+    PRODUCTS_TITLE_LINE1: str = Field(
+        default="Cùng nhìn lại các sản", max_length=80,
+    )
+    PRODUCTS_TITLE_LINE2: str = Field(
+        default="phẩm tiêu biểu", max_length=80,
+    )
+    PRODUCTS_TITLE_LINE3: str = Field(
+        default="bạn đã mua", max_length=80,
+    )
+
     # Top-visited chain slide (image_4) settings
     TOP_BRAND_TITLE_LINE1: str = Field(
         default="Địa điểm được bạn ghé", max_length=80,

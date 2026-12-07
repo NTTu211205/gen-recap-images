@@ -1,6 +1,7 @@
 # Generate self-contained animated SVG slides (image/svg+xml) with pure CSS.
 # Zero JavaScript is used so animations run natively inside <img src="...">:
-# - Slide 1 (image_1): infinite rising stars + oscillating yellow droplets.
+# - Slide 1 (image_1): infinite rising stars/MWG coins (randomly
+#   alternating) + oscillating yellow droplets.
 # - Slide 2 (image_2): one-shot count-up numbers (freeze forever) + infinite
 #   rising stars, twinkling calendar sparkle, and floating brand pills.
 
@@ -11,6 +12,8 @@ from functools import lru_cache
 import html as html_lib
 import math
 from pathlib import Path
+import random
+import unicodedata
 
 from PIL import Image, ImageFont
 
@@ -113,6 +116,14 @@ def _build_countup_steps(
     return frames, final_text, final_delay, True
 
 
+# Star icons swapped for MWG coins; dots keep their own icon.
+COIN_ICON_MAP: dict[str, str] = {
+    "star_4point_lavender.png": "coin_mwg_text.png",
+    "star_4point_yellow.png": "coin_mwg_logo.png",
+    "star_5point_pink.png": "coin_mwg_cutout.png",
+}
+
+
 def _build_stars_defs_and_markup(
     *,
     specs: tuple[tuple[str, float, float, float, float, float], ...],
@@ -124,9 +135,21 @@ def _build_stars_defs_and_markup(
     opacity_mult: float,
     y_min: float,
     y_max: float,
+    swap_icons: dict[str, str] | None = None,
+    seed: int = 0,
 ) -> tuple[str, str, str]:
-    """Return (defs_images, css_rules, group_markup) for infinite stars."""
-    unique_names = sorted({item[0] for item in specs})
+    """Return (defs_images, css_rules, group_markup) for infinite stars.
+
+    With swap_icons, each mapped star alternates with its partner icon on
+    every rise cycle (switching while fully transparent); a seeded RNG
+    picks which icon each particle shows first.
+    """
+    swap_icons = swap_icons or {}
+    rng = random.Random(seed)
+    unique_names = sorted(
+        {item[0] for item in specs}
+        | {swap_icons[item[0]] for item in specs if item[0] in swap_icons}
+    )
     id_map = {name: f"star-img-{i}" for i, name in enumerate(unique_names)}
 
     defs_lines: list[str] = []
@@ -148,7 +171,6 @@ def _build_stars_defs_and_markup(
     markup_lines: list[str] = []
     for idx, (name, cx, cy, w_ratio, phase, sway) in enumerate(specs):
         sw = width * w_ratio * scale_factor
-        sh = sw * ratios[name]
         base_x = cx * width
         base_y = y_max * height
         sway_px = sway * width
@@ -170,16 +192,50 @@ def _build_stars_defs_and_markup(
             f"scale(0.88); opacity: 0; }}\n"
             f"  }}"
         )
-        href = id_map[name]
+        icons = [name]
+        if name in swap_icons:
+            icons.append(swap_icons[name])
+            if rng.random() < 0.5:
+                icons.reverse()
+        use_lines: list[str] = []
+        for icon_idx, icon in enumerate(icons):
+            ih = sw * ratios[icon]
+            swap_style = ""
+            if len(icons) > 1:
+                # Period = 2 rise cycles, so the icon flips at each cycle
+                # boundary, exactly when the particle is invisible.
+                swap_kf = "icon-swap-show" if icon_idx == 0 else (
+                    "icon-swap-hide"
+                )
+                swap_style = (
+                    f' style="animation: {swap_kf} {duration_s * 2:.2f}s '
+                    f'step-end {delay_s:.3f}s infinite;"'
+                )
+            use_lines.append(
+                f'        <use href="#{id_map[icon]}"{swap_style} '
+                f'transform="translate({-sw / 2:.1f} {-ih / 2:.1f}) '
+                f'scale({sw:.2f})" />'
+            )
+        uses_markup = "\n".join(use_lines)
         markup_lines.append(
             f'    <g transform="translate({base_x:.1f} {base_y:.1f})">\n'
             f'      <g style="animation: {kf_name} {duration_s:.2f}s linear '
             f'{delay_s:.3f}s infinite;">\n'
-            f'        <use href="#{href}" '
-            f'transform="translate({-sw / 2:.1f} {-sh / 2:.1f}) '
-            f'scale({sw:.2f})" />\n'
+            f"{uses_markup}\n"
             f"      </g>\n"
             f"    </g>"
+        )
+
+    if swap_icons:
+        css_lines.append(
+            "  @keyframes icon-swap-show {\n"
+            "    0% { opacity: 1; }\n"
+            "    50%, 100% { opacity: 0; }\n"
+            "  }\n"
+            "  @keyframes icon-swap-hide {\n"
+            "    0% { opacity: 0; }\n"
+            "    50%, 100% { opacity: 1; }\n"
+            "  }"
         )
 
     return "\n".join(defs_lines), "\n".join(css_lines), "\n".join(markup_lines)
@@ -224,6 +280,8 @@ def build_intro_svg(
             opacity_mult=1.0,
             y_min=0.02,
             y_max=0.86,
+            swap_icons=COIN_ICON_MAP,
+            seed=2026,
         )
 
     max_text_w = width * 0.84
@@ -755,6 +813,136 @@ def build_summary_svg(
 """
 
 
+def build_products_svg(
+    *,
+    width: int,
+    height: int,
+    background_path: Path,
+    icons_dir: Path,
+    title_font_path: Path,
+    subtitle_font_path: Path,
+    title_line1: str = "Cùng nhìn lại các sản",
+    title_line2: str = "phẩm tiêu biểu",
+    title_line3: str = "bạn đã mua",
+    include_stars: bool = True,
+) -> str:
+    """Build Slide 3 (image_3): featured products showcase base template."""
+    bg_uri = _cached_data_uri(str(background_path), "image/png")
+    logo_path = icons_dir / "mwg_logo.png"
+    logo_uri = _cached_data_uri(str(logo_path), "image/png")
+    logo_ratio = _cached_image_ratio(str(logo_path))
+
+    bold_font_uri = _cached_data_uri(str(title_font_path), "font/ttf")
+    semi_font_uri = _cached_data_uri(str(subtitle_font_path), "font/ttf")
+
+    stars_defs, stars_css, stars_markup = ("", "", "")
+    if include_stars:
+        coin_specs = tuple(
+            (COIN_ICON_MAP.get(name, name), cx_, cy_, w_ * 1.25, ph, sw)
+            for name, cx_, cy_, w_, ph, sw in RISING_STAR_SPECS[::2]
+        )
+        stars_defs, stars_css, stars_markup = _build_stars_defs_and_markup(
+            specs=coin_specs,
+            icons_dir=icons_dir,
+            width=width,
+            height=height,
+            scale_factor=0.80,
+            duration_s=7.2,
+            opacity_mult=0.95,
+            y_min=0.02,
+            y_max=0.88,
+        )
+
+    max_w = width * 0.90
+    t1 = title_line1.strip()
+    t2 = title_line2.strip()
+    t3 = title_line3.strip()
+    base_px = round(width * 0.104)
+    t1_px = _fit_font_size(t1, title_font_path, base_px, max_w)
+    t2_px = _fit_font_size(t2, title_font_path, base_px, max_w)
+    t3_px = _fit_font_size(t3, title_font_path, base_px, max_w)
+
+    cx = width / 2
+    logo_w = width * 0.270
+    logo_h = logo_w * logo_ratio
+    logo_x = cx - logo_w / 2
+    logo_y = height * 0.088 - logo_h / 2
+
+    t1_y = height * 0.135 + t1_px * 0.86
+    t2_y = height * 0.205 + t2_px * 0.86
+    t3_y = height * 0.275 + t3_px * 0.86
+
+    t1_esc = html_lib.escape(t1)
+    t2_esc = html_lib.escape(t2)
+    t3_esc = html_lib.escape(t3)
+
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 {width} {height}" width="{width}" height="{height}">
+  <defs>
+    <filter id="logo-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5"
+                    flood-color="#ffce28" flood-opacity="0.28" />
+    </filter>
+    <filter id="text-glow" x="-20%" y="-30%" width="140%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="blur1" />
+      <feFlood flood-color="#ebe1ff" flood-opacity="0.80" result="col1" />
+      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="blur2" />
+      <feFlood flood-color="#bed2ff" flood-opacity="0.48" result="col2" />
+      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
+      <feMerge>
+        <feMergeNode in="glow2" />
+        <feMergeNode in="glow1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+{stars_defs}
+  </defs>
+  <style><![CDATA[
+  @font-face {{
+    font-family: 'DancingScript';
+    src: url('{bold_font_uri}') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+  }}
+  @font-face {{
+    font-family: 'DancingScript';
+    src: url('{semi_font_uri}') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+  }}
+  .script-text {{
+    fill: #ffffff;
+    font-family: 'DancingScript', cursive;
+    text-anchor: middle;
+    filter: url(#text-glow);
+  }}
+{stars_css}
+  ]]></style>
+
+  <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
+         preserveAspectRatio="none" />
+  <g id="stars-layer">
+{stars_markup}
+  </g>
+
+  <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
+         width="{logo_w:.1f}" height="{logo_h:.1f}"
+         filter="url(#logo-glow)" />
+
+  <text class="script-text" x="{cx:.1f}" y="{t1_y:.1f}"
+        font-size="{t1_px}" font-weight="700">{t1_esc}</text>
+  <text class="script-text" x="{cx:.1f}" y="{t2_y:.1f}"
+        font-size="{t2_px}" font-weight="700">{t2_esc}</text>
+  <text class="script-text" x="{cx:.1f}" y="{t3_y:.1f}"
+        font-size="{t3_px}" font-weight="700">{t3_esc}</text>
+
+  <g id="products-showcase"></g>
+</svg>
+"""
+
+
 _OUTRO_FIREWORKS: tuple[
     tuple[float, float, float, str, str, float, float], ...
 ] = (
@@ -995,6 +1183,213 @@ def _build_petals_defs_and_markup(
     )
 
 
+def _build_typewriter_text(
+    text: str,
+    *,
+    css_class: str,
+    x: float,
+    y: float,
+    font_size: int,
+    font_weight: int,
+    start_delay: float,
+    char_step: float,
+    space_step: float = 0.02,
+    pop_dur: float = 0.28,
+) -> tuple[str, float]:
+    """Emit SVG <text> whose characters pop in one-by-one via CSS <tspan>."""
+    normalized = unicodedata.normalize("NFC", text.strip())
+    esc_full = html_lib.escape(normalized)
+    cur = start_delay
+    parts: list[str] = []
+    for ch in normalized:
+        ch_esc = html_lib.escape(ch)
+        if ch == " ":
+            parts.append(" ")
+            cur += space_step
+        else:
+            parts.append(
+                f'<tspan class="type-ch" style="animation: type-pop '
+                f"{pop_dur:.2f}s cubic-bezier(0.22,1.35,0.36,1) "
+                f'{cur:.3f}s 1 forwards;">{ch_esc}</tspan>'
+            )
+            cur += char_step
+    inner = "".join(parts)
+    markup = (
+        f'  <text class="{css_class}" x="{x:.1f}" y="{y:.1f}" '
+        f'font-size="{font_size}" font-weight="{font_weight}" '
+        f'aria-label="{esc_full}">{inner}</text>'
+    )
+    return markup, cur
+
+
+def _build_grand_firework_defs_and_markup(
+    width: int,
+    height: int,
+) -> tuple[str, str, str]:
+    """Build a giant one-shot opening firework burst (0.0s -> 2.1s)."""
+    fx = width * 0.50
+    fy = height * 0.34
+    start_dy = height * 0.60
+    r_outer = width * 0.46
+    r_mid = width * 0.30
+    r_inner = width * 0.17
+
+    defs = (
+        '    <radialGradient id="mega-flash-grad" cx="50%" cy="50%" r="50%">\n'
+        '      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />\n'
+        '      <stop offset="32%" stop-color="#ffe566" '
+        'stop-opacity="0.72" />\n'
+        '      <stop offset="68%" stop-color="#ff4d6d" '
+        'stop-opacity="0.28" />\n'
+        '      <stop offset="100%" stop-color="#0c1b4d" stop-opacity="0" />\n'
+        "    </radialGradient>\n"
+        '    <filter id="mega-fw-glow" x="-60%" y="-60%" width="220%" '
+        'height="220%">\n'
+        '      <feGaussianBlur stdDeviation="4.5" result="blur" />\n'
+        "      <feMerge>\n"
+        '        <feMergeNode in="blur" />\n'
+        '        <feMergeNode in="SourceGraphic" />\n'
+        "      </feMerge>\n"
+        "    </filter>"
+    )
+
+    css_lines: list[str] = [
+        f"  @keyframes mega-rocket {{\n"
+        f"    0% {{ transform: translateY({start_dy:.1f}px) scaleY(1.2); "
+        f"opacity: 0; }}\n"
+        f"    6% {{ opacity: 1; }}\n"
+        f"    92% {{ transform: translateY(0px) scaleY(0.8); opacity: 1; }}\n"
+        f"    100% {{ transform: translateY(-10px) scaleY(0.2); "
+        f"opacity: 0; }}\n"
+        f"  }}",
+        "  @keyframes mega-flash {\n"
+        "    0% { transform: scale(0.08); opacity: 0; }\n"
+        "    18% { transform: scale(1.15); opacity: 1; }\n"
+        "    55% { transform: scale(1.85); opacity: 0.45; }\n"
+        "    100% { transform: scale(2.4); opacity: 0; }\n"
+        "  }",
+        "  @keyframes mega-ring {\n"
+        "    0% { transform: scale(0.08); opacity: 0.95; }\n"
+        "    55% { transform: scale(1.0); opacity: 0.55; }\n"
+        "    100% { transform: scale(1.38); opacity: 0; }\n"
+        "  }",
+    ]
+
+    palette = (
+        "#ffd84d", "#ff5c8a", "#fff3a8", "#ff9f1c", "#72efdd", "#ff4d6d",
+    )
+    sparks: list[str] = []
+
+    # 24 giant outer rays with golden trails & gravity droop
+    for i in range(24):
+        ang = math.radians(i * 15.0)
+        dx = math.cos(ang) * r_outer
+        dy = math.sin(ang) * r_outer
+        drop_y = dy + r_outer * 0.24
+        kf = f"mega-out-{i}"
+        css_lines.append(
+            f"  @keyframes {kf} {{\n"
+            f"    0% {{ transform: translate(0px, 0px) scale(0.15); "
+            f"opacity: 0; }}\n"
+            f"    14% {{ transform: translate({dx * 0.45:.1f}px, "
+            f"{dy * 0.45:.1f}px) scale(1.15); opacity: 1; }}\n"
+            f"    65% {{ transform: translate({dx:.1f}px, "
+            f"{dy + r_outer * 0.10:.1f}px) scale(1.0); opacity: 0.92; }}\n"
+            f"    100% {{ transform: translate({dx * 1.08:.1f}px, "
+            f"{drop_y:.1f}px) scale(0.2); opacity: 0; }}\n"
+            f"  }}"
+        )
+        col = palette[i % len(palette)]
+        tx = -math.cos(ang) * 24.0
+        ty = -math.sin(ang) * 24.0
+        sparks.append(
+            f'      <g class="mega-part" style="animation: {kf} 1.35s '
+            f'ease-out 0.68s 1 forwards;">\n'
+            f'        <line x1="0" y1="0" x2="{tx:.1f}" y2="{ty:.1f}" '
+            f'stroke="{col}" stroke-width="3.6" stroke-linecap="round" '
+            f'opacity="0.92" />\n'
+            f'        <circle cx="0" cy="0" r="4.5" fill="#ffffff" />\n'
+            f'        <circle cx="0" cy="0" r="6.5" fill="{col}" '
+            f'opacity="0.55" />\n'
+            f"      </g>"
+        )
+
+    # 16 middle ring sparkling embers
+    for i in range(16):
+        ang = math.radians(i * 22.5 + 7.5)
+        dx = math.cos(ang) * r_mid
+        dy = math.sin(ang) * r_mid
+        kf = f"mega-mid-{i}"
+        css_lines.append(
+            f"  @keyframes {kf} {{\n"
+            f"    0% {{ transform: translate(0px, 0px) scale(0.2); "
+            f"opacity: 0; }}\n"
+            f"    18% {{ transform: translate({dx * 0.5:.1f}px, "
+            f"{dy * 0.5:.1f}px) scale(1.1); opacity: 1; }}\n"
+            f"    68% {{ transform: translate({dx:.1f}px, "
+            f"{dy + r_mid * 0.14:.1f}px) scale(0.9); opacity: 0.88; }}\n"
+            f"    100% {{ transform: translate({dx * 1.06:.1f}px, "
+            f"{dy + r_mid * 0.28:.1f}px) scale(0.15); opacity: 0; }}\n"
+            f"  }}"
+        )
+        col = palette[(i + 2) % len(palette)]
+        tx = -math.cos(ang) * 14.0
+        ty = -math.sin(ang) * 14.0
+        sparks.append(
+            f'      <g class="mega-part" style="animation: {kf} 1.25s '
+            f'ease-out 0.72s 1 forwards;">\n'
+            f'        <line x1="0" y1="0" x2="{tx:.1f}" y2="{ty:.1f}" '
+            f'stroke="{col}" stroke-width="2.8" stroke-linecap="round" />\n'
+            f'        <circle cx="0" cy="0" r="3.6" fill="{col}" />\n'
+            f"      </g>"
+        )
+
+    # 12 bright inner core diamond sparkles
+    for i in range(12):
+        ang = math.radians(i * 30.0 + 15.0)
+        dx = math.cos(ang) * r_inner
+        dy = math.sin(ang) * r_inner
+        kf = f"mega-in-{i}"
+        css_lines.append(
+            f"  @keyframes {kf} {{\n"
+            f"    0% {{ transform: translate(0px, 0px) scale(0.2); "
+            f"opacity: 0; }}\n"
+            f"    22% {{ transform: translate({dx * 0.55:.1f}px, "
+            f"{dy * 0.55:.1f}px) scale(1.15); opacity: 1; }}\n"
+            f"    100% {{ transform: translate({dx:.1f}px, "
+            f"{dy + r_inner * 0.22:.1f}px) scale(0.1); opacity: 0; }}\n"
+            f"  }}"
+        )
+        sparks.append(
+            f'      <circle class="mega-part" cx="0" cy="0" r="3.4" '
+            f'fill="#fff7c2" style="animation: {kf} 1.05s ease-out '
+            f'0.74s 1 forwards;" />'
+        )
+
+    sparks_str = "\n".join(sparks)
+    markup = (
+        f'    <g id="grand-firework" transform="translate({fx:.1f} {fy:.1f})" '
+        f'filter="url(#mega-fw-glow)">\n'
+        f'      <g class="mega-part" style="animation: mega-rocket 0.72s '
+        f'ease-out 0.00s 1 forwards;">\n'
+        f'        <line x1="0" y1="0" x2="0" y2="90" stroke="#ffe566" '
+        f'stroke-width="5" stroke-linecap="round" opacity="0.92" />\n'
+        f'        <line x1="0" y1="0" x2="0" y2="52" stroke="#ffffff" '
+        f'stroke-width="2.5" stroke-linecap="round" />\n'
+        f'        <circle cx="0" cy="0" r="6" fill="#ffffff" />\n'
+        f"      </g>\n"
+        f'      <circle class="mega-part" cx="0" cy="0" r="145" '
+        f'fill="url(#mega-flash-grad)" style="animation: mega-flash 0.95s '
+        f'ease-out 0.66s 1 forwards;" />\n'
+        f'      <circle class="mega-part" cx="0" cy="0" r="160" fill="none" '
+        f'stroke="#ffe566" stroke-width="2.6" style="animation: mega-ring '
+        f'0.85s ease-out 0.68s 1 forwards;" />\n'
+        f"{sparks_str}\n"
+        f"    </g>"
+    )
+    return defs, "\n".join(css_lines), markup
+
+
 def build_outro_svg(
     *,
     width: int,
@@ -1011,20 +1406,23 @@ def build_outro_svg(
     footer_line2: str = "mua sắm đáng nhớ nhé !",
     include_stars: bool = True,
 ) -> str:
-    """Build Slide 5 (image_5): New Year 2027 with fireworks & petals."""
+    """Build Slide 5 (image_5): grand firework intro -> reveal -> loop."""
     del include_stars  # Slide 5 uses fireworks & falling petals instead.
     bg_uri = _cached_data_uri(str(background_path), "image/png")
     logo_path = icons_dir / "mwg_logo.png"
     logo_uri = _cached_data_uri(str(logo_path), "image/png")
     logo_ratio = _cached_image_ratio(str(logo_path))
 
-    hero_path = icons_dir / "happy-new-year.png"
+    hero_path = icons_dir / "tet_goat.png"
     hero_uri = _cached_data_uri(str(hero_path), "image/png")
     hero_ratio = _cached_image_ratio(str(hero_path))
 
     bold_font_uri = _cached_data_uri(str(title_font_path), "font/ttf")
     semi_font_uri = _cached_data_uri(str(subtitle_font_path), "font/ttf")
 
+    mega_defs, mega_css, mega_markup = _build_grand_firework_defs_and_markup(
+        width, height,
+    )
     fw_defs, fw_css, fw_markup = _build_fireworks_defs_and_markup(
         width, height,
     )
@@ -1073,12 +1471,30 @@ def build_outro_svg(
     f1_y = height * 0.885 + f1_px * 0.85
     f2_y = height * 0.925 + f2_px * 0.85
 
-    t1_esc = html_lib.escape(t1)
-    yr_esc = html_lib.escape(yr)
-    th1_esc = html_lib.escape(th1)
-    th2_esc = html_lib.escape(th2)
-    f1_esc = html_lib.escape(f1)
-    f2_esc = html_lib.escape(f2)
+    t1_markup, next_t = _build_typewriter_text(
+        t1, css_class="red-text", x=cx, y=t1_y, font_size=red_px,
+        font_weight=700, start_delay=1.12, char_step=0.042,
+    )
+    yr_markup, next_t = _build_typewriter_text(
+        yr, css_class="red-text", x=cx, y=yr_y, font_size=yr_px,
+        font_weight=700, start_delay=next_t + 0.06, char_step=0.080,
+    )
+    th1_markup, next_t = _build_typewriter_text(
+        th1, css_class="white-text", x=cx, y=th1_y, font_size=th1_px,
+        font_weight=700, start_delay=next_t + 0.10, char_step=0.040,
+    )
+    th2_markup, next_t = _build_typewriter_text(
+        th2, css_class="white-text", x=cx, y=th2_y, font_size=th2_px,
+        font_weight=700, start_delay=next_t + 0.06, char_step=0.040,
+    )
+    f1_markup, next_t = _build_typewriter_text(
+        f1, css_class="footer-text", x=cx, y=f1_y, font_size=f1_px,
+        font_weight=600, start_delay=next_t + 0.12, char_step=0.028,
+    )
+    f2_markup, _ = _build_typewriter_text(
+        f2, css_class="footer-text", x=cx, y=f2_y, font_size=f2_px,
+        font_weight=600, start_delay=next_t + 0.05, char_step=0.028,
+    )
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
@@ -1094,7 +1510,7 @@ def build_outro_svg(
     </filter>
     <filter id="red-glow" x="-20%" y="-30%" width="140%" height="160%">
       <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur1" />
-      <feFlood flood-color="#ff4d5a" flood-opacity="0.55" result="col1" />
+      <feFlood flood-color="#ffb800" flood-opacity="0.55" result="col1" />
       <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
       <feMerge>
         <feMergeNode in="glow1" />
@@ -1116,13 +1532,14 @@ def build_outro_svg(
     </filter>
     <filter id="lime-glow" x="-20%" y="-30%" width="140%" height="160%">
       <feGaussianBlur in="SourceAlpha" stdDeviation="3.5" result="blur1" />
-      <feFlood flood-color="#e6f64b" flood-opacity="0.65" result="col1" />
+      <feFlood flood-color="#ffb800" flood-opacity="0.65" result="col1" />
       <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
       <feMerge>
         <feMergeNode in="glow1" />
         <feMergeNode in="SourceGraphic" />
       </feMerge>
     </filter>
+{mega_defs}
 {fw_defs}
 {petal_defs}
   </defs>
@@ -1143,11 +1560,44 @@ def build_outro_svg(
     0%, 100% {{ transform: translateY(-4.5px) scale(1); }}
     50% {{ transform: translateY(4.5px) scale(1.012); }}
   }}
+  @keyframes reveal-up {{
+    0% {{ opacity: 0; transform: translateY(24px) scale(0.92); }}
+    70% {{ opacity: 1; transform: translateY(-3px) scale(1.02); }}
+    100% {{ opacity: 1; transform: translateY(0px) scale(1); }}
+  }}
+  @keyframes reveal-hero {{
+    0% {{ opacity: 0; transform: translateY(34px) scale(0.84); }}
+    68% {{ opacity: 1; transform: translateY(-5px) scale(1.03); }}
+    100% {{ opacity: 1; transform: translateY(0px) scale(1); }}
+  }}
+  @keyframes layer-fade-in {{
+    0% {{ opacity: 0; }}
+    100% {{ opacity: 1; }}
+  }}
+  @keyframes type-pop {{
+    0% {{ opacity: 0; baseline-shift: -14px; }}
+    65% {{ opacity: 1; baseline-shift: 5px; }}
+    100% {{ opacity: 1; baseline-shift: 0px; }}
+  }}
+  .type-ch {{
+    opacity: 0;
+  }}
+  .mega-part {{
+    opacity: 0;
+  }}
+  .reveal-item {{
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }}
+  .reveal-layer {{
+    opacity: 0;
+  }}
   .hero-anim {{
     animation: hero-float 3.6s ease-in-out infinite;
   }}
   .red-text {{
-    fill: #e81d2c;
+    fill: #FFD500;
     font-family: 'DancingScript', cursive;
     text-anchor: middle;
     filter: url(#red-glow);
@@ -1159,50 +1609,55 @@ def build_outro_svg(
     filter: url(#text-glow);
   }}
   .footer-text {{
-    fill: #e6f64b;
+    fill: #FFD500;
     font-family: 'DancingScript', cursive;
     text-anchor: middle;
     filter: url(#lime-glow);
   }}
+{mega_css}
 {fw_css}
 {petal_css}
   ]]></style>
 
   <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
          preserveAspectRatio="none" />
-  <g id="fireworks-layer">
+{mega_markup}
+  <g id="fireworks-layer" class="reveal-layer"
+     style="animation: layer-fade-in 0.8s ease-out 2.15s 1 forwards;">
 {fw_markup}
   </g>
-  <g id="petals-back-layer">
+  <g id="petals-back-layer" class="reveal-layer"
+     style="animation: layer-fade-in 0.8s ease-out 2.55s 1 forwards;">
 {petals_back}
   </g>
 
-  <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
-         width="{logo_w:.1f}" height="{logo_h:.1f}"
-         filter="url(#logo-glow)" />
+  <g class="reveal-item"
+     style="animation: reveal-up 0.55s ease-out 1.02s 1 forwards;">
+    <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
+           width="{logo_w:.1f}" height="{logo_h:.1f}"
+           filter="url(#logo-glow)" />
+  </g>
 
-  <text class="red-text" x="{cx:.1f}" y="{t1_y:.1f}"
-        font-size="{red_px}" font-weight="700">{t1_esc}</text>
-  <text class="red-text" x="{cx:.1f}" y="{yr_y:.1f}"
-        font-size="{yr_px}" font-weight="700">{yr_esc}</text>
-  <text class="white-text" x="{cx:.1f}" y="{th1_y:.1f}"
-        font-size="{th1_px}" font-weight="700">{th1_esc}</text>
-  <text class="white-text" x="{cx:.1f}" y="{th2_y:.1f}"
-        font-size="{th2_px}" font-weight="700">{th2_esc}</text>
+{t1_markup}
+{yr_markup}
+{th1_markup}
+{th2_markup}
 
   <g transform="translate({hero_cx:.1f} {hero_cy:.1f})">
-    <g class="hero-anim" filter="url(#hero-shadow)">
-      <image id="happy-new-year-img" href="{hero_uri}"
-             x="{-hero_w / 2:.1f}" y="{-hero_h / 2:.1f}"
-             width="{hero_w:.1f}" height="{hero_h:.1f}" />
+    <g class="reveal-item"
+       style="animation: reveal-hero 0.75s ease-out 2.35s 1 forwards;">
+      <g class="hero-anim" filter="url(#hero-shadow)">
+        <image id="happy-new-year-img" href="{hero_uri}"
+               x="{-hero_w / 2:.1f}" y="{-hero_h / 2:.1f}"
+               width="{hero_w:.1f}" height="{hero_h:.1f}" />
+      </g>
     </g>
   </g>
 
-  <text class="footer-text" x="{cx:.1f}" y="{f1_y:.1f}"
-        font-size="{f1_px}" font-weight="600">{f1_esc}</text>
-  <text class="footer-text" x="{cx:.1f}" y="{f2_y:.1f}"
-        font-size="{f2_px}" font-weight="600">{f2_esc}</text>
-  <g id="petals-front-layer">
+{f1_markup}
+{f2_markup}
+  <g id="petals-front-layer" class="reveal-layer"
+     style="animation: layer-fade-in 0.8s ease-out 2.60s 1 forwards;">
 {petals_front}
   </g>
 </svg>

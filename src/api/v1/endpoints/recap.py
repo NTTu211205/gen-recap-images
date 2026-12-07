@@ -28,7 +28,7 @@ router = APIRouter(tags=["Recap"])
     summary="Generate animated recap images for a customer",
     description=(
         "Render the animated MWG recap slides (`image_1`, `image_2`, "
-        "`image_4`, `image_5`) as self-contained animated SVG "
+        "`image_3`, `image_4`, `image_5`) as self-contained animated SVG "
         "(`image/svg+xml`, or `webp`/`gif` via `.env`) with live spending, "
         "discount, and top visited store chain queried from PostgreSQL "
         "`orders`, returning all images encoded as base64 JSON."

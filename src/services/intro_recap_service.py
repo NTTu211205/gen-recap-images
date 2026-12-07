@@ -29,12 +29,14 @@ from src.imaging.intro_animation import (
     SUMMARY_BRAND_LAYOUT,
     build_intro_html,
     build_outro_html,
+    build_products_html,
     build_summary_html,
     build_top_brand_html,
 )
 from src.imaging.svg_animation import (
     build_intro_svg,
     build_outro_svg,
+    build_products_svg,
     build_summary_svg,
     build_top_brand_svg,
 )
@@ -57,6 +59,9 @@ DEFAULT_SUMMARY_TOTAL_SPEND = "20.000.000"
 DEFAULT_SUMMARY_TOTAL_SAVINGS = "20000"
 DEFAULT_SUMMARY_FRAMES = 30
 DEFAULT_SUMMARY_FPS = 10
+DEFAULT_PRODUCTS_TITLE_LINE1 = "Cùng nhìn lại các sản"
+DEFAULT_PRODUCTS_TITLE_LINE2 = "phẩm tiêu biểu"
+DEFAULT_PRODUCTS_TITLE_LINE3 = "bạn đã mua"
 DEFAULT_TOP_BRAND_TITLE_LINE1 = "Địa điểm được bạn ghé"
 DEFAULT_TOP_BRAND_TITLE_LINE2 = "thăm nhiều nhất"
 DEFAULT_TOP_BRAND_CHAIN = "Điện Máy Xanh"
@@ -71,7 +76,10 @@ DEFAULT_OUTRO_FOOTER_LINE2 = "mua sắm đáng nhớ nhé !"
 REQUIRED_ICONS = (
     "mwg_logo.png",
     "shopping_cart.png",
-    "happy-new-year.png",
+    "tet_goat.png",
+    "coin_mwg_text.png",
+    "coin_mwg_logo.png",
+    "coin_mwg_cutout.png",
     "store_ankhang.png",
     "store_avakids.png",
     "store_bachhoaxanh.png",
@@ -83,9 +91,7 @@ REQUIRED_ICONS = (
     "star_4point_yellow.png",
     "star_5point_pink.png",
     "yellow_droplets.png",
-    "yellow_circle.png",
     "dot_lavender.png",
-    "bottom_wave.png",
 )
 
 
@@ -114,6 +120,14 @@ def _parse_size(size: str) -> tuple[int, int]:
     if width <= 0 or height <= 0:
         raise ValueError(f"Invalid image dimensions: {size!r}")
     return width, height
+
+
+def _parse_year(value: str) -> int | None:
+    """SUMMARY_YEAR as an int for DB filtering, or None to skip the filter."""
+    text = value.strip()
+    if text.isdigit() and 1900 <= int(text) <= 9999:
+        return int(text)
+    return None
 
 
 def _safe_filename_segment(value: str) -> str:
@@ -148,6 +162,9 @@ class IntroRecapService:
         summary_total_savings: str = DEFAULT_SUMMARY_TOTAL_SAVINGS,
         summary_frames: int = DEFAULT_SUMMARY_FRAMES,
         summary_fps: int = DEFAULT_SUMMARY_FPS,
+        products_title_line1: str = DEFAULT_PRODUCTS_TITLE_LINE1,
+        products_title_line2: str = DEFAULT_PRODUCTS_TITLE_LINE2,
+        products_title_line3: str = DEFAULT_PRODUCTS_TITLE_LINE3,
         top_brand_title_line1: str = DEFAULT_TOP_BRAND_TITLE_LINE1,
         top_brand_title_line2: str = DEFAULT_TOP_BRAND_TITLE_LINE2,
         top_brand_default_chain: str = DEFAULT_TOP_BRAND_CHAIN,
@@ -182,6 +199,9 @@ class IntroRecapService:
         self.summary_total_savings = summary_total_savings
         self.summary_frames = summary_frames
         self.summary_fps = summary_fps
+        self.products_title_line1 = products_title_line1
+        self.products_title_line2 = products_title_line2
+        self.products_title_line3 = products_title_line3
         self.top_brand_title_line1 = top_brand_title_line1
         self.top_brand_title_line2 = top_brand_title_line2
         self.top_brand_default_chain = top_brand_default_chain
@@ -242,6 +262,9 @@ class IntroRecapService:
             summary_total_savings=settings.SUMMARY_TOTAL_SAVINGS,
             summary_frames=settings.SUMMARY_FRAMES,
             summary_fps=settings.SUMMARY_FPS,
+            products_title_line1=settings.PRODUCTS_TITLE_LINE1,
+            products_title_line2=settings.PRODUCTS_TITLE_LINE2,
+            products_title_line3=settings.PRODUCTS_TITLE_LINE3,
             top_brand_title_line1=settings.TOP_BRAND_TITLE_LINE1,
             top_brand_title_line2=settings.TOP_BRAND_TITLE_LINE2,
             top_brand_default_chain=settings.TOP_BRAND_DEFAULT_CHAIN,
@@ -348,8 +371,12 @@ class IntroRecapService:
         total_savings = self.summary_total_savings
         top_chain_name: str | None = self.top_brand_default_chain
         top_chain_visits = self.top_brand_default_visits
+        transaction_count = self.summary_transactions
         if self._orders_repo is not None:
-            stats = self._orders_repo.get_customer_spending(customer_id)
+            stats = self._orders_repo.get_customer_spending(
+                customer_id, year=_parse_year(self.summary_year),
+            )
+            transaction_count = str(stats.order_count)
             total_spend = format_vnd(stats.total_spend)
             total_savings = format_vnd(stats.total_discount)
             top_chain_name = stats.top_chain_name
@@ -384,9 +411,21 @@ class IntroRecapService:
                 title_font_path=self.title_font_path,
                 subtitle_font_path=self.subtitle_font_path,
                 year=self.summary_year,
-                transaction_count=self.summary_transactions,
+                transaction_count=transaction_count,
                 total_spend=total_spend,
                 total_savings=total_savings,
+                include_stars=self.include_stars,
+            )
+            svg_3 = build_products_svg(
+                width=width,
+                height=height,
+                background_path=self.background_path,
+                icons_dir=self.icons_dir,
+                title_font_path=self.title_font_path,
+                subtitle_font_path=self.subtitle_font_path,
+                title_line1=self.products_title_line1,
+                title_line2=self.products_title_line2,
+                title_line3=self.products_title_line3,
                 include_stars=self.include_stars,
             )
             svg_4 = build_top_brand_svg(
@@ -433,6 +472,12 @@ class IntroRecapService:
                     batch_id=batch_id,
                 ),
                 self._encode_svg_slide(
+                    slide_name="image_3",
+                    svg_content=svg_3,
+                    safe_id=safe_id,
+                    batch_id=batch_id,
+                ),
+                self._encode_svg_slide(
                     slide_name="image_4",
                     svg_content=svg_4,
                     safe_id=safe_id,
@@ -468,9 +513,21 @@ class IntroRecapService:
                 title_font_path=self.title_font_path,
                 subtitle_font_path=self.subtitle_font_path,
                 year=self.summary_year,
-                transaction_count=self.summary_transactions,
+                transaction_count=transaction_count,
                 total_spend=total_spend,
                 total_savings=total_savings,
+                include_stars=self.include_stars,
+            )
+            products_html = build_products_html(
+                width=width,
+                height=height,
+                background_path=self.background_path,
+                icons_dir=self.icons_dir,
+                title_font_path=self.title_font_path,
+                subtitle_font_path=self.subtitle_font_path,
+                title_line1=self.products_title_line1,
+                title_line2=self.products_title_line2,
+                title_line3=self.products_title_line3,
                 include_stars=self.include_stars,
             )
             top_brand_html = build_top_brand_html(
@@ -524,6 +581,17 @@ class IntroRecapService:
                     safe_id=safe_id,
                     batch_id=batch_id,
                     loop=1,
+                ),
+                self._render_slide(
+                    slide_name="image_3",
+                    html_content=products_html,
+                    width=width,
+                    height=height,
+                    frames=self.summary_frames,
+                    fps=self.summary_fps,
+                    safe_id=safe_id,
+                    batch_id=batch_id,
+                    loop=0,
                 ),
                 self._render_slide(
                     slide_name="image_4",

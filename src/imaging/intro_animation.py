@@ -27,13 +27,13 @@ BrandSpec = tuple[str, float, float, float, float]
 
 # Staggered brand pill layout: (filename, cx, cy, width_ratio, float_phase)
 SUMMARY_BRAND_LAYOUT: tuple[BrandSpec, ...] = (
-    ("ankhang.png", 0.515, 0.432, 0.255, 0.00),
+    ("dienmayxanh.png", 0.515, 0.432, 0.255, 0.00),
     ("avakids.png", 0.210, 0.476, 0.255, 0.14),
-    ("bachhoaxanh.png", 0.755, 0.498, 0.255, 0.28),
-    ("thegioididong.png", 0.385, 0.538, 0.255, 0.42),
+    ("thegioididong.png", 0.755, 0.498, 0.255, 0.28),
+    ("bachhoaxanh.png", 0.385, 0.538, 0.255, 0.42),
     ("topzone.png", 0.675, 0.568, 0.255, 0.57),
     ("erablue.png", 0.275, 0.614, 0.255, 0.71),
-    ("dienmayxanh.png", 0.655, 0.632, 0.255, 0.86),
+    ("ankhang.png", 0.655, 0.632, 0.255, 0.86),
 )
 
 RISING_STAR_SPECS: tuple[StarSpec, ...] = (
@@ -808,7 +808,7 @@ def build_outro_html(
     """Build Slide 5 (image_5) HTML scene for WebP/GIF fallback rendering."""
     bg_uri = _file_data_uri(background_path, "image/png")
     logo_uri = _file_data_uri(icons_dir / "mwg_logo.png", "image/png")
-    hero_uri = _file_data_uri(icons_dir / "happy-new-year.png", "image/png")
+    hero_uri = _file_data_uri(icons_dir / "tet_goat.png", "image/png")
     bold_font_uri = _file_data_uri(title_font_path, "font/ttf")
     semi_font_uri = _file_data_uri(subtitle_font_path, "font/ttf")
 
@@ -879,16 +879,16 @@ def build_outro_html(
     font-family: 'DancingScript', cursive; text-align: center;
   }}
   .red {{
-    color: #e81d2c; font-weight: 700; font-size: {red_px}px;
-    text-shadow: 0 0 10px rgba(255, 77, 90, 0.55);
+    color: #FFD500; font-weight: 700; font-size: {red_px}px;
+    text-shadow: 0 0 10px rgba(255, 184, 0, 0.55);
   }}
   .white {{
     color: #ffffff; font-weight: 700; font-size: {thanks_px}px;
     text-shadow: 0 0 10px rgba(235, 225, 255, 0.78);
   }}
   .footer {{
-    color: #e6f64b; font-weight: 600; font-size: {footer_px}px;
-    text-shadow: 0 0 8px rgba(230, 246, 75, 0.65);
+    color: #FFD500; font-weight: 600; font-size: {footer_px}px;
+    text-shadow: 0 0 8px rgba(255, 184, 0, 0.65);
   }}
 </style>
 </head>
@@ -946,6 +946,145 @@ def build_outro_html(
       hero.style.transform =
         `translate(-50%, calc(-50% + ${{dy.toFixed(2)}}px))`;
     }}
+    for (const {{ spec, el }} of nodes) {{
+      const rel = (((spec.cy - Y_MIN) - p * SPAN) % SPAN + SPAN) % SPAN;
+      const y = Y_MIN + rel;
+      const x = spec.cx + spec.sway * Math.sin((p + spec.phase) * Math.PI * 2);
+      let a = 1.0;
+      if (y > 0.76) a = Math.max(0, (Y_MAX - y) / (Y_MAX - 0.76));
+      else if (y < 0.14) a = Math.max(0, (y - Y_MIN) / (0.14 - Y_MIN));
+      el.style.left = (x * 100).toFixed(3) + '%';
+      el.style.top = (y * 100).toFixed(3) + '%';
+      el.style.opacity = (a * 0.65).toFixed(4);
+    }}
+  }};
+  window.setAnimationProgress(0);
+</script>
+</body>
+</html>
+"""
+
+
+def build_products_html(
+    *,
+    width: int,
+    height: int,
+    background_path: Path,
+    icons_dir: Path,
+    title_font_path: Path,
+    subtitle_font_path: Path,
+    title_line1: str = "Cùng nhìn lại các sản",
+    title_line2: str = "phẩm tiêu biểu",
+    title_line3: str = "bạn đã mua",
+    include_stars: bool = True,
+) -> str:
+    """Build Slide 3 (image_3) HTML scene for WebP/GIF fallback rendering."""
+    bg_uri = _file_data_uri(background_path, "image/png")
+    logo_uri = _file_data_uri(icons_dir / "mwg_logo.png", "image/png")
+    bold_font_uri = _file_data_uri(title_font_path, "font/ttf")
+    semi_font_uri = _file_data_uri(subtitle_font_path, "font/ttf")
+
+    star_icon_names = {item[0] for item in RISING_STAR_SPECS}
+    icon_uris = {
+        name: _file_data_uri(icons_dir / name, "image/png")
+        for name in sorted(star_icon_names)
+    }
+    star_items = []
+    if include_stars:
+        for idx, (name, cx, cy, w_ratio, phase, sway) in enumerate(
+            RISING_STAR_SPECS[::2]
+        ):
+            star_items.append({
+                "id": f"pstar-{idx}",
+                "src": icon_uris[name],
+                "cx": cx,
+                "cy": cy,
+                "w": w_ratio * 0.80,
+                "phase": phase,
+                "sway": sway,
+            })
+
+    title_px = round(width * 0.104)
+    stars_json = json.dumps(star_items)
+
+    return f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<style>
+  @font-face {{
+    font-family: 'DancingScript';
+    src: url('{bold_font_uri}') format('truetype');
+    font-weight: 700;
+  }}
+  @font-face {{
+    font-family: 'DancingScript';
+    src: url('{semi_font_uri}') format('truetype');
+    font-weight: 600;
+  }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{
+    width: {width}px; height: {height}px;
+    overflow: hidden; background: #0c1b4d;
+  }}
+  .stage {{
+    position: relative; width: {width}px; height: {height}px;
+    background-image: url('{bg_uri}');
+    background-size: 100% 100%; background-repeat: no-repeat;
+  }}
+  .stars-layer {{ position: absolute; inset: 0; z-index: 2; }}
+  .rising-star {{ position: absolute; transform: translate(-50%, -50%); }}
+  .mwg-logo {{
+    position: absolute; left: 50%; top: 8.8%; width: 27%;
+    transform: translate(-50%, -50%); z-index: 8;
+  }}
+  .text-line {{
+    position: absolute; left: 50%; transform: translateX(-50%);
+    width: max-content; white-space: nowrap; z-index: 9;
+    font-family: 'DancingScript', cursive; text-align: center;
+    color: #ffffff; font-weight: 700; font-size: {title_px}px;
+    text-shadow: 0 0 10px rgba(235, 225, 255, 0.80);
+  }}
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div id="stars-layer" class="stars-layer"></div>
+    <img class="mwg-logo" src="{logo_uri}" alt="MWG" />
+    <div class="text-line" style="top:13.5%">
+      {html_lib.escape(title_line1.strip())}
+    </div>
+    <div class="text-line" style="top:20.5%">
+      {html_lib.escape(title_line2.strip())}
+    </div>
+    <div class="text-line" style="top:27.5%">
+      {html_lib.escape(title_line3.strip())}
+    </div>
+  </div>
+<script>
+  const STARS = {stars_json};
+  const STAGE_W = {width};
+  const Y_MIN = 0.02, Y_MAX = 0.88, SPAN = Y_MAX - Y_MIN;
+  const layer = document.getElementById('stars-layer');
+  const nodes = STARS.map((s) => {{
+    const img = document.createElement('img');
+    img.className = 'rising-star';
+    img.src = s.src;
+    img.style.width = (s.w * 100).toFixed(3) + '%';
+    layer.appendChild(img);
+    return {{ spec: s, el: img }};
+  }});
+  window.fitTextLines = function() {{
+    const maxW = STAGE_W * 0.90;
+    document.querySelectorAll('.text-line').forEach((el) => {{
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (el.getBoundingClientRect().width > maxW && size > 14) {{
+        size -= 2; el.style.fontSize = size + 'px';
+      }}
+    }});
+  }};
+  window.setAnimationProgress = function(progress) {{
+    const p = ((progress % 1) + 1) % 1;
     for (const {{ spec, el }} of nodes) {{
       const rel = (((spec.cy - Y_MIN) - p * SPAN) % SPAN + SPAN) % SPAN;
       const y = Y_MIN + rel;

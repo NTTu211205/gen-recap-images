@@ -31,12 +31,12 @@ Không cần request body — toàn bộ cấu hình nội dung chữ, kích th�
 curl --fail-with-body 'http://localhost:8000/api/v1/recap/1053047337'
 ```
 
-Response HTTP `200` (`application/json`) trả về mảng `images` gồm **4 ảnh động base64** (`image_1`, `image_2`, `image_4`, `image_5`, mặc định `image/svg+xml` chạy mượt 60 FPS trực tiếp trong `<img src="...">`):
+Response HTTP `200` (`application/json`) trả về mảng `images` gồm **5 ảnh động base64** (`image_1`, `image_2`, `image_3`, `image_4`, `image_5`, mặc định `image/svg+xml` chạy mượt 60 FPS trực tiếp trong `<img src="...">`):
 
 ```json
 {
   "customer_id": "1053047337",
-  "total_images": 4,
+  "total_images": 5,
   "images": [
     {
       "slide": "image_1",
@@ -48,6 +48,14 @@ Response HTTP `200` (`application/json`) trả về mảng `images` gồm **4 �
     },
     {
       "slide": "image_2",
+      "image_base64": "PD94bWwg...",
+      "mime_type": "image/svg+xml",
+      "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
+      "is_animated": true,
+      "frames": 1
+    },
+    {
+      "slide": "image_3",
       "image_base64": "PD94bWwg...",
       "mime_type": "image/svg+xml",
       "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
@@ -87,12 +95,15 @@ Các biến cấu hình ảnh động trong `.env` (khởi động lại contain
 | `INTRO_FPS` | `10` | FPS slide 1 (`4`–`30`) |
 | `INTRO_INCLUDE_STARS` | `true` | Bật/tắt hiệu ứng sao bay lên |
 | `INTRO_INCLUDE_CART` | `true` | Bật/tắt icon giỏ hàng DMX/MWG |
-| `SUMMARY_YEAR` | `2026` | Năm hiển thị trên lịch slide 2 |
-| `SUMMARY_TRANSACTIONS` | `30` | Số giao dịch hiển thị trên slide 2 |
-| `SUMMARY_TOTAL_SPEND` | *(từ DB `orders`)* | Fallback khi không kết nối DB; mặc định lấy `SUM(total_amount)` của đơn `is_revenue_counted = TRUE` |
-| `SUMMARY_TOTAL_SAVINGS` | *(từ DB `orders`)* | Fallback khi không kết nối DB; mặc định lấy `SUM(discount_amount)` của đơn `is_revenue_counted = TRUE` |
+| `SUMMARY_YEAR` | `2026` | Năm hiển thị trên lịch slide 2; số liệu slide 2 và slide 4 chỉ tính đơn có `order_date` trong năm này |
+| `SUMMARY_TRANSACTIONS` | *(từ DB `orders`)* | Chỉ dùng khi không có DB; mặc định đếm số đơn `is_revenue_counted = TRUE` trong năm `SUMMARY_YEAR` |
+| `SUMMARY_TOTAL_SPEND` | *(từ DB `orders`)* | Fallback khi không kết nối DB; mặc định lấy `SUM(total_amount)` của đơn `is_revenue_counted = TRUE` trong năm `SUMMARY_YEAR` |
+| `SUMMARY_TOTAL_SAVINGS` | *(từ DB `orders`)* | Fallback khi không kết nối DB; mặc định cộng `GREATEST(subtotal + shipping_fee - total_amount, discount_amount, 0)` của từng đơn `is_revenue_counted = TRUE` trong năm `SUMMARY_YEAR` |
 | `SUMMARY_FRAMES` | `30` | Số frame slide 2 (`8`–`120`, đếm số 1 lần rồi dừng hẳn) |
 | `SUMMARY_FPS` | `10` | FPS slide 2 (`4`–`30`) |
+| `PRODUCTS_TITLE_LINE1` | `Cùng nhìn lại các sản` | Tiêu đề dòng 1 (`image_3`) |
+| `PRODUCTS_TITLE_LINE2` | `phẩm tiêu biểu` | Tiêu đề dòng 2 (`image_3`) |
+| `PRODUCTS_TITLE_LINE3` | `bạn đã mua` | Tiêu đề dòng 3 (`image_3`) |
 | `TOP_BRAND_TITLE_LINE1` | `Địa điểm được bạn ghé` | Tiêu đề dòng 1 (`image_4`) |
 | `TOP_BRAND_TITLE_LINE2` | `thăm nhiều nhất` | Tiêu đề dòng 2 (`image_4`) |
 | `TOP_BRAND_DEFAULT_CHAIN` | *(từ DB `orders`)* | Fallback chuỗi ghé nhiều nhất; mặc định đếm `GROUP BY chain_name` của đơn `is_revenue_counted = TRUE` |

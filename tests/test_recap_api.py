@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from datetime import datetime
 from decimal import Decimal
 import io
 import tempfile
@@ -42,6 +43,7 @@ from src.imaging.intro_animation import (
 from src.imaging.svg_animation import (
     build_intro_svg,
     build_outro_svg,
+    build_products_svg,
     build_summary_svg,
     build_top_brand_svg,
 )
@@ -90,6 +92,15 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
                     frames=1,
                 ),
                 RecapSlideResult(
+                    slide="image_3",
+                    image_base64=self.b64,
+                    mime_type="image/svg+xml",
+                    data_uri=f"data:image/svg+xml;base64,{self.b64}",
+                    output_path=self.output_dir / "image_3.svg",
+                    is_animated=True,
+                    frames=1,
+                ),
+                RecapSlideResult(
                     slide="image_4",
                     image_base64=self.b64,
                     mime_type="image/svg+xml",
@@ -125,11 +136,11 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
         body = response.json()
         self.assertEqual(body["customer_id"], "1053047337")
-        self.assertEqual(body["total_images"], 4)
-        self.assertEqual(len(body["images"]), 4)
+        self.assertEqual(body["total_images"], 5)
+        self.assertEqual(len(body["images"]), 5)
         self.assertEqual(
             [item["slide"] for item in body["images"]],
-            ["image_1", "image_2", "image_4", "image_5"],
+            ["image_1", "image_2", "image_3", "image_4", "image_5"],
         )
         for item in body["images"]:
             self.assertEqual(item["mime_type"], "image/svg+xml")
@@ -282,7 +293,7 @@ class IntroRecapUnitTests(unittest.TestCase):
             svg_result = svg_svc.generate("1053047337")
         self.assertEqual(
             [img.slide for img in svg_result.images],
-            ["image_1", "image_2", "image_4", "image_5"],
+            ["image_1", "image_2", "image_3", "image_4", "image_5"],
         )
         for img in svg_result.images:
             self.assertEqual(img.mime_type, "image/svg+xml")
@@ -292,11 +303,14 @@ class IntroRecapUnitTests(unittest.TestCase):
         svg_2_text = base64.b64decode(
             svg_result.images[1].image_base64
         ).decode("utf-8")
-        svg_4_text = base64.b64decode(
+        svg_3_text = base64.b64decode(
             svg_result.images[2].image_base64
         ).decode("utf-8")
-        svg_5_text = base64.b64decode(
+        svg_4_text = base64.b64decode(
             svg_result.images[3].image_base64
+        ).decode("utf-8")
+        svg_5_text = base64.b64decode(
+            svg_result.images[4].image_base64
         ).decode("utf-8")
         self.assertIn("<svg", svg_1_text)
         self.assertIn("droplets-wave", svg_1_text)
@@ -304,9 +318,19 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertNotIn("<script", svg_1_text)
         self.assertIn("45.327.150", svg_2_text)
         self.assertIn(">500<", svg_2_text)
+        self.assertIn(" 24 </tspan>giao dịch", svg_2_text)
+        self.assertNotIn(" 30 </tspan>", svg_2_text)
+        orders_repo.get_customer_spending.assert_called_with(
+            "1053047337", year=2026,
+        )
         self.assertIn("1 forwards", svg_2_text)
         self.assertIn("brand-bob", svg_2_text)
         self.assertNotIn("<script", svg_2_text)
+        self.assertIn("Cùng nhìn lại các sản", svg_3_text)
+        self.assertIn("phẩm tiêu biểu", svg_3_text)
+        self.assertIn("bạn đã mua", svg_3_text)
+        self.assertIn("products-showcase", svg_3_text)
+        self.assertNotIn("<script", svg_3_text)
         self.assertIn("Địa điểm được bạn ghé", svg_4_text)
         self.assertIn("thăm nhiều nhất", svg_4_text)
         self.assertIn('data-brand="Điện máy XANH"', svg_4_text)
@@ -317,13 +341,16 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn("2027", svg_5_text)
         self.assertIn("happy-new-year-img", svg_5_text)
         self.assertIn("hero-float", svg_5_text)
+        self.assertIn("grand-firework", svg_5_text)
+        self.assertIn("reveal-up", svg_5_text)
+        self.assertIn("type-pop", svg_5_text)
         self.assertIn("fireworks-layer", svg_5_text)
         self.assertIn("petal-mai", svg_5_text)
         self.assertIn("petal-dao", svg_5_text)
         self.assertNotIn("stars-layer", svg_5_text)
         self.assertNotIn("<script", svg_5_text)
 
-        # Fallback WebP mode still works with loop=0 / loop=1 / loop=0 / loop=0
+        # Fallback WebP mode still works with loop=0 / 1 / 0 / 0 / 0
         renderer = MagicMock(spec=PlaywrightIntroRenderer)
         renderer.render_animation.return_value = (
             _sample_animated_webp_bytes(), "image/webp",
@@ -343,14 +370,16 @@ class IntroRecapUnitTests(unittest.TestCase):
             webp_result = webp_svc.generate("1053047337")
         self.assertEqual(
             [img.slide for img in webp_result.images],
-            ["image_1", "image_2", "image_4", "image_5"],
+            ["image_1", "image_2", "image_3", "image_4", "image_5"],
         )
         intro_call = renderer.render_animation.call_args_list[0]
         summary_call = renderer.render_animation.call_args_list[1]
-        top_brand_call = renderer.render_animation.call_args_list[2]
-        outro_call = renderer.render_animation.call_args_list[3]
+        products_call = renderer.render_animation.call_args_list[2]
+        top_brand_call = renderer.render_animation.call_args_list[3]
+        outro_call = renderer.render_animation.call_args_list[4]
         self.assertEqual(intro_call.kwargs["loop"], 0)
         self.assertEqual(summary_call.kwargs["loop"], 1)
+        self.assertEqual(products_call.kwargs["loop"], 0)
         self.assertEqual(top_brand_call.kwargs["loop"], 0)
         self.assertEqual(outro_call.kwargs["loop"], 0)
         summary_html = summary_call.args[0]
@@ -371,6 +400,8 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn("Cùng MWG", svg1)
         self.assertIn("data:font/ttf;base64,", svg1)
         self.assertIn("star-rise-0", svg1)
+        self.assertIn("icon-swap-show", svg1)
+        self.assertIn("icon-swap-hide", svg1)
 
         svg2 = build_summary_svg(
             width=720,
@@ -387,6 +418,20 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn(">500<", svg2)
         self.assertIn("count-land", svg2)
         self.assertIn("brand-bob", svg2)
+
+        svg3 = build_products_svg(
+            width=720,
+            height=1280,
+            background_path=INTRO_BACKGROUND_PATH,
+            icons_dir=INTRO_ICONS_DIR,
+            title_font_path=DANCING_SCRIPT_BOLD_PATH,
+            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+        )
+        self.assertIn("Cùng nhìn lại các sản", svg3)
+        self.assertIn("phẩm tiêu biểu", svg3)
+        self.assertIn("bạn đã mua", svg3)
+        self.assertIn("products-showcase", svg3)
+        self.assertIn("star-rise-0", svg3)
 
         svg4 = build_top_brand_svg(
             width=720,
@@ -460,6 +505,20 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertEqual(stats.total_discount, Decimal("500.00"))
         self.assertEqual(stats.top_chain_name, "Điện Máy Xanh")
         self.assertEqual(stats.top_chain_visits, 12)
+        sql, params = cursor.execute.call_args.args
+        self.assertIn("GREATEST", sql)
+        self.assertEqual(
+            params, {"cid": 1053047337, "start": None, "end": None},
+        )
+
+        with patch("src.db.orders_repository.psycopg.connect",
+                   return_value=conn):
+            repo.get_customer_spending("1053047337", year=2026)
+        self.assertEqual(cursor.execute.call_args.args[1], {
+            "cid": 1053047337,
+            "start": datetime(2026, 1, 1),
+            "end": datetime(2027, 1, 1),
+        })
 
         cursor.fetchone.return_value = (
             False, 0, Decimal("0"), Decimal("0"), None, 0,
