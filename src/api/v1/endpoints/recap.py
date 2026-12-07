@@ -82,7 +82,6 @@ def generate_image(
         images=[
             RecapImageItem(
                 slide=item.slide,
-                image_base64=item.image_base64,
                 mime_type=item.mime_type,
                 data_uri=item.data_uri,
                 is_animated=item.is_animated,

@@ -7,7 +7,6 @@ from pydantic import BaseModel
 
 class RecapImageItem(BaseModel):
     slide: str
-    image_base64: str
     mime_type: str = "image/svg+xml"
     data_uri: str
     is_animated: bool = True

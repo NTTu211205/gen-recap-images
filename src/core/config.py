@@ -18,10 +18,8 @@ class Settings(BaseSettings):
     APP_NAME: str = "MWG Video Recap"
     APP_VERSION: str = "0.1.0"
     APP_DEBUG: bool = False
-    CORS_ALLOW_ORIGINS: str = (
-        "http://localhost:3000,http://127.0.0.1:3000,"
-        "http://localhost:3001,http://127.0.0.1:3001"
-    )
+    # Comma-separated browser origins, set in .env only; empty = no CORS.
+    CORS_ALLOW_ORIGINS: str = ""
     # Intro slide (image_1)
     INTRO_TITLE: str = Field(default="Cùng MWG", max_length=60)
     INTRO_SUBTITLE_LINE1: str = Field(
@@ -86,7 +84,7 @@ class Settings(BaseSettings):
             for origin in self.CORS_ALLOW_ORIGINS.split(",")
             if origin.strip()
         ]
-        return origins or ["http://localhost:3000"]
+        return origins
 
     def resolved_database_url(self) -> str:
         if self.DATABASE_URL is not None:

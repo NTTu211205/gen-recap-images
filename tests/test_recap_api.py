@@ -11,9 +11,11 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import MagicMock, patch
 
+
 import psycopg
 from httpx import ASGITransport, AsyncClient
 
+import _env  # noqa: F401  (must run before app/src read Settings)
 from app import app
 from src.core.config import Settings
 from src.core.paths import (
@@ -115,7 +117,7 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
         for item in body["images"]:
             self.assertEqual(item["mime_type"], "image/svg+xml")
             self.assertTrue(item["is_animated"])
-            self.assertEqual(item["image_base64"], self.b64)
+            self.assertNotIn("image_base64", item)
             self.assertEqual(
                 item["data_uri"], f"data:image/svg+xml;base64,{self.b64}",
             )
@@ -196,6 +198,9 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get("/api/openapi.json")
         schema = response.json()
         operation = schema["paths"]["/api/v1/recap/{customerId}"]["get"]
+        item_fields = schema["components"]["schemas"]["RecapImageItem"]
+        self.assertNotIn("image_base64", item_fields["properties"])
+        self.assertIn("data_uri", item_fields["required"])
         self.assertNotIn("requestBody", operation)
         self.assertEqual(
             set(operation["responses"]["200"]["content"]),

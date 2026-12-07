@@ -53,7 +53,6 @@ curl --fail-with-body http://localhost:8000/api/v1/recap/1053047337
   "images": [
     {
       "slide": "image_1",
-      "image_base64": "PD94bWwg...",
       "mime_type": "image/svg+xml",
       "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
       "is_animated": true,
@@ -63,7 +62,9 @@ curl --fail-with-body http://localhost:8000/api/v1/recap/1053047337
 }
 ```
 
-`images` luôn gồm `image_1` → `image_4` theo thứ tự. Mỗi lượt cũng ghi 4 file SVG
+`images` luôn gồm `image_1` → `image_4` theo thứ tự. Mỗi slide nằm trong `data_uri`
+(`data:image/svg+xml;base64,...`), gán thẳng vào `<img src>`; cần base64 thô thì cắt
+phần sau dấu phẩy đầu tiên. Mỗi lượt cũng ghi 4 file SVG
 vào `output/` (volume `mwg-videorecap-output`); thư mục này không được public, cần
 dọn định kỳ. Health: `GET /api/v1/health`.
 
@@ -105,7 +106,7 @@ Các biến `SUMMARY_TRANSACTIONS`, `SUMMARY_TOTAL_SPEND`, `SUMMARY_TOTAL_SAVING
 | `OUTRO_TITLE_LINE1`, `OUTRO_YEAR` | `Chúc mừng năm mới` / `2027` | Tiêu đề vàng `image_4` |
 | `OUTRO_THANKS_LINE1/2` | `Cảm ơn bạn đã đồng` / `hành cùng MWG` | Lời cảm ơn `image_4` |
 | `OUTRO_FOOTER_LINE1/2` | `Cùng MWG tạo ra những trải nghiệm` / `mua sắm đáng nhớ nhé !` | Dòng kết `image_4` |
-| `CORS_ALLOW_ORIGINS` | `localhost:3000/3001` | Origin được gọi API từ trình duyệt |
+| `CORS_ALLOW_ORIGINS` | *(trống)* | Danh sách origin, cách nhau bởi dấu phẩy, được gọi API từ trình duyệt. Chỉ đọc từ `.env`; để trống thì không bật CORS |
 | `POSTGRES_*`, `DATABASE_URL` | xem `.env.example` | Kết nối DB; Compose tự đặt `DATABASE_URL` tới `postgres:5432` |
 
 ## Dữ liệu
