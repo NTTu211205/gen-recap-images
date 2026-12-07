@@ -1,15 +1,19 @@
-# Render an animated MWG intro image (rising stars) via Playwright as base64.
-# The legacy productcodes recap pipeline is temporarily disconnected.
+# Render animated MWG recap slides via Playwright and return base64 JSON.
+# All visual/spending options are configured via .env; endpoint is GET.
 
 import logging
 from typing import Annotated
 
 import requests
-from fastapi import APIRouter, Body, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
 
 from src.api.dependencies import get_intro_recap_service
+from src.db.orders_repository import (
+    CustomerNotFoundError,
+    DatabaseConnectionError,
+)
 from src.schemas.recap import (
-    ErrorResponse, IntroRecapRequest, IntroRecapResponse,
+    ErrorResponse, IntroRecapResponse, RecapImageItem,
 )
 from src.services.intro_recap_service import IntroRecapService
 from src.services.recap_service import RecapBusyError
@@ -18,43 +22,51 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Recap"])
 
 
-@router.post(
-    "/recap",
+@router.get(
+    "/recap/{customerId}",
     response_model=IntroRecapResponse,
-    summary="Generate an animated intro recap image with rising stars",
+    summary="Generate animated recap images for a customer",
     description=(
-        "Temporarily bypasses the legacy product-code recap pipeline. "
-        "Uses Playwright to animate the extracted star icons moving upward "
-        "over the blank purple background with the 3D shopping cart and "
-        "Dancing Script typography, returning an animated WebP (or GIF) "
-        "encoded as base64 JSON. Request body is optional."
+        "Render the animated MWG recap slides (`image_1`, `image_2`, "
+        "`image_4`, `image_5`) as self-contained animated SVG "
+        "(`image/svg+xml`, or `webp`/`gif` via `.env`) with live spending, "
+        "discount, and top visited store chain queried from PostgreSQL "
+        "`orders`, returning all images encoded as base64 JSON."
     ),
     responses={
+        404: {"model": ErrorResponse, "description": "Customer not found"},
+        422: {"model": ErrorResponse, "description": "Invalid customerId"},
         500: {"model": ErrorResponse, "description": "Local generation error"},
         502: {"model": ErrorResponse, "description": "Upstream error"},
-        503: {"model": ErrorResponse, "description": "Generation is busy"},
+        503: {
+            "model": ErrorResponse,
+            "description": "Service busy or database unavailable",
+        },
         504: {"model": ErrorResponse, "description": "Request timed out"},
     },
 )
 def generate_image(
+    customerId: Annotated[
+        str,
+        Path(
+            min_length=1,
+            max_length=64,
+            pattern=r"^[A-Za-z0-9_-]+$",
+            examples=["1053047337"],
+            description="Customer identifier.",
+        ),
+    ],
     response: Response,
     service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
-    payload: Annotated[IntroRecapRequest | None, Body()] = None,
 ) -> IntroRecapResponse:
     """Run blocking Playwright capture and animation encoding off-loop."""
-    req = payload or IntroRecapRequest()
     try:
-        result = service.generate(
-            title=req.title,
-            subtitle_line1=req.subtitle_line1,
-            subtitle_line2=req.subtitle_line2,
-            size=req.size,
-            output_format=req.output_format,
-            frames=req.frames,
-            fps=req.fps,
-            include_stars=req.include_stars,
-            include_cart=req.include_cart,
-        )
+        result = service.generate(customerId)
+    except CustomerNotFoundError:
+        raise HTTPException(404, "Customer not found") from None
+    except DatabaseConnectionError:
+        logger.error("PostgreSQL query failed for customer recap")
+        raise HTTPException(503, "Database unavailable") from None
     except RecapBusyError:
         raise HTTPException(
             503, "A recap is already being generated; try again later",
@@ -71,9 +83,17 @@ def generate_image(
 
     response.headers["Cache-Control"] = "no-store"
     return IntroRecapResponse(
-        image_base64=result.image_base64,
-        mime_type=result.mime_type,
-        data_uri=result.data_uri,
-        is_animated=result.is_animated,
-        frames=result.frames,
+        customer_id=result.customer_id,
+        total_images=len(result.images),
+        images=[
+            RecapImageItem(
+                slide=item.slide,
+                image_base64=item.image_base64,
+                mime_type=item.mime_type,
+                data_uri=item.data_uri,
+                is_animated=item.is_animated,
+                frames=item.frames,
+            )
+            for item in result.images
+        ],
     )

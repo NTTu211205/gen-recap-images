@@ -23,28 +23,87 @@ Các thay đổi catalog hoặc `.env` cần khởi động lại API.
 - OpenAPI: <http://localhost:8000/api/openapi.json>
 - Health: `GET /api/v1/health`
 
-`POST /api/v1/recap` nhận trực tiếp một JSON array gồm **1–50 mã dạng chuỗi**:
+### Endpoint chính: `GET /api/v1/recap/{customerId}`
 
-```json
-["0164779000163", "0164779000164"]
-```
+Không cần request body — toàn bộ cấu hình nội dung chữ, kích thước, số frame, FPS và định dạng ảnh động (`webp` / `gif`) được đọc trực tiếp từ `.env`:
 
 ```bash
-curl --fail-with-body --request POST \
-  'http://localhost:8000/api/v1/recap' \
-  --header 'Content-Type: application/json' \
-  --data '["0164779000163", "0164779000164"]' \
-  --output recap_final.png
+curl --fail-with-body 'http://localhost:8000/api/v1/recap/1053047337'
 ```
 
-HTTP `200` trả trực tiếp bytes PNG với `Content-Type: image/png` và
-`Content-Disposition: inline; filename="recap_final.png"` để hiển thị ảnh.
-Trong Postman, chọn **Send** rồi xem ảnh trong response body. Response lỗi là JSON;
-không đổi đuôi file lỗi thành PNG.
+Response HTTP `200` (`application/json`) trả về mảng `images` gồm **4 ảnh động base64** (`image_1`, `image_2`, `image_4`, `image_5`, mặc định `image/svg+xml` chạy mượt 60 FPS trực tiếp trong `<img src="...">`):
 
-Mã dạng chuỗi giữ được số `0` ở đầu. Mã trùng hoặc cùng biến thể sản phẩm
-được loại trùng theo pipeline hiện có. Nếu bất kỳ mã nào không tồn tại, thiếu
-tên hoặc thuộc nhóm không hỗ trợ, API trả `422` trước khi gọi Qwen/Gen ảnh.
+```json
+{
+  "customer_id": "1053047337",
+  "total_images": 4,
+  "images": [
+    {
+      "slide": "image_1",
+      "image_base64": "PD94bWwg...",
+      "mime_type": "image/svg+xml",
+      "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
+      "is_animated": true,
+      "frames": 1
+    },
+    {
+      "slide": "image_2",
+      "image_base64": "PD94bWwg...",
+      "mime_type": "image/svg+xml",
+      "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
+      "is_animated": true,
+      "frames": 1
+    },
+    {
+      "slide": "image_4",
+      "image_base64": "PD94bWwg...",
+      "mime_type": "image/svg+xml",
+      "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
+      "is_animated": true,
+      "frames": 1
+    },
+    {
+      "slide": "image_5",
+      "image_base64": "PD94bWwg...",
+      "mime_type": "image/svg+xml",
+      "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
+      "is_animated": true,
+      "frames": 1
+    }
+  ]
+}
+```
+
+Các biến cấu hình ảnh động trong `.env` (khởi động lại container sau khi đổi `.env`):
+
+| Biến `.env` | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `INTRO_TITLE` | `Cùng MWG` | Dòng tiêu đề lớn slide 1 (Dancing Script Bold) |
+| `INTRO_SUBTITLE_LINE1` | `nhìn lại năm qua bạn` | Dòng phụ 1 slide 1 |
+| `INTRO_SUBTITLE_LINE2` | `đã mua những gì` | Dòng phụ 2 slide 1 |
+| `INTRO_IMAGE_SIZE` | `720x1280` | Kích thước ảnh đầu ra (`WxH`) |
+| `INTRO_OUTPUT_FORMAT` | `svg` | Định dạng ảnh động (`svg` khuyến nghị cho Web, hoặc `webp`/`gif`) |
+| `INTRO_FRAMES` | `50` | Số frame slide 1 (`8`–`120`) |
+| `INTRO_FPS` | `10` | FPS slide 1 (`4`–`30`) |
+| `INTRO_INCLUDE_STARS` | `true` | Bật/tắt hiệu ứng sao bay lên |
+| `INTRO_INCLUDE_CART` | `true` | Bật/tắt icon giỏ hàng DMX/MWG |
+| `SUMMARY_YEAR` | `2026` | Năm hiển thị trên lịch slide 2 |
+| `SUMMARY_TRANSACTIONS` | `30` | Số giao dịch hiển thị trên slide 2 |
+| `SUMMARY_TOTAL_SPEND` | *(từ DB `orders`)* | Fallback khi không kết nối DB; mặc định lấy `SUM(total_amount)` của đơn `is_revenue_counted = TRUE` |
+| `SUMMARY_TOTAL_SAVINGS` | *(từ DB `orders`)* | Fallback khi không kết nối DB; mặc định lấy `SUM(discount_amount)` của đơn `is_revenue_counted = TRUE` |
+| `SUMMARY_FRAMES` | `30` | Số frame slide 2 (`8`–`120`, đếm số 1 lần rồi dừng hẳn) |
+| `SUMMARY_FPS` | `10` | FPS slide 2 (`4`–`30`) |
+| `TOP_BRAND_TITLE_LINE1` | `Địa điểm được bạn ghé` | Tiêu đề dòng 1 (`image_4`) |
+| `TOP_BRAND_TITLE_LINE2` | `thăm nhiều nhất` | Tiêu đề dòng 2 (`image_4`) |
+| `TOP_BRAND_DEFAULT_CHAIN` | *(từ DB `orders`)* | Fallback chuỗi ghé nhiều nhất; mặc định đếm `GROUP BY chain_name` của đơn `is_revenue_counted = TRUE` |
+| `TOP_BRAND_DEFAULT_VISITS` | *(từ DB `orders`)* | Fallback số lần ghé thăm trên `image_4` |
+| `OUTRO_TITLE_LINE1` | `Chúc mừng năm mới` | Tiêu đề đỏ dòng 1 (`image_5`) |
+| `OUTRO_YEAR` | `2027` | Năm đỏ dòng 2 (`image_5`) |
+| `OUTRO_THANKS_LINE1` | `Cảm ơn bạn đã đồng` | Lời cảm ơn dòng 1 (`image_5`) |
+| `OUTRO_THANKS_LINE2` | `hành cùng MWG` | Lời cảm ơn dòng 2 (`image_5`) |
+| `OUTRO_FOOTER_LINE1` | `Cùng MWG tạo ra những trải nghiệm` | Dòng kết vàng chanh 1 (`image_5`) |
+| `OUTRO_FOOTER_LINE2` | `mua sắm đáng nhớ nhé !` | Dòng kết vàng chanh 2 (`image_5`) |
+| `DATABASE_URL` | *(auto)* | DSN PostgreSQL (Docker Compose tự set sang `postgres:5432`, chạy local dùng `POSTGRES_*`) |
 
 API và CLI mặc định gọi Gen ảnh tối đa 2 request đồng thời.
 Điều chỉnh trong `.env`: `IMAGE_WORKERS=2` (1–8; đặt 1 để chạy tuần tự). CLI dùng transport
@@ -79,9 +138,10 @@ Giới hạn này thuộc từng process, không phải giới hạn chung giữ
 
 | HTTP | Ý nghĩa |
 | --- | --- |
+| 404 | Không tìm thấy `customerId` trong cơ sở dữ liệu |
 | 422 | Input không hợp lệ hoặc mã không dùng được; xem `detail` |
 | 502 | MWG lỗi hoặc trả dữ liệu không dùng được |
-| 503 | Đang xử lý một lượt gen khác |
+| 503 | Đang xử lý một lượt gen khác hoặc không kết nối được PostgreSQL |
 | 504 | Một lần gọi MWG bị timeout |
 | 500 | Lỗi xử lý cục bộ |
 
