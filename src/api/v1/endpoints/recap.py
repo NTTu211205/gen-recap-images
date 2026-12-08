@@ -1,4 +1,5 @@
-# Return a customer's 4 animated recap slides: SVG data URIs or one GIF.
+# Return a customer's 4 animated recap slides: SVG data URIs, one GIF or
+# one MP4 video.
 # Slide text is configured via .env; metrics come from PostgreSQL.
 
 import logging
@@ -6,7 +7,7 @@ from collections.abc import Callable
 from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from src.api.dependencies import get_intro_recap_service
 from src.db.orders_repository import (
@@ -163,4 +164,55 @@ def generate_gif(
                 f'inline; filename="recap_{result.customer_id}.gif"'
             ),
         },
+    )
+
+
+@router.get(
+    "/recap/{customerId}/mp4",
+    response_class=Response,
+    summary="Generate the recap as one MP4 video",
+    description=(
+        "Same 4 slides as `/recap/{customerId}`, played one after another "
+        "in a single H.264 MP4 video without audio (per-slide "
+        "`GIF_SLIDE_SECONDS`, size `GIF_SIZE`, `VIDEO_FPS` frames per "
+        "second, quality `VIDEO_CRF` from `.env`). Returns the video bytes "
+        "directly (`video/mp4`) and supports HTTP `Range` requests, so "
+        "`<video>` players (including Safari/iOS) can stream and seek. "
+        "Takes several seconds. If the customer has no order in "
+        "`SUMMARY_YEAR`, returns JSON instead (`application/json`, "
+        "`has_orders: false`, text in `message`)."
+    ),
+    responses={
+        200: {
+            "model": IntroRecapResponse,
+            "content": {"video/mp4": {}},
+            "description": (
+                "MP4 video of the 4 recap slides, or JSON with "
+                "`has_orders: false` when the customer has no order "
+                "in the year"
+            ),
+        },
+        206: {"description": "Partial video content (Range request)"},
+        **ERROR_RESPONSES,
+    },
+)
+def generate_mp4(
+    customerId: CustomerId,
+    service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
+) -> Response:
+    """Render in the threadpool: DB query, Chromium capture and ffmpeg
+    block. Served from the cached file so Range requests work."""
+    try:
+        result = _run_safely(service.generate_mp4, customerId)
+    except NoOrdersInYearError as error:
+        return JSONResponse(
+            _no_orders_body(error).model_dump(),
+            headers={"Cache-Control": "no-store"},
+        )
+    return FileResponse(
+        result.output_path,
+        media_type="video/mp4",
+        filename=f"recap_{result.customer_id}.mp4",
+        content_disposition_type="inline",
+        headers={"Cache-Control": "no-store"},
     )

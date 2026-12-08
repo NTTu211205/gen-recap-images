@@ -1,6 +1,6 @@
-# Turn the animated SVG slides into one looping GIF: a pool of warm headless
-# Chromium processes pause every CSS animation, seek it frame by frame and
-# screenshot it.
+# Turn the animated SVG slides into one looping GIF or one MP4: a pool of
+# warm headless Chromium processes pause every CSS animation, seek it frame
+# by frame and screenshot it.
 
 import asyncio
 import base64
@@ -17,13 +17,16 @@ from time import perf_counter
 
 from PIL import Image, ImageChops
 
+from src.imaging.video_encode import concat_segments, encode_segment
+
 logger = logging.getLogger(__name__)
 
 # Index 255 of every frame palette is reserved for GIF delta transparency.
 _UNCHANGED = 255
 _PALETTE_SAMPLES = 6
 _IS_NONZERO = [0] + [255] * 255
-# Quantised frames kept for `reuse` slides; .env-only slides need ~2 entries.
+# Quantised frames / encoded MP4 segments kept for `reuse` slides;
+# .env-only slides need ~2 entries each.
 _STATIC_CACHE_LIMIT = 4
 _CHROMIUM_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
 
@@ -193,10 +196,15 @@ class SvgGifRenderer:
     def __init__(
         self, *, width: int, height: int, fps: int,
         seconds_per_slide: float = 3.0, workers: int = 4,
+        video_fps: int | None = None, video_crf: int = 20,
+        video_preset: str = "veryfast",
     ) -> None:
         self.width = width
         self.height = height
         self.fps = fps
+        self.video_fps = video_fps or fps
+        self.video_crf = video_crf
+        self.video_preset = video_preset
         self.seconds_per_slide = seconds_per_slide
         self.workers = max(1, workers)
         self._loop = asyncio.new_event_loop()
@@ -213,6 +221,7 @@ class SvgGifRenderer:
         self._static_frames: OrderedDict[str, list[Image.Image]] = (
             OrderedDict()
         )
+        self._static_segments: OrderedDict[str, bytes] = OrderedDict()
         self._static_lock = threading.Lock()
 
     async def _ensure_browsers(self) -> list:
@@ -249,13 +258,15 @@ class SvgGifRenderer:
             ),
         )
 
-    def _frame_count(self, slide: GifSlide) -> int:
+    def _frame_count(self, slide: GifSlide, fps: int | None = None) -> int:
         seconds = slide.seconds or self.seconds_per_slide
-        return max(1, round(self.fps * seconds))
+        return max(1, round((fps or self.fps) * seconds))
 
     async def _capture_range(
         self, browser, slide: GifSlide, start: int, stop: int,
+        fps: int | None = None,
     ) -> list[bytes]:
+        fps = fps or self.fps
         context = await browser.new_context(
             viewport={"width": self.width, "height": self.height},
             device_scale_factor=1,
@@ -279,7 +290,7 @@ class SvgGifRenderer:
                 await page.evaluate(
                     "(t) => document.getAnimations()"
                     ".forEach(a => { a.currentTime = t; })",
-                    index * 1000 / self.fps * slide.speed,
+                    index * 1000 / fps * slide.speed,
                 )
                 if fast:
                     try:
@@ -297,9 +308,11 @@ class SvgGifRenderer:
         finally:
             await context.close()
 
-    async def _capture(self, slides: Sequence[GifSlide]) -> list[list[bytes]]:
+    async def _capture(
+        self, slides: Sequence[GifSlide], fps: int | None = None,
+    ) -> list[list[bytes]]:
         browsers = await self._ensure_browsers()
-        counts = [self._frame_count(slide) for slide in slides]
+        counts = [self._frame_count(slide, fps) for slide in slides]
         chunks = plan_chunks(counts, len(browsers))
         # Each chunk borrows a whole browser, so no two ranges of this
         # render share one rasteriser.
@@ -311,7 +324,7 @@ class SvgGifRenderer:
             browser = await pool.get()
             try:
                 return await self._capture_range(
-                    browser, slides[slide_index], start, stop,
+                    browser, slides[slide_index], start, stop, fps,
                 )
             finally:
                 pool.put_nowait(browser)
@@ -327,11 +340,12 @@ class SvgGifRenderer:
         with Image.open(io.BytesIO(png)) as image:
             return image.convert("RGB")
 
-    def _static_key(self, slide: GifSlide) -> str:
+    def _static_key(self, slide: GifSlide, fps: int | None = None) -> str:
+        fps = fps or self.fps
         digest = hashlib.sha256(slide.svg.encode("utf-8")).hexdigest()
         return (
-            f"{self.width}x{self.height}@{self.fps}"
-            f":{slide.speed}:{self._frame_count(slide)}:{digest}"
+            f"{self.width}x{self.height}@{fps}"
+            f":{slide.speed}:{self._frame_count(slide, fps)}:{digest}"
         )
 
     def _cached_static(self, slide: GifSlide) -> list[Image.Image] | None:
@@ -351,6 +365,89 @@ class SvgGifRenderer:
             self._static_frames[self._static_key(slide)] = frames
             while len(self._static_frames) > _STATIC_CACHE_LIMIT:
                 self._static_frames.popitem(last=False)
+
+    def _video_key(self, slide: GifSlide) -> str:
+        return (
+            f"{self._static_key(slide, self.video_fps)}"
+            f":crf{self.video_crf}:{self.video_preset}"
+        )
+
+    def _cached_segment(self, slide: GifSlide) -> bytes | None:
+        if not slide.reuse:
+            return None
+        key = self._video_key(slide)
+        with self._static_lock:
+            segment = self._static_segments.get(key)
+            if segment is not None:
+                self._static_segments.move_to_end(key)
+            return segment
+
+    def _store_segment(self, slide: GifSlide, segment: bytes) -> None:
+        with self._static_lock:
+            self._static_segments[self._video_key(slide)] = segment
+            while len(self._static_segments) > _STATIC_CACHE_LIMIT:
+                self._static_segments.popitem(last=False)
+
+    def _encode_segment(self, pngs: list[bytes]) -> bytes:
+        return encode_segment(
+            pngs, fps=self.video_fps, crf=self.video_crf,
+            preset=self.video_preset,
+        )
+
+    def _video_segments(
+        self, slides: Sequence[GifSlide],
+    ) -> tuple[list[bytes], int, int]:
+        """One H.264 segment per slide: reused from memory where possible,
+        otherwise captured at `video_fps` and encoded (slides in parallel).
+        Returns (segments, captured frames, reused segments)."""
+        segments: list[bytes | None] = [
+            self._cached_segment(slide) for slide in slides
+        ]
+        todo = [i for i, cached in enumerate(segments) if cached is None]
+        shots = (
+            asyncio.run_coroutine_threadsafe(
+                self._capture([slides[i] for i in todo], self.video_fps),
+                self._loop,
+            ).result()
+            if todo else []
+        )
+        captured = sum(len(s) for s in shots)
+        encoded = list(self._decoder.map(self._encode_segment, shots))
+        del shots
+        for index, segment in zip(todo, encoded):
+            if slides[index].reuse:
+                self._store_segment(slides[index], segment)
+            segments[index] = segment
+        return (
+            [s for s in segments if s is not None],
+            captured, len(slides) - len(todo),
+        )
+
+    def prepare_video(self, slides: Sequence[GifSlide]) -> None:
+        """Encode and keep the `reuse` slides' MP4 segments now."""
+        started = perf_counter()
+        _, captured, _ = self._video_segments(
+            [slide for slide in slides if slide.reuse],
+        )
+        if captured:
+            logger.info(
+                "MP4 %sx%s: %s static frames prepared in %.2fs",
+                self.width, self.height, captured, perf_counter() - started,
+            )
+
+    def render_video(self, slides: Sequence[GifSlide]) -> bytes:
+        """All slides back to back in one H.264 MP4 (no audio)."""
+        started = perf_counter()
+        segments, captured, reused = self._video_segments(slides)
+        prepared = perf_counter()
+        video = concat_segments(segments)
+        logger.info(
+            "MP4 %sx%s@%s: %s frames captured+encoded, %s slides reused "
+            "in %.2fs (%s browsers), joined in %.2fs",
+            self.width, self.height, self.video_fps, captured, reused,
+            prepared - started, self.workers, perf_counter() - prepared,
+        )
+        return video
 
     def _slide_frames(
         self, slides: Sequence[GifSlide],

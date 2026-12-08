@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -51,24 +52,24 @@ class NoOrdersInYearError(LookupError):
 
 
 DEFAULT_INTRO_TITLE = "Cùng MWG"
-DEFAULT_INTRO_SUBTITLE_LINE1 = "nhìn lại năm qua bạn"
-DEFAULT_INTRO_SUBTITLE_LINE2 = "đã mua những gì"
+DEFAULT_INTRO_SUBTITLE_LINE1 = "Nhìn lại năm qua"
+DEFAULT_INTRO_SUBTITLE_LINE2 = "bạn đã mua những gì?"
 DEFAULT_INTRO_SIZE = "720x1280"
 DEFAULT_SUMMARY_YEAR = "2026"
 DEFAULT_SUMMARY_TRANSACTIONS = "30"
 DEFAULT_SUMMARY_TOTAL_SPEND = "20.000.000"
 DEFAULT_SUMMARY_TOTAL_SAVINGS = "20000"
 DEFAULT_NO_ORDERS_MESSAGE = "Bạn không có đơn hàng nào trong năm {year}"
-DEFAULT_TOP_BRAND_TITLE_LINE1 = "Chuỗi cửa hàng được bạn"
+DEFAULT_TOP_BRAND_TITLE_LINE1 = "Chuỗi cửa hàng bạn"
 DEFAULT_TOP_BRAND_TITLE_LINE2 = "mua nhiều nhất"
 DEFAULT_TOP_BRAND_CHAIN = "Điện Máy Xanh"
 DEFAULT_TOP_BRAND_VISITS = 12
 DEFAULT_OUTRO_TITLE_LINE1 = "Chúc mừng năm mới"
 DEFAULT_OUTRO_YEAR = "2027"
-DEFAULT_OUTRO_THANKS_LINE1 = "Cảm ơn bạn đã đồng"
-DEFAULT_OUTRO_THANKS_LINE2 = "hành cùng MWG"
+DEFAULT_OUTRO_THANKS_LINE1 = "Cảm ơn bạn đã đồng hành"
+DEFAULT_OUTRO_THANKS_LINE2 = "cùng MWG"
 DEFAULT_OUTRO_FOOTER_LINE1 = "Cùng MWG tạo ra những trải nghiệm"
-DEFAULT_OUTRO_FOOTER_LINE2 = "mua sắm đáng nhớ nhé !"
+DEFAULT_OUTRO_FOOTER_LINE2 = "mua sắm đáng nhớ nhé!"
 
 # The outro intro (fireworks + typed lines) lasts ~5.3s; play slightly faster
 # so the whole reveal finishes with a brief hold inside the 5s GIF slot.
@@ -77,6 +78,7 @@ GIF_SLIDE_SPEED = {"image_4": 1.25}
 # customer, so the GIF renderer captures them once and reuses the frames.
 GIF_STATIC_SLIDES = frozenset({"image_1", "image_4"})
 _GIF_CACHE_VERSION = "fastoctree-fs-v3"
+_MP4_CACHE_VERSION = "x264-bt709-v1"
 
 REQUIRED_ICONS = (
     "mwg_logo.png",
@@ -115,6 +117,13 @@ class RecapSlideResult:
 class GifRecapResult:
     customer_id: str
     gif: bytes
+    output_path: Path
+
+
+@dataclass(frozen=True)
+class VideoRecapResult:
+    customer_id: str
+    video: bytes
     output_path: Path
 
 
@@ -186,6 +195,9 @@ class IntroRecapService:
         gif_slide_seconds: tuple[float, ...] = (3.0, 8.0, 8.0, 5.0),
         gif_workers: int = 4,
         gif_cache: bool = True,
+        video_fps: int = 24,
+        video_crf: int = 20,
+        video_preset: str = "veryfast",
         gif_renderer: SvgGifRenderer | None = None,
     ) -> None:
         self.background_path = background_path
@@ -221,6 +233,9 @@ class IntroRecapService:
         self.gif_slide_seconds = gif_slide_seconds
         self.gif_workers = gif_workers
         self.gif_cache = gif_cache
+        self.video_fps = video_fps
+        self.video_crf = video_crf
+        self.video_preset = video_preset
         self._gif_renderer = gif_renderer
         self._capacity = BoundedSemaphore(1)
 
@@ -286,6 +301,9 @@ class IntroRecapService:
             gif_slide_seconds=settings.gif_slide_seconds(),
             gif_workers=settings.GIF_WORKERS,
             gif_cache=settings.GIF_CACHE,
+            video_fps=settings.VIDEO_FPS,
+            video_crf=settings.VIDEO_CRF,
+            video_preset=settings.VIDEO_PRESET,
         )
 
     def check_database_connection(self) -> None:
@@ -301,8 +319,9 @@ class IntroRecapService:
             self._gif_renderer.close()
 
     def warm_up_gif(self) -> None:
-        """Launch Chromium and capture the customer-independent slides in
-        the background, so the first GIF only captures image_2/image_3."""
+        """Launch Chromium and capture the customer-independent slides
+        (GIF frames, then MP4 segments) in the background, so the first
+        GIF/MP4 only captures image_2/image_3."""
         self._get_gif_renderer().warm_up()
         threading.Thread(
             target=self._prepare_static_gif_slides,
@@ -310,15 +329,18 @@ class IntroRecapService:
         ).start()
 
     def _prepare_static_gif_slides(self) -> None:
-        try:
-            self._get_gif_renderer().prepare(
-                self._gif_slides(self._build_static_svgs()),
-            )
-        except Exception as error:
-            logger.warning(
-                "Preparing static GIF slides failed (%s)",
-                type(error).__name__,
-            )
+        renderer = self._get_gif_renderer()
+        slides = self._gif_slides(self._build_static_svgs())
+        for label, prepare in (
+            ("GIF", renderer.prepare), ("MP4", renderer.prepare_video),
+        ):
+            try:
+                prepare(slides)
+            except Exception as error:
+                logger.warning(
+                    "Preparing static %s slides failed (%s)",
+                    label, type(error).__name__,
+                )
 
     def _gif_slides(self, svgs: list[tuple[str, str]]) -> list[GifSlide]:
         seconds = dict(zip(
@@ -339,6 +361,8 @@ class IntroRecapService:
             self._gif_renderer = SvgGifRenderer(
                 width=width, height=height, fps=self.gif_fps,
                 seconds_per_slide=3.0, workers=self.gif_workers,
+                video_fps=self.video_fps, video_crf=self.video_crf,
+                video_preset=self.video_preset,
             )
         return self._gif_renderer
 
@@ -448,6 +472,7 @@ class IntroRecapService:
             title_font_path=self.title_font_path,
             subtitle_font_path=self.subtitle_font_path,
             title=self.title,
+            year=self.summary_year,
             subtitle_line1=self.subtitle_line1,
             subtitle_line2=self.subtitle_line2,
             include_stars=self.include_stars,
@@ -489,43 +514,80 @@ class IntroRecapService:
         )
         return IntroRecapResult(customer_id=customer_id, images=slides)
 
-    def _gif_cache_path(self, slides: list[GifSlide]) -> Path:
+    def _media_cache_path(
+        self, slides: list[GifSlide], kind: str, settings: tuple,
+    ) -> Path:
         """Content address: same SVGs (same DB numbers, same .env text) and
-        same GIF settings give the same file, so a repeat call is instant."""
+        same output settings give the same file, so a repeat call is
+        instant."""
         digest = hashlib.sha256(
-            repr((_GIF_CACHE_VERSION, self.gif_size, self.gif_fps,
+            repr((settings[0], self.gif_size, *settings[1:],
                   [(s.speed, s.seconds) for s in slides])).encode("utf-8"),
         )
         for slide in slides:
             digest.update(slide.svg.encode("utf-8"))
-        return self.output_dir / "gif_cache" / f"{digest.hexdigest()[:32]}.gif"
+        return (
+            self.output_dir / f"{kind}_cache"
+            / f"{digest.hexdigest()[:32]}.{kind}"
+        )
 
-    def generate_gif(self, customer_id: str) -> GifRecapResult:
-        """All 4 slides in one looping GIF, timed by GIF_SLIDE_SECONDS."""
+    def _gif_cache_path(self, slides: list[GifSlide]) -> Path:
+        return self._media_cache_path(
+            slides, "gif", (_GIF_CACHE_VERSION, self.gif_fps),
+        )
+
+    def _mp4_cache_path(self, slides: list[GifSlide]) -> Path:
+        return self._media_cache_path(
+            slides, "mp4",
+            (_MP4_CACHE_VERSION, self.video_fps, self.video_crf,
+             self.video_preset),
+        )
+
+    def _generate_media(
+        self, customer_id: str, kind: str,
+        cache_path: Callable[[list[GifSlide]], Path],
+        render: Callable[[list[GifSlide]], bytes],
+    ) -> tuple[bytes, Path]:
         if not self._capacity.acquire(blocking=False):
             raise RecapBusyError("A recap is already being generated")
         try:
             started = perf_counter()
-            svgs = self._build_svgs(customer_id)
-            slides = self._gif_slides(svgs)
-            output_path = self._gif_cache_path(slides)
+            slides = self._gif_slides(self._build_svgs(customer_id))
+            output_path = cache_path(slides)
             if self.gif_cache and output_path.is_file():
-                gif = output_path.read_bytes()
+                data = output_path.read_bytes()
                 source = "cache"
             else:
-                gif = self._get_gif_renderer().render(slides)
+                data = render(slides)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 temp = output_path.with_name(
                     f"{output_path.stem}.{os.getpid()}.tmp",
                 )
-                temp.write_bytes(gif)
+                temp.write_bytes(data)
                 os.replace(temp, output_path)
                 source = "rendered"
             logger.info(
-                "Recap GIF (%.1f MB, %s) for customer=%s in %.2fs",
-                len(gif) / 1e6, source, customer_id,
+                "Recap %s (%.1f MB, %s) for customer=%s in %.2fs",
+                kind.upper(), len(data) / 1e6, source, customer_id,
                 perf_counter() - started,
             )
-            return GifRecapResult(customer_id, gif, output_path)
+            return data, output_path
         finally:
             self._capacity.release()
+
+    def generate_gif(self, customer_id: str) -> GifRecapResult:
+        """All 4 slides in one looping GIF, timed by GIF_SLIDE_SECONDS."""
+        gif, path = self._generate_media(
+            customer_id, "gif", self._gif_cache_path,
+            lambda slides: self._get_gif_renderer().render(slides),
+        )
+        return GifRecapResult(customer_id, gif, path)
+
+    def generate_mp4(self, customer_id: str) -> VideoRecapResult:
+        """All 4 slides back to back in one H.264 MP4 (VIDEO_FPS),
+        timed by GIF_SLIDE_SECONDS."""
+        video, path = self._generate_media(
+            customer_id, "mp4", self._mp4_cache_path,
+            lambda slides: self._get_gif_renderer().render_video(slides),
+        )
+        return VideoRecapResult(customer_id, video, path)

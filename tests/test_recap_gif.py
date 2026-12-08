@@ -1,4 +1,5 @@
-# Verify GET /api/v1/recap/{customerId}/gif and the GIF encoder.
+# Verify GET /api/v1/recap/{customerId}/gif and /mp4, the GIF encoder and
+# the MP4 encoder.
 
 import asyncio
 import base64
@@ -30,9 +31,33 @@ from src.db.orders_repository import (
 from src.imaging.gif_render import (
     GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif, plan_chunks,
 )
+from src.imaging.video_encode import (
+    concat_segments, encode_segment, ffmpeg_exe,
+)
 from src.services.intro_recap_service import (
     GIF_SLIDE_SPEED, GifRecapResult, IntroRecapService, NoOrdersInYearError,
+    VideoRecapResult,
 )
+
+
+def _mp4_info(data: bytes) -> tuple[int, float, tuple[int, int, int]]:
+    """(frame count, seconds, RGB of the first frame's centre pixel)."""
+    import imageio_ffmpeg
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "v.mp4"
+        path.write_bytes(data)
+        frames, seconds = imageio_ffmpeg.count_frames_and_secs(str(path))
+        png = subprocess.run(
+            [ffmpeg_exe(), "-v", "error", "-i", str(path), "-frames:v", "1",
+             "-f", "image2pipe", "-c:v", "png", "-"],
+            capture_output=True, check=True,
+        ).stdout
+    with Image.open(io.BytesIO(png)) as image:
+        rgb = image.convert("RGB")
+        return frames, seconds, rgb.getpixel((rgb.width // 2,
+                                              rgb.height // 2))
 
 
 def _moving_square_frames(count: int, colour: str) -> list[Image.Image]:
@@ -219,7 +244,7 @@ class GifRendererTests(unittest.TestCase):
         async def fake_browsers():
             return ["chromium-a", "chromium-b"]
 
-        async def fake_range(browser, slide, start, stop):
+        async def fake_range(browser, slide, start, stop, fps=None):
             if browser in busy:
                 overlaps.append(browser)
             busy.add(browser)
@@ -237,6 +262,66 @@ class GifRendererTests(unittest.TestCase):
         self.assertEqual([len(s) for s in shots], [8, 12])
         self.assertEqual(overlaps, [])
         self.assertEqual(set(used), {"chromium-a", "chromium-b"})
+
+
+class Mp4EncoderTests(unittest.TestCase):
+    def test_segments_join_into_one_faststart_h264_mp4(self):
+        red = encode_segment([_png((220, 30, 30))] * 6, fps=6, crf=18,
+                             preset="ultrafast")
+        blue = encode_segment([_png((30, 30, 220))] * 12, fps=6, crf=18,
+                              preset="ultrafast")
+        video = concat_segments([red, blue])
+        self.assertEqual(video[4:8], b"ftyp")
+        # faststart: the index (moov) comes before the media data (mdat)
+        self.assertLess(video.index(b"moov"), video.index(b"mdat"))
+        frames, seconds, first = _mp4_info(video)
+        self.assertEqual(frames, 18)
+        self.assertAlmostEqual(seconds, 3.0, delta=0.1)
+        # BT.709 tagging keeps colours close to the PNG source
+        for got, want in zip(first, (220, 30, 30)):
+            self.assertLess(abs(got - want), 12)
+
+    def test_bad_input_is_rejected(self):
+        with self.assertRaises(ValueError):
+            encode_segment([], fps=12, crf=20, preset="veryfast")
+        with self.assertRaises(ValueError):
+            concat_segments([])
+        with self.assertRaises(RuntimeError):
+            encode_segment([b"not a png"], fps=12, crf=20,
+                           preset="veryfast")
+
+
+class Mp4RendererTests(unittest.TestCase):
+    def test_reuse_segments_are_encoded_once_at_video_fps(self):
+        renderer = SvgGifRenderer(width=40, height=40, fps=4, workers=2,
+                                  video_fps=8, video_preset="ultrafast")
+        self.addCleanup(renderer.close)
+        calls = []
+
+        async def fake_capture(slides, fps=None):
+            calls.append(([s.svg for s in slides], fps))
+            return [
+                [_png((200, 0, 0) if s.svg == "static" else (0, 0, 200))]
+                * renderer._frame_count(s, fps)
+                for s in slides
+            ]
+
+        renderer._capture = fake_capture
+        slides = [
+            GifSlide("static", seconds=1, reuse=True),
+            GifSlide("customer", seconds=2),
+        ]
+        renderer.prepare_video(slides)
+        first = renderer.render_video(slides)
+        second = renderer.render_video(slides)
+        self.assertEqual(calls, [
+            (["static"], 8), (["customer"], 8), (["customer"], 8),
+        ])
+        frames, seconds, colour = _mp4_info(second)
+        self.assertEqual(frames, 24)  # (1 + 2) s at 8 fps
+        self.assertAlmostEqual(seconds, 3.0, delta=0.15)
+        self.assertGreater(colour[0], 150)  # starts with the static slide
+        self.assertEqual(first[4:8], b"ftyp")
 
 
 class GifServiceTests(unittest.TestCase):
@@ -280,6 +365,33 @@ class GifServiceTests(unittest.TestCase):
             off.generate_gif("1053047337")
             self.assertEqual(renderer.render.call_count, 3)
 
+    def test_mp4_is_cached_separately_from_gif(self):
+        renderer = MagicMock(spec=SvgGifRenderer)
+        renderer.render.return_value = b"GIF89a"
+        renderer.render_video.return_value = b"mp4-1"
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self._service(tmp, self._repo(), renderer)
+            gif = service.generate_gif("1053047337")
+            a = service.generate_mp4("1053047337")
+            b = service.generate_mp4("1053047337")
+            self.assertIsInstance(a, VideoRecapResult)
+            self.assertEqual(renderer.render_video.call_count, 1)
+            self.assertEqual(b.video, b"mp4-1")
+            self.assertEqual(b.output_path.suffix, ".mp4")
+            self.assertEqual(b.output_path.parent.name, "mp4_cache")
+            self.assertEqual(b.output_path.read_bytes(), b"mp4-1")
+            self.assertNotEqual(gif.output_path, a.output_path)
+            slides = renderer.render_video.call_args.args[0]
+            self.assertEqual([s.reuse for s in slides],
+                             [True, False, False, True])
+            # a different quality setting is a different video
+            renderer.render_video.return_value = b"mp4-2"
+            sharper = self._service(tmp, self._repo(), renderer,
+                                    video_crf=16)
+            c = sharper.generate_mp4("1053047337")
+            self.assertEqual(c.video, b"mp4-2")
+            self.assertEqual(renderer.render_video.call_count, 2)
+
     def test_no_orders_in_year_gives_message_and_renders_nothing(self):
         repo = MagicMock(spec=PostgresOrdersRepository)
         repo.get_customer_spending.return_value = CustomerOrderStats(
@@ -292,7 +404,8 @@ class GifServiceTests(unittest.TestCase):
                 tmp, repo, renderer, summary_year="2026",
                 no_orders_message="Không có đơn hàng nào trong năm {year}",
             )
-            for generate in (service.generate, service.generate_gif):
+            for generate in (service.generate, service.generate_gif,
+                             service.generate_mp4):
                 with self.assertRaises(NoOrdersInYearError) as caught:
                     generate("1053047337")
                 self.assertEqual(caught.exception.customer_id, "1053047337")
@@ -302,6 +415,7 @@ class GifServiceTests(unittest.TestCase):
             # the busy lock was released after each early exit
             self.assertTrue(service._capacity.acquire(blocking=False))
         renderer.render.assert_not_called()
+        renderer.render_video.assert_not_called()
 
     def test_generate_gif_sends_four_slides_and_speeds_up_outro(self):
         repo = MagicMock(spec=PostgresOrdersRepository)
@@ -353,6 +467,16 @@ class GifSettingsTests(unittest.TestCase):
             Settings(_env_file=None,
                      GIF_SLIDE_SECONDS="3,6,60,3").gif_slide_seconds()
 
+    def test_video_settings_have_safe_defaults_and_limits(self):
+        from src.core.config import Settings
+        defaults = Settings(_env_file=None)
+        self.assertEqual((defaults.VIDEO_FPS, defaults.VIDEO_CRF,
+                          defaults.VIDEO_PRESET), (24, 20, "veryfast"))
+        for bad in ({"VIDEO_FPS": 0}, {"VIDEO_CRF": 60},
+                    {"VIDEO_PRESET": "fast; rm -rf /"}):
+            with self.assertRaises(ValueError):
+                Settings(_env_file=None, **bad)
+
 
 class GifApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -361,6 +485,12 @@ class GifApiTests(unittest.IsolatedAsyncioTestCase):
         self.service = MagicMock(spec=IntroRecapService)
         self.service.generate_gif.return_value = GifRecapResult(
             "1053047337", b"GIF89a-bytes", Path("/tmp/x.gif"),
+        )
+        tmp = stack.enter_context(tempfile.TemporaryDirectory())
+        video_path = Path(tmp) / "x.mp4"
+        video_path.write_bytes(b"\x00\x00\x00\x18ftypmp42" + bytes(100))
+        self.service.generate_mp4.return_value = VideoRecapResult(
+            "1053047337", video_path.read_bytes(), video_path,
         )
         stack.enter_context(patch(
             "app.IntroRecapService.from_settings", return_value=self.service,
@@ -389,6 +519,36 @@ class GifApiTests(unittest.IsolatedAsyncioTestCase):
         schema = (await self.client.get("/api/openapi.json")).json()
         operation = schema["paths"]["/api/v1/recap/{customerId}/gif"]["get"]
         self.assertIn("image/gif", operation["responses"]["200"]["content"])
+
+    async def test_mp4_endpoint_streams_video_with_range_support(self):
+        response = await self.client.get("/api/v1/recap/1053047337/mp4")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "video/mp4")
+        self.assertEqual(response.content[4:8], b"ftyp")
+        self.assertEqual(response.headers["accept-ranges"], "bytes")
+        self.assertIn('inline; filename="recap_1053047337.mp4"',
+                      response.headers["content-disposition"])
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        part = await self.client.get("/api/v1/recap/1053047337/mp4",
+                                     headers={"Range": "bytes=4-7"})
+        self.assertEqual(part.status_code, 206)
+        self.assertEqual(part.content, b"ftyp")
+        schema = (await self.client.get("/api/openapi.json")).json()
+        operation = schema["paths"]["/api/v1/recap/{customerId}/mp4"]["get"]
+        self.assertIn("video/mp4", operation["responses"]["200"]["content"])
+
+    async def test_mp4_endpoint_errors_and_no_orders(self):
+        self.service.generate_mp4.side_effect = CustomerNotFoundError("x")
+        self.assertEqual(
+            (await self.client.get("/api/v1/recap/999/mp4")).status_code, 404,
+        )
+        self.service.generate_mp4.side_effect = NoOrdersInYearError(
+            "999", "Bạn không có đơn hàng nào trong năm 2026",
+        )
+        response = await self.client.get("/api/v1/recap/999/mp4")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["has_orders"])
+        self.assertIn("không có đơn hàng", response.json()["message"])
 
 
 if __name__ == "__main__":

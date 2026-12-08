@@ -2,7 +2,7 @@
 
 API tạo bộ **recap mua sắm cuối năm** cho từng khách hàng MWG: 4 slide ảnh động
 SVG (720×1280, chỉ dùng CSS, chạy trực tiếp trong `<img src="...">`) hoặc gộp
-thành **một file GIF** lặp lại; số liệu lấy từ PostgreSQL, chữ trên slide cấu
+thành **một file GIF** lặp lại hoặc **một video MP4**; số liệu lấy từ PostgreSQL, chữ trên slide cấu
 hình trong `.env`.
 
 | `slide` | Nội dung | Số liệu |
@@ -105,6 +105,30 @@ bảng màu `FASTOCTREE` riêng (lấy mẫu 6 khung, dithering Floyd-Steinberg,
 điểm ảnh tĩnh) và chỉ lưu vùng thay đổi giữa các khung. File GIF được lưu trong
 `output/gif_cache/`.
 
+### MP4: `GET /api/v1/recap/{customerId}/mp4`
+
+Trả thẳng file `video/mp4` (H.264, không có tiếng): cùng 4 slide, cùng kích thước
+`GIF_SIZE` và thời lượng `GIF_SLIDE_SECONDS` như GIF, nhưng đủ màu (không giới hạn
+256 màu), `VIDEO_FPS` khung/giây (mặc định 24, mượt hơn GIF) và nhẹ hơn GIF nhiều
+lần. File có `faststart` và endpoint hỗ trợ `Range` nên `<video>` trên mọi trình
+duyệt (kể cả Safari/iOS) phát ngay trong khi tải và tua được.
+
+```bash
+curl --fail -o recap.mp4 http://localhost:8000/api/v1/recap/1053047337/mp4
+```
+
+```html
+<video src="http://localhost:8000/api/v1/recap/1053047337/mp4"
+       autoplay muted loop playsinline></video>
+```
+
+Cách tạo: khung hình được chụp bằng cùng pool Chromium với GIF, mỗi slide nén thành
+một đoạn H.264 bằng ffmpeg (bản tĩnh đi kèm gói `imageio-ffmpeg`, không cần cài
+thêm), rồi 4 đoạn được nối lại không nén lại. Đoạn video của `image_1` và `image_4`
+được nén sẵn lúc khởi động và giữ trong RAM, nên mỗi request chỉ chụp `image_2` và
+`image_3`. Thời gian chụp tỉ lệ với `VIDEO_FPS` (24 chụp gấp đôi 12). Video được
+cache trong `output/mp4_cache/` theo cùng cơ chế và cùng công tắc `GIF_CACHE`.
+
 | HTTP | Ý nghĩa |
 | --- | --- |
 | 404 | Không tìm thấy `customerId` trong DB |
@@ -112,12 +136,12 @@ bảng màu `FASTOCTREE` riêng (lấy mẫu 6 khung, dithering Floyd-Steinberg,
 | 503 | Đang tạo một recap khác (kèm `Retry-After`) hoặc không kết nối được PostgreSQL |
 | 500 | Lỗi xử lý cục bộ |
 
-Cả hai endpoint áp dụng chung bảng lỗi trên.
+Mọi endpoint áp dụng chung bảng lỗi trên.
 
 ### Khách không có đơn hàng trong năm
 
 Nếu khách có trong DB nhưng không có đơn nào được tính trong năm `SUMMARY_YEAR`,
-cả hai endpoint trả **HTTP 200, dạng JSON** (endpoint GIF cũng vậy, client phân
+mọi endpoint trả **HTTP 200, dạng JSON** (endpoint GIF và MP4 cũng vậy, client phân
 biệt bằng `Content-Type: application/json` hoặc `has_orders`), không có slide:
 
 ```json
@@ -132,7 +156,7 @@ biệt bằng `Content-Type: application/json` hoặc `has_orders`), không có 
 
 Câu thông báo lấy từ `NO_ORDERS_MESSAGE` (`{year}` được thay bằng `SUMMARY_YEAR`).
 Khi khách có đơn, response SVG có thêm `"has_orders": true, "message": null`. Mỗi process chỉ tạo một recap tại
-một thời điểm (SVG hoặc GIF); request đồng thời nhận `503`.
+một thời điểm (SVG, GIF hoặc MP4); request đồng thời nhận `503`.
 
 ## Cách tính số liệu
 
@@ -170,7 +194,10 @@ Các biến `SUMMARY_TRANSACTIONS`, `SUMMARY_TOTAL_SPEND`, `SUMMARY_TOTAL_SAVING
 | `GIF_WORKERS` | `4` | Số tiến trình Chromium chụp song song (`1`–`8`); mỗi tiến trình tốn thêm RAM |
 | `GIF_CACHE` | `true` | Dùng lại GIF đã tạo khi slide không đổi |
 | `GIF_FPS` | `12` | Số khung/giây của GIF (`4`–`30`) |
-| `GIF_SLIDE_SECONDS` | `3,8,8,5` | Số giây hiển thị của `image_1`,`image_2`,`image_3`,`image_4` trong GIF (mỗi giá trị `1`–`10`) |
+| `GIF_SLIDE_SECONDS` | `3,8,8,5` | Số giây hiển thị của `image_1`,`image_2`,`image_3`,`image_4` trong GIF và MP4 (mỗi giá trị `1`–`10`) |
+| `VIDEO_FPS` | `24` | Số khung/giây của MP4 (`4`–`60`); cao hơn thì mượt hơn nhưng chụp lâu hơn tương ứng |
+| `VIDEO_CRF` | `20` | Chất lượng H.264 (`0`–`51`): thấp hơn nét hơn và file lớn hơn; `18` gần như không mất chi tiết, `28` nhẹ |
+| `VIDEO_PRESET` | `veryfast` | Tốc độ nén x264 (`ultrafast` … `veryslow`); chậm hơn cho file nhỏ hơn ở cùng chất lượng |
 | `CORS_ALLOW_ORIGINS` | *(trống)* | Danh sách origin, cách nhau bởi dấu phẩy, được gọi API từ trình duyệt. Chỉ đọc từ `.env`; để trống thì không bật CORS |
 | `POSTGRES_*`, `DATABASE_URL` | *(bắt buộc)* | Kết nối DB, chỉ đọc từ `.env` (không gán cứng trong code; thiếu hoặc không kết nối được sẽ báo lỗi). Dùng `POSTGRES_HOST=postgres` khi chạy Docker Compose, `localhost` khi chạy local |
 | `DB_CONNECT_TIMEOUT_SECONDS` | `5` | Thời gian chờ kết nối PostgreSQL (`1`–`60` giây) |
@@ -230,12 +257,13 @@ src/
   core/paths.py                 # Đường dẫn ảnh, font, output
   db/orders_repository.py       # Truy vấn chi tiêu, tiết kiệm, chuỗi mua nhiều nhất
   imaging/svg_animation.py      # Dựng 4 slide SVG (CSS animation, nhúng ảnh/font)
-  imaging/gif_render.py         # Chụp 4 SVG bằng Chromium headless -> 1 GIF
+  imaging/gif_render.py         # Chụp 4 SVG bằng Chromium headless -> 1 GIF / 1 MP4
+  imaging/video_encode.py       # Nén khung hình thành H.264 MP4 bằng ffmpeg
   schemas/recap.py              # Response model
   services/intro_recap_service.py  # Ghép số liệu DB + chữ .env thành 4 slide
 background/                     # Ảnh nền, icon, logo chuỗi, font Scoutie Sans Italic (variable)
 data/                           # Excel khách mẫu, catalog JSON, link ảnh bổ sung
 db/                             # Script sinh SQL + db/init/*.sql
 tests/test_recap_api.py         # Endpoint SVG, số liệu DB, lỗi
-tests/test_recap_gif.py         # Endpoint GIF, bộ mã hóa GIF
+tests/test_recap_gif.py         # Endpoint GIF/MP4, bộ mã hóa GIF và MP4
 ```

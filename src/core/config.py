@@ -26,10 +26,10 @@ class Settings(BaseSettings):
     # Intro slide (image_1)
     INTRO_TITLE: str = Field(default="Cùng MWG", max_length=60)
     INTRO_SUBTITLE_LINE1: str = Field(
-        default="nhìn lại năm qua bạn", max_length=80,
+        default="Nhìn lại năm qua", max_length=80,
     )
     INTRO_SUBTITLE_LINE2: str = Field(
-        default="đã mua những gì", max_length=80,
+        default="bạn đã mua những gì?", max_length=80,
     )
     INTRO_IMAGE_SIZE: str = Field(
         default="720x1280",
@@ -62,7 +62,7 @@ class Settings(BaseSettings):
 
     # Top chain slide (image_3)
     TOP_BRAND_TITLE_LINE1: str = Field(
-        default="Chuỗi cửa hàng được bạn", max_length=80,
+        default="Chuỗi cửa hàng bạn", max_length=80,
     )
     TOP_BRAND_TITLE_LINE2: str = Field(
         default="mua nhiều nhất", max_length=80,
@@ -76,14 +76,14 @@ class Settings(BaseSettings):
     OUTRO_TITLE_LINE1: str = Field(default="Chúc mừng năm mới", max_length=80)
     OUTRO_YEAR: str = Field(default="2027", max_length=16)
     OUTRO_THANKS_LINE1: str = Field(
-        default="Cảm ơn bạn đã đồng", max_length=80,
+        default="Cảm ơn bạn đã đồng hành", max_length=80,
     )
-    OUTRO_THANKS_LINE2: str = Field(default="hành cùng MWG", max_length=80)
+    OUTRO_THANKS_LINE2: str = Field(default="cùng MWG", max_length=80)
     OUTRO_FOOTER_LINE1: str = Field(
         default="Cùng MWG tạo ra những trải nghiệm", max_length=100,
     )
     OUTRO_FOOTER_LINE2: str = Field(
-        default="mua sắm đáng nhớ nhé !", max_length=100,
+        default="mua sắm đáng nhớ nhé!", max_length=100,
     )
 
     # GET /recap/{id}/gif: the 4 slides in one looping GIF
@@ -99,6 +99,18 @@ class Settings(BaseSettings):
     GIF_SLIDE_SECONDS: str = Field(
         default="3,8,8,5",
         pattern=r"^\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?){3}\s*$",
+    )
+
+    # GET /recap/{id}/mp4: same slides, size, timing, workers and cache
+    # switch as the GIF, encoded as H.264 MP4
+    VIDEO_FPS: int = Field(default=24, ge=4, le=60)
+    # x264 quality: lower = sharper and bigger (18 near-lossless, 28 small)
+    VIDEO_CRF: int = Field(default=20, ge=0, le=51)
+    # x264 speed/size trade-off; slower presets give smaller files
+    VIDEO_PRESET: str = Field(
+        default="veryfast",
+        pattern=r"^(ultrafast|superfast|veryfast|faster|fast|medium|slow"
+                r"|slower|veryslow)$",
     )
 
     # PostgreSQL connection settings (required via .env; no hardcoded defaults)

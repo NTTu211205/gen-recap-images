@@ -26,43 +26,39 @@ STATIC_ACCENT_ICONS: tuple[tuple[str, float, float, float], ...] = (
 StarSpec = tuple[str, float, float, float, float, float]
 BrandSpec = tuple[str, float, float, float, float]
 
-# Staggered brand pill layout: (filename, cx, cy, width_ratio, float_phase)
+# Neat 2-row centered brand pill bar at the bottom of image_2 (4 top + 3 bot):
+# (filename, cx, cy, width_ratio, float_phase)
 SUMMARY_BRAND_LAYOUT: tuple[BrandSpec, ...] = (
-    ("dienmayxanh.png", 0.515, 0.432, 0.255, 0.00),
-    ("avakids.png", 0.210, 0.476, 0.255, 0.14),
-    ("thegioididong.png", 0.755, 0.498, 0.255, 0.28),
-    ("bachhoaxanh.png", 0.385, 0.538, 0.255, 0.42),
-    ("topzone.png", 0.675, 0.568, 0.255, 0.57),
-    ("erablue.png", 0.275, 0.614, 0.255, 0.71),
-    ("ankhang.png", 0.655, 0.632, 0.255, 0.86),
+    ("dienmayxanh.png", 0.176, 0.816, 0.198, 0.00),
+    ("thegioididong.png", 0.392, 0.816, 0.198, 0.14),
+    ("bachhoaxanh.png", 0.608, 0.816, 0.198, 0.28),
+    ("topzone.png", 0.824, 0.816, 0.198, 0.42),
+    ("avakids.png", 0.284, 0.862, 0.198, 0.57),
+    ("erablue.png", 0.500, 0.862, 0.198, 0.71),
+    ("ankhang.png", 0.716, 0.862, 0.198, 0.86),
 )
 
-# Intro slide (image_1) stars/coins frame the side margins and cart edges so
-# no particle collides with the MWG logo or the three headline text lines.
+# Intro slide (image_1): sparse, tasteful stars/coins flanking the cart only
+# (clamped to lower y_min/y_max so the top headline stays spotless).
 INTRO_STAR_SPECS: tuple[StarSpec, ...] = (
-    ("star_4point_lavender.png", 0.082, 0.210, 0.068, 0.00, 0.006),
-    ("star_4point_lavender.png", 0.095, 0.485, 0.058, 0.30, 0.006),
-    ("star_4point_lavender.png", 0.185, 0.125, 0.044, 0.15, -0.005),
-    ("star_4point_lavender.png", 0.072, 0.625, 0.036, 0.62, 0.005),
-    ("star_4point_lavender.png", 0.170, 0.785, 0.046, 0.55, 0.006),
-    ("star_4point_lavender.png", 0.895, 0.690, 0.056, 0.45, -0.006),
-    ("star_4point_lavender.png", 0.925, 0.415, 0.028, 0.60, 0.004),
-    ("star_4point_lavender.png", 0.865, 0.785, 0.042, 0.12, -0.005),
-    ("star_4point_lavender.png", 0.078, 0.350, 0.024, 0.85, 0.004),
-    ("star_4point_yellow.png", 0.912, 0.595, 0.056, 0.35, -0.006),
-    ("star_4point_yellow.png", 0.120, 0.700, 0.042, 0.80, 0.005),
-    ("star_4point_yellow.png", 0.790, 0.130, 0.034, 0.22, -0.004),
-    ("star_5point_pink.png", 0.255, 0.145, 0.034, 0.18, 0.005),
-    ("star_5point_pink.png", 0.735, 0.155, 0.030, 0.64, -0.005),
-    ("star_5point_pink.png", 0.825, 0.820, 0.036, 0.40, 0.005),
-    ("dot_lavender.png", 0.062, 0.425, 0.028, 0.10, 0.004),
-    ("dot_lavender.png", 0.715, 0.105, 0.020, 0.25, -0.004),
-    ("dot_lavender.png", 0.285, 0.110, 0.017, 0.42, 0.004),
-    ("dot_lavender.png", 0.135, 0.560, 0.018, 0.74, 0.004),
-    ("dot_lavender.png", 0.875, 0.635, 0.018, 0.51, -0.004),
-    ("dot_lavender.png", 0.935, 0.285, 0.014, 0.91, -0.003),
-    ("dot_lavender.png", 0.225, 0.835, 0.018, 0.17, 0.004),
-    ("dot_lavender.png", 0.765, 0.845, 0.020, 0.79, -0.004),
+    ("star_4point_lavender.png", 0.072, 0.560, 0.036, 0.00, 0.004),
+    ("star_4point_lavender.png", 0.118, 0.640, 0.026, 0.35, -0.003),
+    ("star_4point_yellow.png", 0.118, 0.720, 0.044, 0.18, 0.004),
+    ("dot_lavender.png", 0.095, 0.495, 0.015, 0.60, 0.003),
+    ("star_4point_yellow.png", 0.906, 0.525, 0.038, 0.45, -0.004),
+    ("star_4point_lavender.png", 0.892, 0.625, 0.046, 0.20, 0.004),
+    ("star_5point_pink.png", 0.868, 0.725, 0.036, 0.72, -0.004),
+    ("dot_lavender.png", 0.924, 0.680, 0.014, 0.85, -0.003),
+)
+
+# Subtle far-edge sparkles/coins for sleek minimal slides (image_2, image_3).
+SUBTLE_EDGE_STAR_SPECS: tuple[StarSpec, ...] = (
+    ("star_4point_lavender.png", 0.055, 0.260, 0.024, 0.10, 0.003),
+    ("star_4point_yellow.png", 0.068, 0.640, 0.028, 0.52, -0.003),
+    ("dot_lavender.png", 0.048, 0.450, 0.012, 0.30, 0.002),
+    ("star_4point_yellow.png", 0.945, 0.310, 0.024, 0.25, -0.003),
+    ("star_4point_lavender.png", 0.932, 0.680, 0.026, 0.70, 0.003),
+    ("dot_lavender.png", 0.952, 0.500, 0.012, 0.84, -0.002),
 )
 
 RISING_STAR_SPECS: tuple[StarSpec, ...] = (
@@ -212,6 +208,31 @@ def _format_grouped(value: int, sep: str) -> str:
     return str(max(0, value))
 
 
+def _navy_backdrop_defs() -> str:
+    """Deep midnight-navy gradient veil for consistent modern contrast."""
+    return (
+        '    <linearGradient id="navy-veil" x1="0" y1="0" x2="0" y2="1">\n'
+        '      <stop offset="0%" stop-color="#020b2e" '
+        'stop-opacity="0.54" />\n'
+        '      <stop offset="48%" stop-color="#031242" '
+        'stop-opacity="0.34" />\n'
+        '      <stop offset="80%" stop-color="#041957" '
+        'stop-opacity="0.46" />\n'
+        '      <stop offset="100%" stop-color="#05216e" '
+        'stop-opacity="0.78" />\n'
+        "    </linearGradient>"
+    )
+
+
+def _navy_backdrop_markup(bg_uri: str, width: int, height: int) -> str:
+    return (
+        f'  <image href="{bg_uri}" x="0" y="0" width="{width}" '
+        f'height="{height}" preserveAspectRatio="none" />\n'
+        f'  <rect x="0" y="0" width="{width}" height="{height}" '
+        f'fill="url(#navy-veil)" />'
+    )
+
+
 def _build_countup_steps(
     raw: str,
     *,
@@ -219,6 +240,7 @@ def _build_countup_steps(
     start_delay: float,
     step_dur: float,
     total_duration: float | None = None,
+    hide_before_start: bool = False,
 ) -> tuple[list[tuple[str, float, float]], str, float, bool]:
     """Return (intermediate_steps, final_text, final_delay, is_animated)."""
     spec = _parse_counter_spec(raw, start_p=0.0, end_p=1.0)
@@ -237,7 +259,7 @@ def _build_countup_steps(
         ]
         # Each number shows exactly until the next one starts: a minimum
         # duration would overlap two numbers on fast counts.
-        if start_delay > 0:
+        if start_delay > 0 and not hide_before_start:
             frames.append(("0", 0.0, times[1]))
         else:
             frames.append(("0", times[0], max(0.001, times[1] - times[0])))
@@ -249,7 +271,7 @@ def _build_countup_steps(
     if total_duration is not None:
         step_dur = total_duration / max(1, steps)
 
-    if start_delay > 0:
+    if start_delay > 0 and not hide_before_start:
         frames.append(("0", 0.0, start_delay))
     for k in range(steps):
         t = k / steps
@@ -404,12 +426,13 @@ def build_intro_svg(
     title_font_path: Path,
     subtitle_font_path: Path,
     title: str = "Cùng MWG",
-    subtitle_line1: str = "nhìn lại năm qua bạn",
-    subtitle_line2: str = "đã mua những gì",
+    year: str = "2026",
+    subtitle_line1: str = "Nhìn lại năm qua",
+    subtitle_line2: str = "bạn đã mua những gì?",
     include_stars: bool = True,
     include_cart: bool = True,
 ) -> str:
-    """Build Slide 1 (image_1) as a pure-CSS infinite animated SVG."""
+    """Build Slide 1 (image_1): clean MWG year intro + 3D cart + side coins."""
     bg_uri = _cached_data_uri(str(background_path), "image/png")
     logo_path = icons_dir / "mwg_logo.png"
     logo_uri = _cached_data_uri(str(logo_path), "image/png")
@@ -428,174 +451,275 @@ def build_intro_svg(
             icons_dir=icons_dir,
             width=width,
             height=height,
-            scale_factor=0.95,
-            duration_s=6.5,
-            opacity_mult=0.88,
-            y_min=0.02,
-            y_max=0.86,
+            scale_factor=1.0,
+            duration_s=6.0,
+            opacity_mult=0.92,
+            y_min=0.45,
+            y_max=0.84,
             swap_icons=COIN_ICON_MAP,
             seed=2026,
         )
 
-    max_title_w = width * 0.74
-    max_sub_w = width * 0.76
     title_text = title.strip()
+    year_text = year.strip()
     sub1_text = subtitle_line1.strip()
     sub2_text = subtitle_line2.strip()
 
     title_px = _fit_font_size(
-        title_text, title_font_path, round(width * 0.142), max_title_w,
+        title_text, title_font_path, round(width * 0.088), width * 0.78,
     )
-    # Use a single balanced font size across both subtitle lines.
-    sub_init = round(width * 0.076)
-    sub1_fit = _fit_font_size(sub1_text, subtitle_font_path, sub_init,
-                              max_sub_w)
-    sub2_fit = _fit_font_size(sub2_text, subtitle_font_path, sub_init,
-                              max_sub_w)
-    sub1_px = sub2_px = min(sub1_fit, sub2_fit)
+    year_px = _fit_font_size(
+        year_text, title_font_path, round(width * 0.215), width * 0.80,
+    )
+    sub_init = round(width * 0.056)
+    sub1_fit = _fit_font_size(
+        sub1_text, subtitle_font_path, sub_init, width * 0.78,
+    )
+    sub2_fit = _fit_font_size(
+        sub2_text, subtitle_font_path, sub_init, width * 0.78,
+    )
+    sub_px = min(sub1_fit, sub2_fit)
 
-    logo_w = width * 0.260
+    cx = width / 2
+    logo_w = width * 0.220
     logo_h = logo_w * logo_ratio
-    logo_x = width * 0.500 - logo_w / 2
-    logo_y = height * 0.106 - logo_h / 2
+    logo_x = cx - logo_w / 2
+    logo_y = height * 0.080 - logo_h / 2
 
-    cart_w = width * 0.650
+    title_y = height * 0.172
+    year_y = height * 0.292
+    sub1_y = height * 0.354
+    sub2_y = height * 0.398
+
+    cart_w = width * 0.670
     cart_h = cart_w * cart_ratio
-    cart_x = width * 0.500 - cart_w / 2
-    cart_y = height * 0.670 - cart_h / 2
+    cart_x = cx - cart_w / 2
+    cart_y = height * 0.668 - cart_h / 2
     shadow_cx = cart_x + cart_w * 0.525
     shadow_cy = cart_y + cart_h * 0.945
     shadow_rx = cart_w * 0.37
     shadow_ry = cart_h * 0.048
 
-    cx = width / 2
-    title_y = height * 0.264
-    sub1_y = height * 0.332
-    sub2_y = height * 0.390
-
-    title_w = _measure_font(str(title_font_path), title_px).getlength(
-        title_text,
-    )
-    title_right = cx + title_w / 2
-    title_cap_top = title_y - title_px * 0.72
-
-    accent_markup = ""
-    if include_stars:
-        accent_lines: list[str] = []
-        for icon_name, acx, acy, aw_ratio in STATIC_ACCENT_ICONS:
-            apath = icons_dir / icon_name
-            auri = _cached_data_uri(str(apath), "image/png")
-            aratio = _cached_image_ratio(str(apath))
-            if icon_name == "yellow_droplets.png":
-                aw = width * 0.105
-                ah = aw * aratio
-                ax = min(width - aw * 0.62, title_right + aw * 0.18)
-                ay = max(logo_y + logo_h + ah * 0.40,
-                         title_cap_top - ah * 0.64)
-            else:
-                aw = width * aw_ratio
-                ah = aw * aratio
-                ax = acx * width
-                ay = acy * height
-            cls = (
-                ' class="droplets-anim"'
-                if icon_name == "yellow_droplets.png"
-                else ""
-            )
-            accent_lines.append(
-                f'  <g transform="translate({ax:.1f} {ay:.1f})">\n'
-                f"    <g{cls}>\n"
-                f'      <image href="{auri}" x="{-aw / 2:.1f}" '
-                f'y="{-ah / 2:.1f}" width="{aw:.1f}" height="{ah:.1f}" />\n'
-                f"    </g>\n"
-                f"  </g>"
-            )
-        accent_markup = "\n".join(accent_lines)
-
     cart_markup = ""
+    cart_css = ""
     if include_cart:
+        enter_x = -width * 0.78
+        glide_x = width * 0.022
+        pull_x = width * 0.008
+        exit_x = width * 0.84
+        pivot_x = cart_x + cart_w * 0.44
+        pivot_y = cart_y + cart_h * 0.88
+
+        # Overlay tilted 3D spinning hub spokes + subtle tire grooves directly
+        # onto the two foreground wheel faces of shopping_cart.png (783x900).
+        wheel_specs = (
+            (0.2152, 0.8322, 0.0260),
+            (0.5383, 0.9461, 0.0268),
+        )
+        wheel_parts: list[str] = []
+        for wf_x, wf_y, rf_y in wheel_specs:
+            wx = cart_x + cart_w * wf_x
+            wy = cart_y + cart_h * wf_y
+            hr = cart_h * rf_y
+            spokes = "".join(
+                f'<line x1="0" y1="0" '
+                f'x2="{math.cos(math.radians(a)) * hr * 0.80:.1f}" '
+                f'y2="{math.sin(math.radians(a)) * hr * 0.80:.1f}" '
+                f'stroke="#9a6100" stroke-width="{max(1.8, hr * 0.16):.1f}" '
+                f'stroke-linecap="round" opacity="0.76" />'
+                for a in (0, 120, 240)
+            )
+            treads = "".join(
+                f'<line '
+                f'x1="{math.cos(math.radians(a)) * hr * 1.14:.1f}" '
+                f'y1="{math.sin(math.radians(a)) * hr * 1.14:.1f}" '
+                f'x2="{math.cos(math.radians(a)) * hr * 1.48:.1f}" '
+                f'y2="{math.sin(math.radians(a)) * hr * 1.48:.1f}" '
+                f'stroke="#6e7787" stroke-width="{max(1.4, hr * 0.12):.1f}" '
+                f'stroke-linecap="round" opacity="0.55" />'
+                for a in range(0, 360, 60)
+            )
+            wheel_parts.append(
+                f'        <g transform="translate({wx:.1f} {wy:.1f}) '
+                f'rotate(-18) scale(0.68 1)">\n'
+                f'          <g class="cart-wheel-spin">\n'
+                f"            {treads}\n"
+                f"            {spokes}\n"
+                f'            <circle cx="0" cy="0" '
+                f'r="{hr * 0.22:.1f}" fill="#b57400" opacity="0.88" />\n'
+                f'            <circle cx="{hr * 0.48:.1f}" cy="0" '
+                f'r="{hr * 0.14:.1f}" fill="#fff6b8" opacity="0.90" />\n'
+                f"          </g>\n"
+                f"        </g>"
+            )
+        wheels_markup = "\n".join(wheel_parts)
+
+        # Speed streaks (<rect> so horizontal objectBoundingBox gradients show)
+        # + tiny dust puffs trailing behind the wheels when rolling fast.
+        sl_x = cart_x + cart_w * 0.04
+        speed_lines = (
+            f'      <g class="cart-speed-fx">\n'
+            f'        <rect x="{sl_x - 84:.1f}" '
+            f'y="{cart_y + cart_h * 0.34:.1f}" width="74" height="3.2" '
+            f'rx="1.6" fill="url(#speed-grad)" />\n'
+            f'        <rect x="{sl_x - 112:.1f}" '
+            f'y="{cart_y + cart_h * 0.56:.1f}" width="108" height="3.6" '
+            f'rx="1.8" fill="url(#speed-gold)" />\n'
+            f'        <rect x="{sl_x - 68:.1f}" '
+            f'y="{cart_y + cart_h * 0.79:.1f}" width="84" height="2.8" '
+            f'rx="1.4" fill="url(#speed-grad)" />\n'
+            f'        <circle cx="{cart_x + cart_w * 0.13:.1f}" '
+            f'cy="{cart_y + cart_h * 0.87:.1f}" r="5.0" '
+            f'fill="#dce8ff" opacity="0.48" />\n'
+            f'        <circle cx="{cart_x + cart_w * 0.06:.1f}" '
+            f'cy="{cart_y + cart_h * 0.85:.1f}" r="3.2" '
+            f'fill="#ffd400" opacity="0.55" />\n'
+            f'        <circle cx="{cart_x + cart_w * 0.44:.1f}" '
+            f'cy="{cart_y + cart_h * 0.96:.1f}" r="4.5" '
+            f'fill="#dce8ff" opacity="0.44" />\n'
+            f"      </g>"
+        )
         cart_markup = (
-            f'  <ellipse cx="{shadow_cx:.1f}" cy="{shadow_cy:.1f}" '
+            '  <g id="shopping-cart-rig" class="cart-drive">\n'
+            f'    <ellipse cx="{shadow_cx:.1f}" cy="{shadow_cy:.1f}" '
             f'rx="{shadow_rx:.1f}" ry="{shadow_ry:.1f}" '
-            f'fill="rgba(8,16,48,0.42)" filter="url(#cart-floor)" />\n'
-            f'  <image href="{cart_uri}" x="{cart_x:.1f}" y="{cart_y:.1f}" '
-            f'width="{cart_w:.1f}" height="{cart_h:.1f}" />'
+            f'fill="rgba(3,10,36,0.52)" filter="url(#cart-floor)" />\n'
+            f"{speed_lines}\n"
+            f'    <g transform="translate({pivot_x:.1f} {pivot_y:.1f})">\n'
+            '      <g class="cart-bounce">\n'
+            f'        <g transform="translate({-pivot_x:.1f} '
+            f'{-pivot_y:.1f})">\n'
+            f'          <image href="{cart_uri}" x="{cart_x:.1f}" '
+            f'y="{cart_y:.1f}" width="{cart_w:.1f}" '
+            f'height="{cart_h:.1f}" />\n'
+            f"{wheels_markup}\n"
+            "        </g>\n"
+            "      </g>\n"
+            "    </g>\n"
+            "  </g>"
+        )
+        cart_css = (
+            "  @keyframes cart-drive {\n"
+            f"    0% {{ transform: translateX({enter_x:.1f}px); "
+            "opacity: 0; }\n"
+            f"    4% {{ transform: translateX({enter_x * 0.88:.1f}px); "
+            "opacity: 1; }\n"
+            "    28% { transform: translateX(0px); opacity: 1; }\n"
+            f"    58% {{ transform: translateX({glide_x:.1f}px); "
+            "opacity: 1; }\n"
+            f"    63% {{ transform: translateX({pull_x:.1f}px); "
+            "opacity: 1; }\n"
+            f"    96% {{ transform: translateX({exit_x:.1f}px); "
+            "opacity: 1; }\n"
+            f"    100% {{ transform: translateX({exit_x:.1f}px); "
+            "opacity: 0; }\n"
+            "  }\n"
+            "  @keyframes cart-bounce {\n"
+            "    0%, 12%, 20% { transform: translateY(0px) rotate(1.8deg); }\n"
+            "    6%, 16%, 24% { transform: translateY(-3px) rotate(1.6deg); }\n"
+            "    28% { transform: translateY(0px) rotate(2.3deg); }\n"
+            "    34% { transform: translateY(-1px) rotate(-1.5deg); }\n"
+            "    40%, 58% { transform: translateY(0px) rotate(0deg); }\n"
+            "    63% { transform: translateY(1px) rotate(-2.6deg); }\n"
+            "    70%, 80%, 90% { transform: translateY(-3.5px) "
+            "rotate(2.6deg); }\n"
+            "    75%, 85%, 96%, 100% { transform: translateY(0px) "
+            "rotate(2.4deg); }\n"
+            "  }\n"
+            "  @keyframes wheel-spin {\n"
+            "    0% { transform: rotate(0deg); }\n"
+            "    28% { transform: rotate(420deg); }\n"
+            "    58% { transform: rotate(452deg); }\n"
+            "    63% { transform: rotate(438deg); }\n"
+            "    96%, 100% { transform: rotate(960deg); }\n"
+            "  }\n"
+            "  @keyframes speed-fx {\n"
+            "    0%, 28%, 62%, 100% { opacity: 0; }\n"
+            "    8%, 22% { opacity: 0.48; }\n"
+            "    69%, 92% { opacity: 0.62; }\n"
+            "  }\n"
+            "  .cart-drive {\n"
+            "    animation: cart-drive 3.0s linear infinite;\n"
+            "  }\n"
+            "  .cart-bounce {\n"
+            "    animation: cart-bounce 3.0s ease-in-out infinite;\n"
+            "  }\n"
+            "  .cart-wheel-spin {\n"
+            "    animation: wheel-spin 3.0s linear infinite;\n"
+            "  }\n"
+            "  .cart-speed-fx {\n"
+            "    animation: speed-fx 3.0s ease-in-out infinite;\n"
+            "  }"
         )
 
     title_esc = html_lib.escape(title_text)
+    year_esc = html_lib.escape(year_text)
     sub1_esc = html_lib.escape(sub1_text)
     sub2_esc = html_lib.escape(sub2_text)
+    backdrop_defs = _navy_backdrop_defs()
+    backdrop_markup = _navy_backdrop_markup(bg_uri, width, height)
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <defs>
-    <filter id="logo-glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="2" stdDeviation="5"
-                    flood-color="#ffce28" flood-opacity="0.28" />
-    </filter>
+{backdrop_defs}
+    <linearGradient id="speed-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c8dcff" stop-opacity="0" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="speed-gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffd400" stop-opacity="0" />
+      <stop offset="100%" stop-color="#ffd400" stop-opacity="0.78" />
+    </linearGradient>
     <filter id="cart-floor" x="-30%" y="-60%" width="160%" height="220%">
-      <feGaussianBlur stdDeviation="10" />
+      <feGaussianBlur stdDeviation="11" />
     </filter>
-    <filter id="text-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur1" />
-      <feFlood flood-color="#ebe1ff" flood-opacity="0.82" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="11" result="blur2" />
-      <feFlood flood-color="#bed2ff" flood-opacity="0.50" result="col2" />
-      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
-      <feMerge>
-        <feMergeNode in="glow2" />
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
+    <filter id="crisp-shadow" x="-15%" y="-20%" width="130%" height="145%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4"
+                    flood-color="#010820" flood-opacity="0.45" />
     </filter>
 {stars_defs}
   </defs>
   <style><![CDATA[
 {font_face_css}
-  @keyframes droplets-wave {{
-    0%, 100% {{
-      transform: translate(0px, 0px) rotate(0deg) scale(1);
-    }}
-    25% {{
-      transform: translate(2.5px, -2.5px) rotate(4.2deg) scale(1.08);
-    }}
-    50% {{
-      transform: translate(0px, 0px) rotate(0deg) scale(1);
-    }}
-    75% {{
-      transform: translate(-2.5px, 2.5px) rotate(-4.2deg) scale(0.92);
-    }}
-  }}
-  .droplets-anim {{
-    animation: droplets-wave 2.6s ease-in-out infinite;
-  }}
-  .script-text {{
+  .headline-white {{
     fill: #ffffff;
     font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
-    filter: url(#text-glow);
+    filter: url(#crisp-shadow);
   }}
+  .hero-gold {{
+    fill: #FFD400;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+    letter-spacing: 1px;
+    filter: url(#crisp-shadow);
+  }}
+  .subtitle-soft {{
+    fill: #e8efff;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+  }}
+{cart_css}
 {stars_css}
   ]]></style>
 
-  <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
-         preserveAspectRatio="none" />
+{backdrop_markup}
   <g id="stars-layer">
 {stars_markup}
   </g>
-{accent_markup}
 {cart_markup}
   <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
-         width="{logo_w:.1f}" height="{logo_h:.1f}"
-         filter="url(#logo-glow)" />
-  <text class="script-text" x="{cx:.1f}" y="{title_y:.1f}"
+         width="{logo_w:.1f}" height="{logo_h:.1f}" />
+  <text class="headline-white" x="{cx:.1f}" y="{title_y:.1f}"
         font-size="{title_px}" font-weight="700">{title_esc}</text>
-  <text class="script-text" x="{cx:.1f}" y="{sub1_y:.1f}"
-        font-size="{sub1_px}" font-weight="600">{sub1_esc}</text>
-  <text class="script-text" x="{cx:.1f}" y="{sub2_y:.1f}"
-        font-size="{sub2_px}" font-weight="600">{sub2_esc}</text>
+  <text class="hero-gold" x="{cx:.1f}" y="{year_y:.1f}"
+        font-size="{year_px}" font-weight="800">{year_esc}</text>
+  <text class="subtitle-soft" x="{cx:.1f}" y="{sub1_y:.1f}"
+        font-size="{sub_px}" font-weight="600">{sub1_esc}</text>
+  <text class="subtitle-soft" x="{cx:.1f}" y="{sub2_y:.1f}"
+        font-size="{sub_px}" font-weight="600">{sub2_esc}</text>
 </svg>
 """
 
@@ -614,6 +738,8 @@ def _build_counter_svg_elements(
     total_duration: float | None = None,
     suffix: str = "",
     suffix_ratio: float = 0.36,
+    font_weight: int = 700,
+    hide_before_start: bool = False,
 ) -> str:
     """Emit stacked SVG <text> nodes: count up ONCE, then freeze forever."""
     intermediates, final_text, final_delay, animated = _build_countup_steps(
@@ -622,6 +748,7 @@ def _build_counter_svg_elements(
         start_delay=start_delay,
         step_dur=step_dur,
         total_duration=total_duration,
+        hide_before_start=hide_before_start,
     )
     suffix_markup = ""
     if suffix:
@@ -633,10 +760,21 @@ def _build_counter_svg_elements(
         )
     final_esc = html_lib.escape(final_text)
     if not animated:
+        if hide_before_start and start_delay > 0:
+            return (
+                f'  <g transform="translate({x:.1f} {y:.1f})">\n'
+                f'    <text id="{element_id}" class="{css_class} count-final"'
+                f' x="0" y="0" font-size="{font_size}" '
+                f'font-weight="{font_weight}" '
+                f'style="animation: count-land 0.36s ease-out '
+                f'{start_delay:.3f}s 1 forwards;">'
+                f"{final_esc}{suffix_markup}</text>\n"
+                f"  </g>"
+            )
         return (
             f'  <text id="{element_id}" class="{css_class}" '
             f'x="{x:.1f}" y="{y:.1f}" font-size="{font_size}" '
-            f'font-weight="700">{final_esc}{suffix_markup}</text>'
+            f'font-weight="{font_weight}">{final_esc}{suffix_markup}</text>'
         )
 
     lines: list[str] = [f'  <g id="{element_id}-group">']
@@ -645,14 +783,14 @@ def _build_counter_svg_elements(
         lines.append(
             f'    <text class="{css_class} count-step" '
             f'x="{x:.1f}" y="{y:.1f}" font-size="{font_size}" '
-            f'font-weight="700" '
+            f'font-weight="{font_weight}" '
             f'style="animation: count-flash {dur:.3f}s steps(1, end) '
             f'{delay:.3f}s 1 none;">{esc}{suffix_markup}</text>'
         )
     lines.append(
         f'    <g transform="translate({x:.1f} {y:.1f})">\n'
         f'      <text id="{element_id}" class="{css_class} count-final" '
-        f'x="0" y="0" font-size="{font_size}" font-weight="700" '
+        f'x="0" y="0" font-size="{font_size}" font-weight="{font_weight}" '
         f'style="animation: count-land 0.36s ease-out '
         f'{final_delay:.3f}s 1 forwards;">{final_esc}{suffix_markup}</text>\n'
         f"    </g>"
@@ -676,102 +814,164 @@ def build_summary_svg(
     total_savings: str = "20000",
     include_stars: bool = True,
 ) -> str:
-    """Build Slide 2 (image_2): one-shot counter + infinite stars/brands."""
+    """Build Slide 2 (image_2): editorial metrics with typewriter + counters,
+    subtle dividers, and a centered 4+3 brand pill bar at the bottom."""
     bg_uri = _cached_data_uri(str(background_path), "image/png")
+    logo_path = icons_dir / "mwg_logo.png"
+    logo_uri = _cached_data_uri(str(logo_path), "image/png")
+    logo_ratio = _cached_image_ratio(str(logo_path))
     font_face_css = _font_face_css(title_font_path, subtitle_font_path)
-    sparkle_path = icons_dir / "star_4point_yellow.png"
-    sparkle_uri = _cached_data_uri(str(sparkle_path), "image/png")
-    sparkle_ratio = _cached_image_ratio(str(sparkle_path))
 
     stars_defs, stars_css, stars_markup = ("", "", "")
     if include_stars:
         stars_defs, stars_css, stars_markup = _build_stars_defs_and_markup(
-            specs=RISING_STAR_SPECS[::2],
+            specs=SUBTLE_EDGE_STAR_SPECS,
             icons_dir=icons_dir,
             width=width,
             height=height,
-            scale_factor=0.78,
-            duration_s=7.2,
-            opacity_mult=0.62,
-            y_min=0.02,
-            y_max=0.88,
+            scale_factor=0.85,
+            duration_s=7.6,
+            opacity_mult=0.22,
+            y_min=0.05,
+            y_max=0.90,
             swap_icons=COIN_ICON_MAP,
             seed=2,
         )
 
-    # Calendar geometry
-    cal_w = width * 0.55
-    cal_x = (width - cal_w) / 2
-    cal_y = height * 0.054
-    cal_header_h = height * 0.026
-    cal_body_h = height * 0.082
-    cal_h = cal_header_h + cal_body_h
-    cal_rx = round(width * 0.028)
-    cal_stroke = max(2, round(width * 0.0045))
-    pin_w = width * 0.017
-    pin_h = height * 0.022
-    pin_y = cal_y - height * 0.011
-    pin1_x = cal_x + cal_w * 0.295
-    pin2_x = cal_x + cal_w * 0.685
-    month_px = round(width * 0.022)
-    cal_year_px = round(width * 0.115)
+    cx = width / 2
+    logo_w = width * 0.220
+    logo_h = logo_w * logo_ratio
+    logo_x = cx - logo_w / 2
+    logo_y = height * 0.080 - logo_h / 2
 
-    months_markup_lines: list[str] = []
-    pad_x = width * 0.026
-    usable_w = cal_w - 2 * pad_x
-    for idx in range(12):
-        mx = cal_x + pad_x + usable_w * (idx / 11.0)
-        my = cal_y + cal_header_h * 0.68
-        months_markup_lines.append(
-            f'    <text x="{mx:.1f}" y="{my:.1f}" text-anchor="middle" '
-            f'fill="rgba(255,255,255,0.92)" font-family="Georgia, serif" '
-            f'font-size="{month_px}">{idx + 1:02d}</text>'
-        )
-    months_markup = "\n".join(months_markup_lines)
-
-    sparkle_w = width * 0.056
-    sparkle_h = sparkle_w * sparkle_ratio
-    sparkle_cx = cal_x + cal_w - width * 0.003
-    sparkle_cy = cal_y + cal_h - width * 0.003
-
-    # Text sizing & placement
-    max_text_w = width * 0.88
-    tx_text_px = round(width * 0.072)
-    tx_num_px = round(width * 0.112)
-    label_px = round(width * 0.076)
-    # Reserve horizontal space for the trailing small "VNĐ" unit
-    amount_max_w = max_text_w - width * 0.11
+    year_label = f"Năm {year.strip()}"
+    year_lbl_px = _fit_font_size(
+        year_label, title_font_path, round(width * 0.058), width * 0.72,
+    )
+    tx_num_px = _fit_font_size(
+        transaction_count.strip(), title_font_path,
+        round(width * 0.148), width * 0.70,
+    )
+    tx_lbl_px = round(width * 0.039)
+    section_lbl_px = round(width * 0.043)
     spend_px = _fit_font_size(
         total_spend.strip(), title_font_path,
-        round(width * 0.124), amount_max_w,
+        round(width * 0.124), width * 0.86,
     )
     savings_px = _fit_font_size(
         total_savings.strip(), title_font_path,
-        round(width * 0.116), amount_max_w,
+        round(width * 0.096), width * 0.82,
     )
+    unit_spend_px = round(width * 0.031)
+    unit_save_px = round(width * 0.029)
 
-    cx = width / 2
-    tx_y = height * 0.176 + tx_num_px * 0.78
-    spend_label_y = height * 0.254 + label_px * 0.82
-    spend_val_y = height * 0.308 + spend_px * 0.84
-    save_label_y = height * 0.722 + label_px * 0.82
-    save_val_y = height * 0.780 + savings_px * 0.84
+    year_lbl_y = height * 0.156
+    tx_num_y = height * 0.258
+    tx_lbl_y = height * 0.296
+    div1_y = height * 0.340
+    spend_lbl_y = height * 0.396
+    spend_val_y = height * 0.486
+    spend_unit_y = height * 0.522
+    div2_y = height * 0.568
+    save_lbl_y = height * 0.622
+    save_val_y = height * 0.692
+    save_unit_y = height * 0.724
+    div_half_w = width * 0.075
 
-    # 7 brand pills with rounded clipPaths & infinite float
+    # Sequential typewriter labels + one-shot count-up numbers (~4.7s total)
+    year_markup, t_cur = _build_typewriter_text(
+        year_label, css_class="heading-white", x=cx, y=year_lbl_y,
+        font_size=year_lbl_px, font_weight=700,
+        start_delay=0.12, char_step=0.036,
+    )
+    tx_start = t_cur + 0.04
+    tx_counter_markup = _build_counter_svg_elements(
+        element_id="tx-val",
+        raw_value=transaction_count,
+        x=cx,
+        y=tx_num_y,
+        font_size=tx_num_px,
+        css_class="metric-gold",
+        steps=16,
+        start_delay=tx_start,
+        step_dur=0.04,
+        total_duration=0.62,
+        font_weight=800,
+        hide_before_start=True,
+    )
+    tx_lbl_markup, t_after_tx = _build_typewriter_text(
+        "giao dịch", css_class="label-soft", x=cx, y=tx_lbl_y,
+        font_size=tx_lbl_px, font_weight=600,
+        start_delay=tx_start + 0.26, char_step=0.032,
+    )
+    div1_delay = max(tx_start + 0.62, t_after_tx) + 0.04
+    spend_lbl_markup, t_after_slbl = _build_typewriter_text(
+        "Tổng số tiền chi tiêu", css_class="label-soft", x=cx, y=spend_lbl_y,
+        font_size=section_lbl_px, font_weight=600,
+        start_delay=div1_delay + 0.10, char_step=0.030,
+    )
+    spend_start = t_after_slbl - 0.08
+    spend_counter_markup = _build_counter_svg_elements(
+        element_id="spend-val",
+        raw_value=total_spend,
+        x=cx,
+        y=spend_val_y,
+        font_size=spend_px,
+        css_class="metric-gold",
+        steps=24,
+        start_delay=spend_start,
+        step_dur=0.05,
+        total_duration=1.18,
+        font_weight=800,
+        hide_before_start=True,
+    )
+    spend_unit_markup, _ = _build_typewriter_text(
+        "VNĐ", css_class="unit-soft", x=cx, y=spend_unit_y,
+        font_size=unit_spend_px, font_weight=600,
+        start_delay=spend_start + 0.30, char_step=0.045,
+    )
+    div2_delay = spend_start + 1.18 + 0.06
+    save_lbl_markup, t_after_svlbl = _build_typewriter_text(
+        "Bạn đã tiết kiệm", css_class="label-soft", x=cx, y=save_lbl_y,
+        font_size=section_lbl_px, font_weight=600,
+        start_delay=div2_delay + 0.10, char_step=0.030,
+    )
+    save_start = t_after_svlbl - 0.08
+    save_counter_markup = _build_counter_svg_elements(
+        element_id="save-val",
+        raw_value=total_savings,
+        x=cx,
+        y=save_val_y,
+        font_size=savings_px,
+        css_class="metric-white",
+        steps=20,
+        start_delay=save_start,
+        step_dur=0.045,
+        total_duration=0.92,
+        font_weight=800,
+        hide_before_start=True,
+    )
+    save_unit_markup, _ = _build_typewriter_text(
+        "VNĐ", css_class="unit-soft", x=cx, y=save_unit_y,
+        font_size=unit_save_px, font_weight=600,
+        start_delay=save_start + 0.24, char_step=0.045,
+    )
+    brands_delay = save_start + 0.62
+
+    # 7 brand pills in a uniform 4 + 3 centered bottom grid
     brand_defs_lines: list[str] = []
     brand_markup_lines: list[str] = []
-    brand_rx = round(width * 0.016)
+    brand_rx = round(width * 0.012)
     for idx, (fname, bcx, bcy, bw_ratio, phase) in enumerate(
         SUMMARY_BRAND_LAYOUT
     ):
         bpath = brands_dir / fname
         buri = _cached_data_uri(str(bpath), "image/png")
-        bratio = _cached_image_ratio(str(bpath))
         bw = width * bw_ratio
-        bh = bw * bratio
+        bh = bw * 0.305
         bx = bcx * width
         by = bcy * height
-        delay_s = -phase * 3.2
+        delay_s = -phase * 3.4
         clip_id = f"brand-clip-{idx}"
         brand_defs_lines.append(
             f'    <clipPath id="{clip_id}">\n'
@@ -786,133 +986,104 @@ def build_summary_svg(
             f'style="animation-delay: {delay_s:.2f}s;">\n'
             f'        <image href="{buri}" x="{-bw / 2:.1f}" '
             f'y="{-bh / 2:.1f}" width="{bw:.1f}" height="{bh:.1f}" '
+            f'preserveAspectRatio="xMidYMid slice" '
             f'clip-path="url(#{clip_id})" />\n'
             f"      </g>\n"
             f"    </g>"
         )
     brand_defs = "\n".join(brand_defs_lines)
     brand_markup = "\n".join(brand_markup_lines)
-
-    # One-shot counters (freeze permanently once landed)
-    spend_counter_markup = _build_counter_svg_elements(
-        element_id="spend-val",
-        raw_value=total_spend,
-        x=cx,
-        y=spend_val_y,
-        font_size=spend_px,
-        css_class="spend-text",
-        steps=26,
-        start_delay=0.0,
-        step_dur=0.075,
-        suffix="VNĐ",
-    )
-    save_counter_markup = _build_counter_svg_elements(
-        element_id="save-val",
-        raw_value=total_savings,
-        x=cx,
-        y=save_val_y,
-        font_size=savings_px,
-        css_class="script-text",
-        steps=24,
-        start_delay=0.25,
-        step_dur=0.075,
-        suffix="VNĐ",
-    )
-
-    year_esc = html_lib.escape(year.strip())
-    tx_esc = html_lib.escape(transaction_count.strip())
-    year_y = cal_y + cal_header_h + cal_body_h * 0.78
-    tx_markup = (
-        f'  <text class="script-text" x="{cx:.1f}" y="{tx_y:.1f}" '
-        f'font-size="{tx_text_px}" font-weight="600">'
-        f'Bạn đã có <tspan font-size="{tx_num_px}" font-weight="700">'
-        f' {tx_esc} </tspan>giao dịch</text>'
-    )
+    backdrop_defs = _navy_backdrop_defs()
+    backdrop_markup = _navy_backdrop_markup(bg_uri, width, height)
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <defs>
-    <linearGradient id="pin-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#fff2b2" />
-      <stop offset="60%" stop-color="#f1c95a" />
-      <stop offset="100%" stop-color="#d49f2c" />
-    </linearGradient>
-    <filter id="brand-shadow" x="-12%" y="-15%" width="124%" height="145%">
-      <feDropShadow dx="0" dy="6" stdDeviation="6"
-                    flood-color="#040c2a" flood-opacity="0.50" />
+{backdrop_defs}
+    <filter id="brand-shadow" x="-12%" y="-18%" width="124%" height="148%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4"
+                    flood-color="#020820" flood-opacity="0.45" />
     </filter>
-    <filter id="cal-glow" x="-10%" y="-15%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="0" stdDeviation="5"
-                    flood-color="#f2cf66" flood-opacity="0.32" />
-    </filter>
-    <filter id="text-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="blur1" />
-      <feFlood flood-color="#ebe1ff" flood-opacity="0.78" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="blur2" />
-      <feFlood flood-color="#bed2ff" flood-opacity="0.45" result="col2" />
-      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
-      <feMerge>
-        <feMergeNode in="glow2" />
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-    <filter id="lime-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur1" />
-      <feFlood flood-color="#e6f64b" flood-opacity="0.75" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="11" result="blur2" />
-      <feFlood flood-color="#d2eb32" flood-opacity="0.40" result="col2" />
-      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
-      <feMerge>
-        <feMergeNode in="glow2" />
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
+    <filter id="crisp-shadow" x="-15%" y="-20%" width="130%" height="145%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4"
+                    flood-color="#010820" flood-opacity="0.42" />
     </filter>
 {stars_defs}
 {brand_defs}
   </defs>
   <style><![CDATA[
 {font_face_css}
-  @keyframes sparkle-pulse {{
-    0%, 100% {{ transform: scale(0.92) rotate(-10deg); }}
-    50% {{ transform: scale(1.08) rotate(12deg); }}
-  }}
   @keyframes brand-bob {{
-    0%, 100% {{ transform: translateY(-4.5px); }}
-    50% {{ transform: translateY(4.5px); }}
+    0%, 100% {{ transform: translateY(-2.0px); }}
+    50% {{ transform: translateY(2.0px); }}
   }}
   @keyframes count-flash {{
     0%, 99.9% {{ opacity: 1; }}
     100% {{ opacity: 0; }}
   }}
   @keyframes count-land {{
-    0% {{ opacity: 0; transform: scale(1); }}
-    1% {{ opacity: 1; transform: scale(1); }}
-    45% {{ opacity: 1; transform: scale(1.06); }}
+    0% {{ opacity: 0; transform: scale(0.96); }}
+    1% {{ opacity: 1; transform: scale(0.98); }}
+    48% {{ opacity: 1; transform: scale(1.045); }}
     100% {{ opacity: 1; transform: scale(1); }}
   }}
-  .sparkle-anim {{
-    animation: sparkle-pulse 2.2s ease-in-out infinite;
+  @keyframes type-pop {{
+    0% {{ opacity: 0; baseline-shift: -10px; }}
+    65% {{ opacity: 1; baseline-shift: 3px; }}
+    100% {{ opacity: 1; baseline-shift: 0px; }}
+  }}
+  @keyframes reveal-up {{
+    0% {{ opacity: 0; transform: translateY(16px); }}
+    100% {{ opacity: 1; transform: translateY(0px); }}
+  }}
+  @keyframes divider-in {{
+    0% {{ opacity: 0; transform: scaleX(0.2); }}
+    100% {{ opacity: 1; transform: scaleX(1); }}
+  }}
+  .type-ch {{
+    opacity: 0;
+  }}
+  .reveal-item {{
+    opacity: 0;
+  }}
+  .divider-line {{
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
   }}
   .brand-float {{
-    animation: brand-bob 3.2s ease-in-out infinite;
+    animation: brand-bob 3.4s ease-in-out infinite;
   }}
-  .script-text {{
+  .heading-white {{
     fill: #ffffff;
     font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
-    filter: url(#text-glow);
   }}
-  .spend-text {{
-    fill: #e6f64b;
+  .label-soft {{
+    fill: #dde6ff;
     font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
-    letter-spacing: 1px;
-    filter: url(#lime-glow);
+  }}
+  .unit-soft {{
+    fill: #cfdcf8;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+    letter-spacing: 1.4px;
+  }}
+  .metric-gold {{
+    fill: #FFD400;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+    letter-spacing: 0.5px;
+    filter: url(#crisp-shadow);
+  }}
+  .metric-white {{
+    fill: #ffffff;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+    letter-spacing: 0.4px;
+    filter: url(#crisp-shadow);
   }}
   .count-step {{
     opacity: 0;
@@ -925,51 +1096,45 @@ def build_summary_svg(
 {stars_css}
   ]]></style>
 
-  <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
-         preserveAspectRatio="none" />
+{backdrop_markup}
   <g id="stars-layer">
 {stars_markup}
   </g>
 
-  <g id="calendar-box">
-    <rect x="{cal_x:.1f}" y="{cal_y:.1f}" width="{cal_w:.1f}"
-          height="{cal_h:.1f}" rx="{cal_rx}" ry="{cal_rx}"
-          fill="rgba(8,22,72,0.22)" stroke="#f2cf66"
-          stroke-width="{cal_stroke}" filter="url(#cal-glow)" />
-    <line x1="{cal_x:.1f}" y1="{cal_y + cal_header_h:.1f}"
-          x2="{cal_x + cal_w:.1f}" y2="{cal_y + cal_header_h:.1f}"
-          stroke="#f2cf66" stroke-width="{max(1, round(width * 0.003))}" />
-    <rect x="{pin1_x:.1f}" y="{pin_y:.1f}" width="{pin_w:.1f}"
-          height="{pin_h:.1f}" rx="{pin_w / 2:.1f}" fill="url(#pin-grad)" />
-    <rect x="{pin2_x:.1f}" y="{pin_y:.1f}" width="{pin_w:.1f}"
-          height="{pin_h:.1f}" rx="{pin_w / 2:.1f}" fill="url(#pin-grad)" />
-{months_markup}
-    <text x="{cx:.1f}" y="{year_y:.1f}" text-anchor="middle"
-          fill="#ffffff" font-family="Georgia, 'Times New Roman', serif"
-          font-style="italic" font-weight="700" font-size="{cal_year_px}"
-          letter-spacing="2" filter="url(#text-glow)">{year_esc}</text>
-    <g transform="translate({sparkle_cx:.1f} {sparkle_cy:.1f})">
-      <g class="sparkle-anim">
-        <image href="{sparkle_uri}" x="{-sparkle_w / 2:.1f}"
-               y="{-sparkle_h / 2:.1f}" width="{sparkle_w:.1f}"
-               height="{sparkle_h:.1f}" />
-      </g>
-    </g>
-  </g>
+  <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
+         width="{logo_w:.1f}" height="{logo_h:.1f}" />
 
-{tx_markup}
-  <text class="script-text" x="{cx:.1f}" y="{spend_label_y:.1f}"
-        font-size="{label_px}" font-weight="600">Tổng số tiền chi tiêu</text>
+{year_markup}
+{tx_counter_markup}
+{tx_lbl_markup}
+
+  <line class="divider-line" x1="{cx - div_half_w:.1f}" y1="{div1_y:.1f}"
+        x2="{cx + div_half_w:.1f}" y2="{div1_y:.1f}"
+        stroke="rgba(255,255,255,0.22)" stroke-width="1.6"
+        stroke-linecap="round"
+        style="animation: divider-in 0.32s ease-out
+               {div1_delay:.3f}s 1 forwards;" />
+
+{spend_lbl_markup}
 {spend_counter_markup}
+{spend_unit_markup}
 
-  <g id="brands-layer">
+  <line class="divider-line" x1="{cx - div_half_w:.1f}" y1="{div2_y:.1f}"
+        x2="{cx + div_half_w:.1f}" y2="{div2_y:.1f}"
+        stroke="rgba(255,255,255,0.22)" stroke-width="1.6"
+        stroke-linecap="round"
+        style="animation: divider-in 0.32s ease-out
+               {div2_delay:.3f}s 1 forwards;" />
+
+{save_lbl_markup}
+{save_counter_markup}
+{save_unit_markup}
+
+  <g id="brands-layer" class="reveal-item"
+     style="animation: reveal-up 0.48s ease-out
+            {brands_delay:.3f}s 1 forwards;">
 {brand_markup}
   </g>
-
-  <text class="script-text" x="{cx:.1f}" y="{save_label_y:.1f}"
-        font-size="{label_px}"
-        font-weight="600">Tiết kiệm số tiền lên tới</text>
-{save_counter_markup}
 </svg>
 """
 
@@ -1424,14 +1589,14 @@ def build_outro_svg(
     subtitle_font_path: Path,
     title_line1: str = "Chúc mừng năm mới",
     year: str = "2027",
-    thanks_line1: str = "Cảm ơn bạn đã đồng",
-    thanks_line2: str = "hành cùng MWG",
+    thanks_line1: str = "Cảm ơn bạn đã đồng hành",
+    thanks_line2: str = "cùng MWG",
     footer_line1: str = "Cùng MWG tạo ra những trải nghiệm",
-    footer_line2: str = "mua sắm đáng nhớ nhé !",
+    footer_line2: str = "mua sắm đáng nhớ nhé!",
     include_stars: bool = True,
 ) -> str:
-    """Build Slide 5 (image_5): grand firework intro -> reveal -> loop."""
-    del include_stars  # Slide 5 uses fireworks & falling petals instead.
+    """Build Slide 4 (image_4): firework intro -> clean New Year outro."""
+    del include_stars  # Slide 4 uses fireworks & falling petals instead.
     bg_uri = _cached_data_uri(str(background_path), "image/png")
     logo_path = icons_dir / "mwg_logo.png"
     logo_uri = _cached_data_uri(str(logo_path), "image/png")
@@ -1453,7 +1618,6 @@ def build_outro_svg(
         _build_petals_defs_and_markup(width, height)
     )
 
-    max_w = width * 0.88
     t1 = title_line1.strip()
     yr = year.strip()
     th1 = thanks_line1.strip()
@@ -1461,106 +1625,76 @@ def build_outro_svg(
     f1 = footer_line1.strip()
     f2 = footer_line2.strip()
 
-    red_px = _fit_font_size(t1, title_font_path, round(width * 0.118), max_w)
-    yr_px = _fit_font_size(yr, title_font_path, round(width * 0.118), max_w)
-    th1_px = _fit_font_size(
-        th1, title_font_path, round(width * 0.108), max_w,
-    )
-    th2_px = _fit_font_size(
-        th2, title_font_path, round(width * 0.108), max_w,
-    )
-    f1_px = _fit_font_size(
-        f1, subtitle_font_path, round(width * 0.056), max_w,
-    )
-    f2_px = _fit_font_size(
-        f2, subtitle_font_path, round(width * 0.056), max_w,
-    )
-
-    logo_w = width * 0.270
-    logo_h = logo_w * logo_ratio
-    logo_x = width * 0.500 - logo_w / 2
-    logo_y = height * 0.095 - logo_h / 2
-
-    hero_w = width * 0.840
-    hero_h = hero_w * hero_ratio
-    hero_cx = width * 0.500
-    hero_cy = height * 0.655
+    t1_px = _fit_font_size(t1, title_font_path, round(width * 0.068),
+                           width * 0.84)
+    yr_px = _fit_font_size(yr, title_font_path, round(width * 0.205),
+                           width * 0.80)
+    th_init = round(width * 0.047)
+    th1_fit = _fit_font_size(th1, subtitle_font_path, th_init, width * 0.84)
+    th2_fit = _fit_font_size(th2, subtitle_font_path, th_init, width * 0.84)
+    th_px = min(th1_fit, th2_fit)
+    f_init = round(width * 0.036)
+    f1_fit = _fit_font_size(f1, subtitle_font_path, f_init, width * 0.86)
+    f2_fit = _fit_font_size(f2, subtitle_font_path, f_init, width * 0.86)
+    f_px = min(f1_fit, f2_fit)
 
     cx = width / 2
-    t1_y = height * 0.145 + red_px * 0.85
-    yr_y = height * 0.228 + yr_px * 0.85
-    th1_y = height * 0.305 + th1_px * 0.85
-    th2_y = height * 0.382 + th2_px * 0.85
-    f1_y = height * 0.885 + f1_px * 0.85
-    f2_y = height * 0.925 + f2_px * 0.85
+    logo_w = width * 0.220
+    logo_h = logo_w * logo_ratio
+    logo_x = cx - logo_w / 2
+    logo_y = height * 0.080 - logo_h / 2
+
+    hero_w = width * 0.815
+    hero_h = hero_w * hero_ratio
+    hero_cx = cx
+    hero_cy = height * 0.640
+
+    t1_y = height * 0.168
+    yr_y = height * 0.290
+    th1_y = height * 0.354
+    th2_y = height * 0.394
+    f1_y = height * 0.878
+    f2_y = height * 0.916
 
     t1_markup, next_t = _build_typewriter_text(
-        t1, css_class="red-text", x=cx, y=t1_y, font_size=red_px,
-        font_weight=700, start_delay=1.12, char_step=0.042,
+        t1, css_class="headline-white", x=cx, y=t1_y, font_size=t1_px,
+        font_weight=700, start_delay=1.08, char_step=0.038,
     )
     yr_markup, next_t = _build_typewriter_text(
-        yr, css_class="red-text", x=cx, y=yr_y, font_size=yr_px,
-        font_weight=700, start_delay=next_t + 0.06, char_step=0.080,
+        yr, css_class="hero-gold", x=cx, y=yr_y, font_size=yr_px,
+        font_weight=800, start_delay=next_t + 0.05, char_step=0.075,
     )
     th1_markup, next_t = _build_typewriter_text(
-        th1, css_class="white-text", x=cx, y=th1_y, font_size=th1_px,
-        font_weight=700, start_delay=next_t + 0.10, char_step=0.040,
+        th1, css_class="subtitle-soft", x=cx, y=th1_y, font_size=th_px,
+        font_weight=600, start_delay=next_t + 0.08, char_step=0.034,
     )
     th2_markup, next_t = _build_typewriter_text(
-        th2, css_class="white-text", x=cx, y=th2_y, font_size=th2_px,
-        font_weight=700, start_delay=next_t + 0.06, char_step=0.040,
+        th2, css_class="subtitle-soft", x=cx, y=th2_y, font_size=th_px,
+        font_weight=600, start_delay=next_t + 0.04, char_step=0.036,
     )
     f1_markup, next_t = _build_typewriter_text(
-        f1, css_class="footer-text", x=cx, y=f1_y, font_size=f1_px,
-        font_weight=600, start_delay=next_t + 0.12, char_step=0.028,
+        f1, css_class="footer-white", x=cx, y=f1_y, font_size=f_px,
+        font_weight=600, start_delay=next_t + 0.10, char_step=0.025,
     )
     f2_markup, _ = _build_typewriter_text(
-        f2, css_class="footer-text", x=cx, y=f2_y, font_size=f2_px,
-        font_weight=600, start_delay=next_t + 0.05, char_step=0.028,
+        f2, css_class="footer-gold", x=cx, y=f2_y, font_size=f_px,
+        font_weight=700, start_delay=next_t + 0.04, char_step=0.026,
     )
+    backdrop_defs = _navy_backdrop_defs()
+    backdrop_markup = _navy_backdrop_markup(bg_uri, width, height)
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <defs>
-    <filter id="logo-glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="2" stdDeviation="5"
-                    flood-color="#ffce28" flood-opacity="0.28" />
-    </filter>
+{backdrop_defs}
     <filter id="hero-shadow" x="-12%" y="-12%" width="124%" height="130%">
       <feDropShadow dx="0" dy="10" stdDeviation="10"
-                    flood-color="#040c2a" flood-opacity="0.45" />
+                    flood-color="#020820" flood-opacity="0.48" />
     </filter>
-    <filter id="red-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur1" />
-      <feFlood flood-color="#ffb800" flood-opacity="0.55" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feMerge>
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-    <filter id="text-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="blur1" />
-      <feFlood flood-color="#ebe1ff" flood-opacity="0.78" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="blur2" />
-      <feFlood flood-color="#bed2ff" flood-opacity="0.45" result="col2" />
-      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
-      <feMerge>
-        <feMergeNode in="glow2" />
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-    <filter id="lime-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="3.5" result="blur1" />
-      <feFlood flood-color="#ffb800" flood-opacity="0.65" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feMerge>
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
+    <filter id="crisp-shadow" x="-15%" y="-20%" width="130%" height="145%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4"
+                    flood-color="#010820" flood-opacity="0.45" />
     </filter>
 {mega_defs}
 {fw_defs}
@@ -1569,26 +1703,30 @@ def build_outro_svg(
   <style><![CDATA[
 {font_face_css}
   @keyframes hero-float {{
-    0%, 100% {{ transform: translateY(-4.5px) scale(1); }}
-    50% {{ transform: translateY(4.5px) scale(1.012); }}
+    0%, 100% {{ transform: translateY(-4.0px) scale(1); }}
+    50% {{ transform: translateY(4.0px) scale(1.010); }}
   }}
   @keyframes reveal-up {{
-    0% {{ opacity: 0; transform: translateY(24px) scale(0.92); }}
-    70% {{ opacity: 1; transform: translateY(-3px) scale(1.02); }}
+    0% {{ opacity: 0; transform: translateY(20px) scale(0.94); }}
+    70% {{ opacity: 1; transform: translateY(-2px) scale(1.015); }}
     100% {{ opacity: 1; transform: translateY(0px) scale(1); }}
   }}
   @keyframes reveal-hero {{
-    0% {{ opacity: 0; transform: translateY(34px) scale(0.84); }}
-    68% {{ opacity: 1; transform: translateY(-5px) scale(1.03); }}
+    0% {{ opacity: 0; transform: translateY(30px) scale(0.86); }}
+    68% {{ opacity: 1; transform: translateY(-4px) scale(1.025); }}
     100% {{ opacity: 1; transform: translateY(0px) scale(1); }}
   }}
   @keyframes layer-fade-in {{
     0% {{ opacity: 0; }}
     100% {{ opacity: 1; }}
   }}
+  @keyframes fw-fade-in {{
+    0% {{ opacity: 0; }}
+    100% {{ opacity: 0.45; }}
+  }}
   @keyframes type-pop {{
-    0% {{ opacity: 0; baseline-shift: -14px; }}
-    65% {{ opacity: 1; baseline-shift: 5px; }}
+    0% {{ opacity: 0; baseline-shift: -12px; }}
+    65% {{ opacity: 1; baseline-shift: 4px; }}
     100% {{ opacity: 1; baseline-shift: 0px; }}
   }}
   .type-ch {{
@@ -1608,34 +1746,43 @@ def build_outro_svg(
   .hero-anim {{
     animation: hero-float 3.6s ease-in-out infinite;
   }}
-  .red-text {{
-    fill: #FFD500;
-    font-family: 'RecapFont', sans-serif;
-    text-anchor: middle;
-    filter: url(#red-glow);
-  }}
-  .white-text {{
+  .headline-white {{
     fill: #ffffff;
     font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
-    filter: url(#text-glow);
+    filter: url(#crisp-shadow);
   }}
-  .footer-text {{
-    fill: #FFD500;
+  .hero-gold {{
+    fill: #FFD400;
     font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
-    filter: url(#lime-glow);
+    letter-spacing: 1px;
+    filter: url(#crisp-shadow);
+  }}
+  .subtitle-soft {{
+    fill: #e8efff;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+  }}
+  .footer-white {{
+    fill: #e8efff;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+  }}
+  .footer-gold {{
+    fill: #FFD400;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
   }}
 {mega_css}
 {fw_css}
 {petal_css}
   ]]></style>
 
-  <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
-         preserveAspectRatio="none" />
+{backdrop_markup}
 {mega_markup}
   <g id="fireworks-layer" class="reveal-layer"
-     style="animation: layer-fade-in 0.8s ease-out 2.15s 1 forwards;">
+     style="animation: fw-fade-in 0.8s ease-out 2.15s 1 forwards;">
 {fw_markup}
   </g>
   <g id="petals-back-layer" class="reveal-layer"
@@ -1644,10 +1791,9 @@ def build_outro_svg(
   </g>
 
   <g class="reveal-item"
-     style="animation: reveal-up 0.55s ease-out 1.02s 1 forwards;">
+     style="animation: reveal-up 0.55s ease-out 1.00s 1 forwards;">
     <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
-           width="{logo_w:.1f}" height="{logo_h:.1f}"
-           filter="url(#logo-glow)" />
+           width="{logo_w:.1f}" height="{logo_h:.1f}" />
   </g>
 
 {t1_markup}
@@ -1657,7 +1803,7 @@ def build_outro_svg(
 
   <g transform="translate({hero_cx:.1f} {hero_cy:.1f})">
     <g class="reveal-item"
-       style="animation: reveal-hero 0.75s ease-out 2.35s 1 forwards;">
+       style="animation: reveal-hero 0.75s ease-out 2.25s 1 forwards;">
       <g class="hero-anim" filter="url(#hero-shadow)">
         <image id="happy-new-year-img" href="{hero_uri}"
                x="{-hero_w / 2:.1f}" y="{-hero_h / 2:.1f}"
@@ -1688,11 +1834,11 @@ def build_top_brand_svg(
     brand_filename: str = "store_dienmayxanh.png",
     brand_label: str = "Điện máy XANH",
     visit_count: int = 12,
-    title_line1: str = "Chuỗi cửa hàng được bạn",
+    title_line1: str = "Chuỗi cửa hàng bạn",
     title_line2: str = "mua nhiều nhất",
     include_stars: bool = True,
 ) -> str:
-    """Build Slide 4 (image_4): customer's most-visited 3D MWG store icon."""
+    """Build Slide 3 (image_3): top visited 3D store + typewriter + counter."""
     del brands_dir  # Storefront 3D icons live in icons_dir (store_*.png).
     bg_uri = _cached_data_uri(str(background_path), "image/png")
     logo_path = icons_dir / "mwg_logo.png"
@@ -1703,74 +1849,62 @@ def build_top_brand_svg(
     store_uri = _cached_data_uri(str(store_path), "image/png")
     store_ratio = _cached_image_ratio(str(store_path))
 
-    sparkle_path = icons_dir / "star_4point_yellow.png"
-    sparkle_uri = _cached_data_uri(str(sparkle_path), "image/png")
-    sparkle_ratio = _cached_image_ratio(str(sparkle_path))
-
     font_face_css = _font_face_css(title_font_path, subtitle_font_path)
 
     stars_defs, stars_css, stars_markup = ("", "", "")
     if include_stars:
         stars_defs, stars_css, stars_markup = _build_stars_defs_and_markup(
-            specs=RISING_STAR_SPECS[::2],
+            specs=SUBTLE_EDGE_STAR_SPECS,
             icons_dir=icons_dir,
             width=width,
             height=height,
-            scale_factor=0.80,
-            duration_s=7.2,
-            opacity_mult=0.65,
-            y_min=0.02,
-            y_max=0.88,
+            scale_factor=0.85,
+            duration_s=7.6,
+            opacity_mult=0.22,
+            y_min=0.05,
+            y_max=0.90,
             swap_icons=COIN_ICON_MAP,
             seed=4,
         )
 
-    max_w = width * 0.90
     t1 = title_line1.strip()
     t2 = title_line2.strip()
-    t1_px = _fit_font_size(t1, title_font_path, round(width * 0.106), max_w)
-    t2_px = _fit_font_size(t2, title_font_path, round(width * 0.106), max_w)
-    visit_num_px = round(width * 0.145)
-    visit_lbl_px = round(width * 0.082)
+    t1_px = _fit_font_size(
+        t1, subtitle_font_path, round(width * 0.056), width * 0.84,
+    )
+    t2_px = _fit_font_size(
+        t2, title_font_path, round(width * 0.094), width * 0.84,
+    )
+    visit_num_px = round(width * 0.165)
+    visit_lbl_px = round(width * 0.046)
 
     cx = width / 2
-    logo_w = width * 0.270
+    logo_w = width * 0.220
     logo_h = logo_w * logo_ratio
     logo_x = cx - logo_w / 2
-    logo_y = height * 0.088 - logo_h / 2
+    logo_y = height * 0.080 - logo_h / 2
 
-    t1_y = height * 0.138 + t1_px * 0.86
-    t2_y = height * 0.212 + t2_px * 0.86
+    t1_y = height * 0.172
+    t2_y = height * 0.238
 
-    store_w = width * 0.840
+    store_w = width * 0.835
     store_h = store_w * store_ratio
-    store_cy = height * 0.515
+    store_cy = height * 0.510
 
-    # Corner golden sparkles around the 3D storefront
-    spark_specs = (
-        (-store_w * 0.44, -store_h * 0.42, width * 0.052, 0.0),
-        (store_w * 0.45, -store_h * 0.36, width * 0.044, -0.8),
-        (-store_w * 0.46, store_h * 0.34, width * 0.038, -1.5),
-        (store_w * 0.47, store_h * 0.36, width * 0.046, -2.0),
+    t1_markup, next_t = _build_typewriter_text(
+        t1, css_class="subtitle-soft", x=cx, y=t1_y, font_size=t1_px,
+        font_weight=600, start_delay=0.10, char_step=0.032,
     )
-    spark_lines: list[str] = []
-    for sx, sy, sw, sdelay in spark_specs:
-        sh = sw * sparkle_ratio
-        spark_lines.append(
-            f'      <g transform="translate({sx:.1f} {sy:.1f})">\n'
-            f'        <g class="badge-sparkle" '
-            f'style="animation-delay: {sdelay:.2f}s;">\n'
-            f'          <image href="{sparkle_uri}" x="{-sw / 2:.1f}" '
-            f'y="{-sh / 2:.1f}" width="{sw:.1f}" height="{sh:.1f}" />\n'
-            f"        </g>\n"
-            f"      </g>"
-        )
-    sparks_markup = "\n".join(spark_lines)
+    t2_markup, after_t2 = _build_typewriter_text(
+        t2, css_class="headline-white", x=cx, y=t2_y, font_size=t2_px,
+        font_weight=800, start_delay=next_t + 0.05, char_step=0.034,
+    )
 
     visit_markup = ""
     if visit_count > 0:
-        visit_num_y = height * 0.728 + visit_num_px * 0.84
-        visit_lbl_y = height * 0.818 + visit_lbl_px * 0.84
+        visit_num_y = height * 0.798
+        visit_lbl_y = height * 0.848
+        count_start = after_t2 + 0.06
         visit_counter = _build_counter_svg_elements(
             element_id="visit-count-val",
             raw_value=str(visit_count),
@@ -1779,110 +1913,108 @@ def build_top_brand_svg(
             font_size=visit_num_px,
             css_class="visit-num",
             steps=24,
-            start_delay=TOP_BRAND_COUNT_DELAY_S,
+            start_delay=count_start,
             step_dur=0.095,
             total_duration=TOP_BRAND_COUNT_DURATION_S,
+            font_weight=800,
+            hide_before_start=True,
         )
-        visit_markup = (
-            f"{visit_counter}\n"
-            f'  <text class="script-text" x="{cx:.1f}" '
-            f'y="{visit_lbl_y:.1f}" font-size="{visit_lbl_px}" '
-            f'font-weight="600">đơn hàng</text>'
+        visit_lbl_markup, _ = _build_typewriter_text(
+            "đơn hàng", css_class="label-soft", x=cx, y=visit_lbl_y,
+            font_size=visit_lbl_px, font_weight=600,
+            start_delay=count_start + 0.45, char_step=0.036,
         )
+        visit_markup = f"{visit_counter}\n{visit_lbl_markup}"
 
-    t1_esc = html_lib.escape(t1)
-    t2_esc = html_lib.escape(t2)
     brand_esc = html_lib.escape(brand_label.strip())
+    backdrop_defs = _navy_backdrop_defs()
+    backdrop_markup = _navy_backdrop_markup(bg_uri, width, height)
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <defs>
+{backdrop_defs}
     <radialGradient id="spot-aura" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#f2cf66" stop-opacity="0.30" />
-      <stop offset="55%" stop-color="#4e8cff" stop-opacity="0.16" />
-      <stop offset="100%" stop-color="#0c1b4d" stop-opacity="0" />
+      <stop offset="0%" stop-color="#6fa8ff" stop-opacity="0.18" />
+      <stop offset="55%" stop-color="#2a5ec7" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#031242" stop-opacity="0" />
     </radialGradient>
-    <filter id="logo-glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="2" stdDeviation="5"
-                    flood-color="#ffce28" flood-opacity="0.28" />
-    </filter>
     <filter id="store-shadow" x="-12%" y="-12%" width="124%" height="130%">
       <feDropShadow dx="0" dy="14" stdDeviation="12"
-                    flood-color="#040c2a" flood-opacity="0.52" />
+                    flood-color="#010820" flood-opacity="0.58" />
     </filter>
-    <filter id="text-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="blur1" />
-      <feFlood flood-color="#ebe1ff" flood-opacity="0.80" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="blur2" />
-      <feFlood flood-color="#bed2ff" flood-opacity="0.48" result="col2" />
-      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
-      <feMerge>
-        <feMergeNode in="glow2" />
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-    <filter id="lime-glow" x="-20%" y="-30%" width="140%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur1" />
-      <feFlood flood-color="#e6f64b" flood-opacity="0.75" result="col1" />
-      <feComposite in="col1" in2="blur1" operator="in" result="glow1" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="11" result="blur2" />
-      <feFlood flood-color="#d2eb32" flood-opacity="0.40" result="col2" />
-      <feComposite in="col2" in2="blur2" operator="in" result="glow2" />
-      <feMerge>
-        <feMergeNode in="glow2" />
-        <feMergeNode in="glow1" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
+    <filter id="crisp-shadow" x="-15%" y="-20%" width="130%" height="145%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4"
+                    flood-color="#010820" flood-opacity="0.45" />
     </filter>
 {stars_defs}
   </defs>
   <style><![CDATA[
 {font_face_css}
   @keyframes aura-pulse {{
-    0%, 100% {{ transform: scale(0.95); opacity: 0.72; }}
-    50% {{ transform: scale(1.06); opacity: 1; }}
+    0%, 100% {{ transform: scale(0.96); opacity: 0.78; }}
+    50% {{ transform: scale(1.04); opacity: 1; }}
   }}
   @keyframes brand-hero-bob {{
-    0%, 100% {{ transform: translateY(-5px) scale(1); }}
-    50% {{ transform: translateY(5px) scale(1.014); }}
+    0%, 100% {{ transform: translateY(-3.5px) scale(1); }}
+    50% {{ transform: translateY(3.5px) scale(1.010); }}
   }}
-  @keyframes sparkle-twinkle {{
-    0%, 100% {{ transform: scale(0.82) rotate(-10deg); opacity: 0.75; }}
-    50% {{ transform: scale(1.16) rotate(14deg); opacity: 1; }}
+  @keyframes reveal-hero {{
+    0% {{ opacity: 0; transform: translateY(24px) scale(0.90); }}
+    68% {{ opacity: 1; transform: translateY(-3px) scale(1.02); }}
+    100% {{ opacity: 1; transform: translateY(0px) scale(1); }}
+  }}
+  @keyframes type-pop {{
+    0% {{ opacity: 0; baseline-shift: -10px; }}
+    65% {{ opacity: 1; baseline-shift: 3px; }}
+    100% {{ opacity: 1; baseline-shift: 0px; }}
   }}
   @keyframes count-flash {{
     0%, 99.9% {{ opacity: 1; }}
     100% {{ opacity: 0; }}
   }}
   @keyframes count-land {{
-    0% {{ opacity: 0; transform: scale(1); }}
-    1% {{ opacity: 1; transform: scale(1); }}
-    45% {{ opacity: 1; transform: scale(1.07); }}
+    0% {{ opacity: 0; transform: scale(0.96); }}
+    1% {{ opacity: 1; transform: scale(0.98); }}
+    45% {{ opacity: 1; transform: scale(1.055); }}
     100% {{ opacity: 1; transform: scale(1); }}
   }}
+  .type-ch {{
+    opacity: 0;
+  }}
+  .reveal-item {{
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }}
   .aura-anim {{
-    animation: aura-pulse 3.4s ease-in-out infinite;
+    animation: aura-pulse 3.6s ease-in-out infinite;
   }}
   .brand-hero-anim {{
-    animation: brand-hero-bob 3.6s ease-in-out infinite;
+    animation: brand-hero-bob 3.8s ease-in-out infinite;
   }}
-  .badge-sparkle {{
-    animation: sparkle-twinkle 2.4s ease-in-out infinite;
-  }}
-  .script-text {{
+  .headline-white {{
     fill: #ffffff;
     font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
-    filter: url(#text-glow);
+    filter: url(#crisp-shadow);
   }}
-  .visit-num {{
-    fill: #e6f64b;
+  .subtitle-soft {{
+    fill: #e8efff;
     font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
-    filter: url(#lime-glow);
+  }}
+  .label-soft {{
+    fill: #dde6ff;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+  }}
+  .visit-num {{
+    fill: #FFD400;
+    font-family: 'RecapFont', sans-serif;
+    text-anchor: middle;
+    filter: url(#crisp-shadow);
   }}
   .count-step {{
     opacity: 0;
@@ -1895,33 +2027,31 @@ def build_top_brand_svg(
 {stars_css}
   ]]></style>
 
-  <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
-         preserveAspectRatio="none" />
+{backdrop_markup}
   <g id="stars-layer">
 {stars_markup}
   </g>
 
   <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
-         width="{logo_w:.1f}" height="{logo_h:.1f}"
-         filter="url(#logo-glow)" />
+         width="{logo_w:.1f}" height="{logo_h:.1f}" />
 
-  <text class="script-text" x="{cx:.1f}" y="{t1_y:.1f}"
-        font-size="{t1_px}" font-weight="700">{t1_esc}</text>
-  <text class="script-text" x="{cx:.1f}" y="{t2_y:.1f}"
-        font-size="{t2_px}" font-weight="700">{t2_esc}</text>
+{t1_markup}
+{t2_markup}
 
   <g id="top-brand-showcase" data-brand="{brand_esc}"
      transform="translate({cx:.1f} {store_cy:.1f})">
-    <g class="aura-anim">
-      <ellipse cx="0" cy="10" rx="{store_w * 0.56:.1f}"
-               ry="{store_h * 0.56:.1f}" fill="url(#spot-aura)" />
-    </g>
-    <g class="brand-hero-anim">
-      <image id="top-brand-logo" href="{store_uri}"
-             x="{-store_w / 2:.1f}" y="{-store_h / 2:.1f}"
-             width="{store_w:.1f}" height="{store_h:.1f}"
-             filter="url(#store-shadow)" />
-{sparks_markup}
+    <g class="reveal-item"
+       style="animation: reveal-hero 0.65s ease-out 0.42s 1 forwards;">
+      <g class="aura-anim">
+        <ellipse cx="0" cy="14" rx="{store_w * 0.54:.1f}"
+                 ry="{store_h * 0.52:.1f}" fill="url(#spot-aura)" />
+      </g>
+      <g class="brand-hero-anim">
+        <image id="top-brand-logo" href="{store_uri}"
+               x="{-store_w / 2:.1f}" y="{-store_h / 2:.1f}"
+               width="{store_w:.1f}" height="{store_h:.1f}"
+               filter="url(#store-shadow)" />
+      </g>
     </g>
   </g>
 
