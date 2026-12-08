@@ -6,6 +6,7 @@ import hashlib
 import logging
 import os
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -15,12 +16,11 @@ from uuid import uuid4
 from src.core.config import Settings
 from src.core.paths import (
     BRANDS_DIR,
-    DANCING_SCRIPT_BOLD_PATH,
-    DANCING_SCRIPT_SEMIBOLD_PATH,
     INTRO_BACKGROUND_PATH,
     INTRO_ICONS_DIR,
 )
 from src.db.orders_repository import (
+    DatabaseConnectionError,
     PostgresOrdersRepository,
     format_vnd,
     resolve_brand_asset,
@@ -41,6 +41,15 @@ class RecapBusyError(RuntimeError):
     """The process is already generating a recap."""
 
 
+class NoOrdersInYearError(LookupError):
+    """The customer exists but has no counted order in SUMMARY_YEAR."""
+
+    def __init__(self, customer_id: str, message: str) -> None:
+        super().__init__(message)
+        self.customer_id = customer_id
+        self.message = message
+
+
 DEFAULT_INTRO_TITLE = "Cùng MWG"
 DEFAULT_INTRO_SUBTITLE_LINE1 = "nhìn lại năm qua bạn"
 DEFAULT_INTRO_SUBTITLE_LINE2 = "đã mua những gì"
@@ -49,6 +58,7 @@ DEFAULT_SUMMARY_YEAR = "2026"
 DEFAULT_SUMMARY_TRANSACTIONS = "30"
 DEFAULT_SUMMARY_TOTAL_SPEND = "20.000.000"
 DEFAULT_SUMMARY_TOTAL_SAVINGS = "20000"
+DEFAULT_NO_ORDERS_MESSAGE = "Bạn không có đơn hàng nào trong năm {year}"
 DEFAULT_TOP_BRAND_TITLE_LINE1 = "Chuỗi cửa hàng được bạn"
 DEFAULT_TOP_BRAND_TITLE_LINE2 = "mua nhiều nhất"
 DEFAULT_TOP_BRAND_CHAIN = "Điện Máy Xanh"
@@ -63,6 +73,9 @@ DEFAULT_OUTRO_FOOTER_LINE2 = "mua sắm đáng nhớ nhé !"
 # The outro intro (fireworks + typed lines) lasts ~5.3s; play slightly faster
 # so the whole reveal finishes with a brief hold inside the 5s GIF slot.
 GIF_SLIDE_SPEED = {"image_4": 1.25}
+# Slides built only from .env text (no customer data): identical for every
+# customer, so the GIF renderer captures them once and reuses the frames.
+GIF_STATIC_SLIDES = frozenset({"image_1", "image_4"})
 _GIF_CACHE_VERSION = "fastoctree-fs-v3"
 
 REQUIRED_ICONS = (
@@ -156,6 +169,7 @@ class IntroRecapService:
         summary_transactions: str = DEFAULT_SUMMARY_TRANSACTIONS,
         summary_total_spend: str = DEFAULT_SUMMARY_TOTAL_SPEND,
         summary_total_savings: str = DEFAULT_SUMMARY_TOTAL_SAVINGS,
+        no_orders_message: str = DEFAULT_NO_ORDERS_MESSAGE,
         top_brand_title_line1: str = DEFAULT_TOP_BRAND_TITLE_LINE1,
         top_brand_title_line2: str = DEFAULT_TOP_BRAND_TITLE_LINE2,
         top_brand_default_chain: str = DEFAULT_TOP_BRAND_CHAIN,
@@ -190,6 +204,7 @@ class IntroRecapService:
         self.summary_transactions = summary_transactions
         self.summary_total_spend = summary_total_spend
         self.summary_total_savings = summary_total_savings
+        self.no_orders_message = no_orders_message
         self.top_brand_title_line1 = top_brand_title_line1
         self.top_brand_title_line2 = top_brand_title_line2
         self.top_brand_default_chain = top_brand_default_chain
@@ -215,13 +230,14 @@ class IntroRecapService:
             raise FileNotFoundError(
                 f"Intro background not found: {INTRO_BACKGROUND_PATH}"
             )
-        for font_path in (
-            DANCING_SCRIPT_BOLD_PATH,
-            DANCING_SCRIPT_SEMIBOLD_PATH,
+        title_font_path, subtitle_font_path = settings.font_paths()
+        for env_name, font_path in (
+            ("FONT_FILE", title_font_path),
+            ("FONT_SUBTITLE_FILE", subtitle_font_path),
         ):
             if not font_path.is_file():
                 raise FileNotFoundError(
-                    f"Dancing Script font not found: {font_path}"
+                    f"Font not found: {font_path} (check {env_name} in .env)"
                 )
         for icon_name in REQUIRED_ICONS:
             icon_path = INTRO_ICONS_DIR / icon_name
@@ -237,8 +253,8 @@ class IntroRecapService:
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
             brands_dir=BRANDS_DIR,
-            title_font_path=DANCING_SCRIPT_BOLD_PATH,
-            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+            title_font_path=title_font_path,
+            subtitle_font_path=subtitle_font_path,
             output_dir=settings.OUTPUT_DIR,
             title=settings.INTRO_TITLE,
             subtitle_line1=settings.INTRO_SUBTITLE_LINE1,
@@ -250,6 +266,7 @@ class IntroRecapService:
             summary_transactions=settings.SUMMARY_TRANSACTIONS,
             summary_total_spend=settings.SUMMARY_TOTAL_SPEND,
             summary_total_savings=settings.SUMMARY_TOTAL_SAVINGS,
+            no_orders_message=settings.NO_ORDERS_MESSAGE,
             top_brand_title_line1=settings.TOP_BRAND_TITLE_LINE1,
             top_brand_title_line2=settings.TOP_BRAND_TITLE_LINE2,
             top_brand_default_chain=settings.TOP_BRAND_DEFAULT_CHAIN,
@@ -271,13 +288,50 @@ class IntroRecapService:
             gif_cache=settings.GIF_CACHE,
         )
 
+    def check_database_connection(self) -> None:
+        """Fail fast if PostgreSQL is not configured or unreachable."""
+        if self._orders_repo is None:
+            raise DatabaseConnectionError(
+                "Database repository is not configured",
+            )
+        self._orders_repo.check_connection()
+
     def close(self) -> None:
         if self._gif_renderer is not None:
             self._gif_renderer.close()
 
     def warm_up_gif(self) -> None:
-        """Launch Chromium now (non-blocking) instead of on the first GIF."""
+        """Launch Chromium and capture the customer-independent slides in
+        the background, so the first GIF only captures image_2/image_3."""
         self._get_gif_renderer().warm_up()
+        threading.Thread(
+            target=self._prepare_static_gif_slides,
+            name="gif-static-warmup", daemon=True,
+        ).start()
+
+    def _prepare_static_gif_slides(self) -> None:
+        try:
+            self._get_gif_renderer().prepare(
+                self._gif_slides(self._build_static_svgs()),
+            )
+        except Exception as error:
+            logger.warning(
+                "Preparing static GIF slides failed (%s)",
+                type(error).__name__,
+            )
+
+    def _gif_slides(self, svgs: list[tuple[str, str]]) -> list[GifSlide]:
+        seconds = dict(zip(
+            ("image_1", "image_2", "image_3", "image_4"),
+            self.gif_slide_seconds,
+        ))
+        return [
+            GifSlide(
+                svg, GIF_SLIDE_SPEED.get(name, 1.0), seconds[name],
+                reuse=name in GIF_STATIC_SLIDES,
+            )
+            for name, svg in svgs
+        ]
 
     def _get_gif_renderer(self) -> SvgGifRenderer:
         if self._gif_renderer is None:
@@ -333,6 +387,13 @@ class IntroRecapService:
             stats = self._orders_repo.get_customer_spending(
                 customer_id, year=_parse_year(self.summary_year),
             )
+            if stats.order_count == 0:
+                raise NoOrdersInYearError(
+                    customer_id,
+                    self.no_orders_message.replace(
+                        "{year}", self.summary_year,
+                    ),
+                )
             transaction_count = str(stats.order_count)
             total_spend = format_vnd(stats.total_spend)
             total_savings = format_vnd(stats.total_discount)
@@ -341,19 +402,6 @@ class IntroRecapService:
 
         brand_filename, brand_label = resolve_brand_asset(top_chain_name)
 
-        svg_1 = build_intro_svg(
-            width=width,
-            height=height,
-            background_path=self.background_path,
-            icons_dir=self.icons_dir,
-            title_font_path=self.title_font_path,
-            subtitle_font_path=self.subtitle_font_path,
-            title=self.title,
-            subtitle_line1=self.subtitle_line1,
-            subtitle_line2=self.subtitle_line2,
-            include_stars=self.include_stars,
-            include_cart=self.include_cart,
-        )
         svg_2 = build_summary_svg(
             width=width,
             height=height,
@@ -383,6 +431,28 @@ class IntroRecapService:
             title_line2=self.top_brand_title_line2,
             include_stars=self.include_stars,
         )
+        svg_1, svg_4 = (svg for _, svg in self._build_static_svgs())
+        return [
+            ("image_1", svg_1), ("image_2", svg_2),
+            ("image_3", svg_3), ("image_4", svg_4),
+        ]
+
+    def _build_static_svgs(self) -> list[tuple[str, str]]:
+        """image_1 and image_4: built from .env text only."""
+        width, height = _parse_size(self.size)
+        svg_1 = build_intro_svg(
+            width=width,
+            height=height,
+            background_path=self.background_path,
+            icons_dir=self.icons_dir,
+            title_font_path=self.title_font_path,
+            subtitle_font_path=self.subtitle_font_path,
+            title=self.title,
+            subtitle_line1=self.subtitle_line1,
+            subtitle_line2=self.subtitle_line2,
+            include_stars=self.include_stars,
+            include_cart=self.include_cart,
+        )
         svg_4 = build_outro_svg(
             width=width,
             height=height,
@@ -398,10 +468,7 @@ class IntroRecapService:
             footer_line2=self.outro_footer_line2,
             include_stars=self.include_stars,
         )
-        return [
-            ("image_1", svg_1), ("image_2", svg_2),
-            ("image_3", svg_3), ("image_4", svg_4),
-        ]
+        return [("image_1", svg_1), ("image_4", svg_4)]
 
     def _generate(self, customer_id: str) -> IntroRecapResult:
         started = perf_counter()
@@ -440,10 +507,7 @@ class IntroRecapService:
         try:
             started = perf_counter()
             svgs = self._build_svgs(customer_id)
-            slides = [
-                GifSlide(svg, GIF_SLIDE_SPEED.get(name, 1.0), seconds)
-                for (name, svg), seconds in zip(svgs, self.gif_slide_seconds)
-            ]
+            slides = self._gif_slides(svgs)
             output_path = self._gif_cache_path(slides)
             if self.gif_cache and output_path.is_file():
                 gif = output_path.read_bytes()

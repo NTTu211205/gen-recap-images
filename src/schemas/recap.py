@@ -15,6 +15,10 @@ class RecapImageItem(BaseModel):
 
 class IntroRecapResponse(BaseModel):
     customer_id: str
+    # False when the customer has no counted order in SUMMARY_YEAR: then
+    # `images` is empty and `message` holds the text to show instead.
+    has_orders: bool = True
+    message: str | None = None
     total_images: int
     images: list[RecapImageItem]
 

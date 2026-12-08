@@ -37,6 +37,34 @@ SUMMARY_BRAND_LAYOUT: tuple[BrandSpec, ...] = (
     ("ankhang.png", 0.655, 0.632, 0.255, 0.86),
 )
 
+# Intro slide (image_1) stars/coins frame the side margins and cart edges so
+# no particle collides with the MWG logo or the three headline text lines.
+INTRO_STAR_SPECS: tuple[StarSpec, ...] = (
+    ("star_4point_lavender.png", 0.082, 0.210, 0.068, 0.00, 0.006),
+    ("star_4point_lavender.png", 0.095, 0.485, 0.058, 0.30, 0.006),
+    ("star_4point_lavender.png", 0.185, 0.125, 0.044, 0.15, -0.005),
+    ("star_4point_lavender.png", 0.072, 0.625, 0.036, 0.62, 0.005),
+    ("star_4point_lavender.png", 0.170, 0.785, 0.046, 0.55, 0.006),
+    ("star_4point_lavender.png", 0.895, 0.690, 0.056, 0.45, -0.006),
+    ("star_4point_lavender.png", 0.925, 0.415, 0.028, 0.60, 0.004),
+    ("star_4point_lavender.png", 0.865, 0.785, 0.042, 0.12, -0.005),
+    ("star_4point_lavender.png", 0.078, 0.350, 0.024, 0.85, 0.004),
+    ("star_4point_yellow.png", 0.912, 0.595, 0.056, 0.35, -0.006),
+    ("star_4point_yellow.png", 0.120, 0.700, 0.042, 0.80, 0.005),
+    ("star_4point_yellow.png", 0.790, 0.130, 0.034, 0.22, -0.004),
+    ("star_5point_pink.png", 0.255, 0.145, 0.034, 0.18, 0.005),
+    ("star_5point_pink.png", 0.735, 0.155, 0.030, 0.64, -0.005),
+    ("star_5point_pink.png", 0.825, 0.820, 0.036, 0.40, 0.005),
+    ("dot_lavender.png", 0.062, 0.425, 0.028, 0.10, 0.004),
+    ("dot_lavender.png", 0.715, 0.105, 0.020, 0.25, -0.004),
+    ("dot_lavender.png", 0.285, 0.110, 0.017, 0.42, 0.004),
+    ("dot_lavender.png", 0.135, 0.560, 0.018, 0.74, 0.004),
+    ("dot_lavender.png", 0.875, 0.635, 0.018, 0.51, -0.004),
+    ("dot_lavender.png", 0.935, 0.285, 0.014, 0.91, -0.003),
+    ("dot_lavender.png", 0.225, 0.835, 0.018, 0.17, 0.004),
+    ("dot_lavender.png", 0.765, 0.845, 0.020, 0.79, -0.004),
+)
+
 RISING_STAR_SPECS: tuple[StarSpec, ...] = (
     ("star_4point_lavender.png", 0.104, 0.193, 0.082, 0.00, 0.008),
     ("star_4point_lavender.png", 0.172, 0.150, 0.050, 0.15, -0.006),
@@ -106,6 +134,59 @@ def _cached_image_ratio(path_str: str) -> float:
         return h / max(1, w)
 
 
+# Slide text renders at 600-700; measure at the heaviest so a variable
+# font (default weight 200) is never measured narrower than it renders.
+MEASURE_FONT_WEIGHT = 700
+
+
+def _font_face_css(title_font_path: Path, subtitle_font_path: Path) -> str:
+    """@font-face rules for 'RecapFont': one rule spanning all weights when
+    titles and subtitles share one (variable) font file, else one per file."""
+    if title_font_path == subtitle_font_path:
+        faces = [(title_font_path, "100 900")]
+    else:
+        faces = [(title_font_path, "700"), (subtitle_font_path, "600")]
+    return "\n".join(
+        "  @font-face {\n"
+        "    font-family: 'RecapFont';\n"
+        f"    src: url('{_font_data_uri(path)}') "
+        f"format('{_font_css_format(path)}');\n"
+        f"    font-weight: {weight};\n"
+        "    font-style: normal;\n"
+        "  }"
+        for path, weight in faces
+    )
+
+
+def _font_css_format(path: Path) -> str:
+    return "opentype" if path.suffix.lower() == ".otf" else "truetype"
+
+
+def _font_data_uri(path: Path) -> str:
+    mime = "font/otf" if path.suffix.lower() == ".otf" else "font/ttf"
+    return _cached_data_uri(str(path), mime)
+
+
+@lru_cache(maxsize=512)
+def _measure_font(path_str: str, size: int) -> ImageFont.FreeTypeFont:
+    font = ImageFont.truetype(path_str, size=size)
+    try:
+        axes = font.get_variation_axes()
+    except OSError:  # static font: nothing to set
+        return font
+    values = []
+    for axis in axes:
+        name = axis["name"]
+        name = name.decode() if isinstance(name, bytes) else str(name)
+        if name.lower().startswith("weight"):
+            values.append(min(axis["maximum"],
+                              max(axis["minimum"], MEASURE_FONT_WEIGHT)))
+        else:
+            values.append(axis["default"])
+    font.set_variation_by_axes(values)
+    return font
+
+
 def _fit_font_size(
     text: str,
     font_path: Path,
@@ -115,7 +196,7 @@ def _fit_font_size(
 ) -> int:
     size = initial_px
     while size > min_px:
-        font = ImageFont.truetype(str(font_path), size=size)
+        font = _measure_font(str(font_path), size)
         if font.getlength(text) <= max_width:
             return size
         size -= 2
@@ -154,12 +235,14 @@ def _build_countup_steps(
             start_delay + total_duration * ((v / target) ** 1.45)
             for v in range(target + 1)
         ]
+        # Each number shows exactly until the next one starts: a minimum
+        # duration would overlap two numbers on fast counts.
         if start_delay > 0:
             frames.append(("0", 0.0, times[1]))
         else:
-            frames.append(("0", times[0], max(0.05, times[1] - times[0])))
+            frames.append(("0", times[0], max(0.001, times[1] - times[0])))
         for v in range(1, target):
-            dur = max(0.05, times[v + 1] - times[v])
+            dur = max(0.001, times[v + 1] - times[v])
             frames.append((_format_grouped(v, sep), times[v], dur))
         return frames, final_text, times[target], True
 
@@ -182,6 +265,10 @@ def _build_countup_steps(
     final_delay = start_delay + steps * step_dur
     return frames, final_text, final_delay, True
 
+
+# image_3 order counter: wait, then count 0 -> N within this many seconds.
+TOP_BRAND_COUNT_DELAY_S = 0.15
+TOP_BRAND_COUNT_DURATION_S = 1.0
 
 # Star icons swapped for MWG coins; dots keep their own icon.
 COIN_ICON_MAP: dict[str, str] = {
@@ -332,53 +419,65 @@ def build_intro_svg(
     cart_uri = _cached_data_uri(str(cart_path), "image/png")
     cart_ratio = _cached_image_ratio(str(cart_path))
 
-    bold_font_uri = _cached_data_uri(str(title_font_path), "font/ttf")
-    semi_font_uri = _cached_data_uri(str(subtitle_font_path), "font/ttf")
+    font_face_css = _font_face_css(title_font_path, subtitle_font_path)
 
     stars_defs, stars_css, stars_markup = ("", "", "")
     if include_stars:
         stars_defs, stars_css, stars_markup = _build_stars_defs_and_markup(
-            specs=RISING_STAR_SPECS,
+            specs=INTRO_STAR_SPECS,
             icons_dir=icons_dir,
             width=width,
             height=height,
-            scale_factor=1.0,
+            scale_factor=0.95,
             duration_s=6.5,
-            opacity_mult=1.0,
+            opacity_mult=0.88,
             y_min=0.02,
             y_max=0.86,
             swap_icons=COIN_ICON_MAP,
             seed=2026,
         )
 
-    max_text_w = width * 0.84
+    max_title_w = width * 0.74
+    max_sub_w = width * 0.76
     title_text = title.strip()
     sub1_text = subtitle_line1.strip()
     sub2_text = subtitle_line2.strip()
 
     title_px = _fit_font_size(
-        title_text, title_font_path, round(width * 0.165), max_text_w,
+        title_text, title_font_path, round(width * 0.142), max_title_w,
     )
-    sub1_px = _fit_font_size(
-        sub1_text, subtitle_font_path, round(width * 0.088), max_text_w,
-    )
-    sub2_px = _fit_font_size(
-        sub2_text, subtitle_font_path, round(width * 0.104), max_text_w,
-    )
+    # Use a single balanced font size across both subtitle lines.
+    sub_init = round(width * 0.076)
+    sub1_fit = _fit_font_size(sub1_text, subtitle_font_path, sub_init,
+                              max_sub_w)
+    sub2_fit = _fit_font_size(sub2_text, subtitle_font_path, sub_init,
+                              max_sub_w)
+    sub1_px = sub2_px = min(sub1_fit, sub2_fit)
 
     logo_w = width * 0.260
     logo_h = logo_w * logo_ratio
     logo_x = width * 0.500 - logo_w / 2
-    logo_y = height * 0.112 - logo_h / 2
+    logo_y = height * 0.106 - logo_h / 2
 
-    cart_w = width * 0.660
+    cart_w = width * 0.650
     cart_h = cart_w * cart_ratio
     cart_x = width * 0.500 - cart_w / 2
-    cart_y = height * 0.665 - cart_h / 2
-    shadow_cx = width * 0.500
-    shadow_cy = cart_y + cart_h * 0.96
-    shadow_rx = cart_w * 0.36
-    shadow_ry = cart_h * 0.05
+    cart_y = height * 0.670 - cart_h / 2
+    shadow_cx = cart_x + cart_w * 0.525
+    shadow_cy = cart_y + cart_h * 0.945
+    shadow_rx = cart_w * 0.37
+    shadow_ry = cart_h * 0.048
+
+    cx = width / 2
+    title_y = height * 0.264
+    sub1_y = height * 0.332
+    sub2_y = height * 0.390
+
+    title_w = _measure_font(str(title_font_path), title_px).getlength(
+        title_text,
+    )
+    title_right = cx + title_w / 2
+    title_cap_top = title_y - title_px * 0.72
 
     accent_markup = ""
     if include_stars:
@@ -387,10 +486,17 @@ def build_intro_svg(
             apath = icons_dir / icon_name
             auri = _cached_data_uri(str(apath), "image/png")
             aratio = _cached_image_ratio(str(apath))
-            aw = width * aw_ratio
-            ah = aw * aratio
-            ax = acx * width
-            ay = acy * height
+            if icon_name == "yellow_droplets.png":
+                aw = width * 0.105
+                ah = aw * aratio
+                ax = min(width - aw * 0.62, title_right + aw * 0.18)
+                ay = max(logo_y + logo_h + ah * 0.40,
+                         title_cap_top - ah * 0.64)
+            else:
+                aw = width * aw_ratio
+                ah = aw * aratio
+                ax = acx * width
+                ay = acy * height
             cls = (
                 ' class="droplets-anim"'
                 if icon_name == "yellow_droplets.png"
@@ -415,11 +521,6 @@ def build_intro_svg(
             f'  <image href="{cart_uri}" x="{cart_x:.1f}" y="{cart_y:.1f}" '
             f'width="{cart_w:.1f}" height="{cart_h:.1f}" />'
         )
-
-    cx = width / 2
-    title_y = height * 0.190 + title_px * 0.88
-    sub1_y = height * 0.302 + sub1_px * 0.88
-    sub2_y = height * 0.362 + sub2_px * 0.88
 
     title_esc = html_lib.escape(title_text)
     sub1_esc = html_lib.escape(sub1_text)
@@ -452,18 +553,7 @@ def build_intro_svg(
 {stars_defs}
   </defs>
   <style><![CDATA[
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{bold_font_uri}') format('truetype');
-    font-weight: 700;
-    font-style: normal;
-  }}
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{semi_font_uri}') format('truetype');
-    font-weight: 600;
-    font-style: normal;
-  }}
+{font_face_css}
   @keyframes droplets-wave {{
     0%, 100% {{
       transform: translate(0px, 0px) rotate(0deg) scale(1);
@@ -483,7 +573,7 @@ def build_intro_svg(
   }}
   .script-text {{
     fill: #ffffff;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     filter: url(#text-glow);
   }}
@@ -492,10 +582,10 @@ def build_intro_svg(
 
   <image href="{bg_uri}" x="0" y="0" width="{width}" height="{height}"
          preserveAspectRatio="none" />
-{accent_markup}
   <g id="stars-layer">
 {stars_markup}
   </g>
+{accent_markup}
 {cart_markup}
   <image href="{logo_uri}" x="{logo_x:.1f}" y="{logo_y:.1f}"
          width="{logo_w:.1f}" height="{logo_h:.1f}"
@@ -588,8 +678,7 @@ def build_summary_svg(
 ) -> str:
     """Build Slide 2 (image_2): one-shot counter + infinite stars/brands."""
     bg_uri = _cached_data_uri(str(background_path), "image/png")
-    bold_font_uri = _cached_data_uri(str(title_font_path), "font/ttf")
-    semi_font_uri = _cached_data_uri(str(subtitle_font_path), "font/ttf")
+    font_face_css = _font_face_css(title_font_path, subtitle_font_path)
     sparkle_path = icons_dir / "star_4point_yellow.png"
     sparkle_uri = _cached_data_uri(str(sparkle_path), "image/png")
     sparkle_ratio = _cached_image_ratio(str(sparkle_path))
@@ -787,18 +876,7 @@ def build_summary_svg(
 {brand_defs}
   </defs>
   <style><![CDATA[
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{bold_font_uri}') format('truetype');
-    font-weight: 700;
-    font-style: normal;
-  }}
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{semi_font_uri}') format('truetype');
-    font-weight: 600;
-    font-style: normal;
-  }}
+{font_face_css}
   @keyframes sparkle-pulse {{
     0%, 100% {{ transform: scale(0.92) rotate(-10deg); }}
     50% {{ transform: scale(1.08) rotate(12deg); }}
@@ -825,13 +903,13 @@ def build_summary_svg(
   }}
   .script-text {{
     fill: #ffffff;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     filter: url(#text-glow);
   }}
   .spend-text {{
     fill: #e6f64b;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     letter-spacing: 1px;
     filter: url(#lime-glow);
@@ -1363,8 +1441,7 @@ def build_outro_svg(
     hero_uri = _cached_data_uri(str(hero_path), "image/png")
     hero_ratio = _cached_image_ratio(str(hero_path))
 
-    bold_font_uri = _cached_data_uri(str(title_font_path), "font/ttf")
-    semi_font_uri = _cached_data_uri(str(subtitle_font_path), "font/ttf")
+    font_face_css = _font_face_css(title_font_path, subtitle_font_path)
 
     mega_defs, mega_css, mega_markup = _build_grand_firework_defs_and_markup(
         width, height,
@@ -1490,18 +1567,7 @@ def build_outro_svg(
 {petal_defs}
   </defs>
   <style><![CDATA[
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{bold_font_uri}') format('truetype');
-    font-weight: 700;
-    font-style: normal;
-  }}
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{semi_font_uri}') format('truetype');
-    font-weight: 600;
-    font-style: normal;
-  }}
+{font_face_css}
   @keyframes hero-float {{
     0%, 100% {{ transform: translateY(-4.5px) scale(1); }}
     50% {{ transform: translateY(4.5px) scale(1.012); }}
@@ -1544,19 +1610,19 @@ def build_outro_svg(
   }}
   .red-text {{
     fill: #FFD500;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     filter: url(#red-glow);
   }}
   .white-text {{
     fill: #ffffff;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     filter: url(#text-glow);
   }}
   .footer-text {{
     fill: #FFD500;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     filter: url(#lime-glow);
   }}
@@ -1641,8 +1707,7 @@ def build_top_brand_svg(
     sparkle_uri = _cached_data_uri(str(sparkle_path), "image/png")
     sparkle_ratio = _cached_image_ratio(str(sparkle_path))
 
-    bold_font_uri = _cached_data_uri(str(title_font_path), "font/ttf")
-    semi_font_uri = _cached_data_uri(str(subtitle_font_path), "font/ttf")
+    font_face_css = _font_face_css(title_font_path, subtitle_font_path)
 
     stars_defs, stars_css, stars_markup = ("", "", "")
     if include_stars:
@@ -1714,9 +1779,9 @@ def build_top_brand_svg(
             font_size=visit_num_px,
             css_class="visit-num",
             steps=24,
-            start_delay=0.15,
+            start_delay=TOP_BRAND_COUNT_DELAY_S,
             step_dur=0.095,
-            total_duration=2.15,
+            total_duration=TOP_BRAND_COUNT_DURATION_S,
         )
         visit_markup = (
             f"{visit_counter}\n"
@@ -1775,18 +1840,7 @@ def build_top_brand_svg(
 {stars_defs}
   </defs>
   <style><![CDATA[
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{bold_font_uri}') format('truetype');
-    font-weight: 700;
-    font-style: normal;
-  }}
-  @font-face {{
-    font-family: 'DancingScript';
-    src: url('{semi_font_uri}') format('truetype');
-    font-weight: 600;
-    font-style: normal;
-  }}
+{font_face_css}
   @keyframes aura-pulse {{
     0%, 100% {{ transform: scale(0.95); opacity: 0.72; }}
     50% {{ transform: scale(1.06); opacity: 1; }}
@@ -1820,13 +1874,13 @@ def build_top_brand_svg(
   }}
   .script-text {{
     fill: #ffffff;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     filter: url(#text-glow);
   }}
   .visit-num {{
     fill: #e6f64b;
-    font-family: 'DancingScript', cursive;
+    font-family: 'RecapFont', sans-serif;
     text-anchor: middle;
     filter: url(#lime-glow);
   }}

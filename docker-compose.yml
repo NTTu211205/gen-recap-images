@@ -4,12 +4,12 @@ services:
     container_name: mwg-recap-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-mwg_recap}
-      POSTGRES_USER: ${POSTGRES_USER:-mwg}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mwg_secret}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       TZ: Asia/Ho_Chi_Minh
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:?Set POSTGRES_PORT in .env}:5432"
     volumes:
       - mwg-recap-pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
@@ -17,7 +17,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-mwg} -d ${POSTGRES_DB:-mwg_recap}",
+          "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"",
         ]
       interval: 5s
       timeout: 5s
@@ -36,9 +36,9 @@ services:
         condition: service_healthy
     environment:
       PGHOST: postgres
-      PGDATABASE: ${POSTGRES_DB:-mwg_recap}
-      PGUSER: ${POSTGRES_USER:-mwg}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-mwg_secret}
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       PGOPTIONS: "-c client_min_messages=warning"
     volumes:
       - ./db/init:/init:ro
@@ -79,8 +79,6 @@ services:
         condition: service_completed_successfully
     env_file:
       - .env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mwg}:${POSTGRES_PASSWORD:-mwg_secret}@postgres:5432/${POSTGRES_DB:-mwg_recap}
     ports:
       - "${APP_PORT:-8000}:8000"
     volumes:

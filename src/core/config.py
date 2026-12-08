@@ -8,6 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core import paths
 
+# A .ttf/.otf file name inside background/ (no folders, so no "../").
+_FONT_FILE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_. -]*\.(ttf|otf|TTF|OTF)$"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -35,11 +38,27 @@ class Settings(BaseSettings):
     INTRO_INCLUDE_STARS: bool = True
     INTRO_INCLUDE_CART: bool = True
 
+    # Font for all slide text: a .ttf/.otf file in background/.
+    FONT_FILE: str = Field(
+        default=paths.DEFAULT_FONT_FILE, pattern=_FONT_FILE_PATTERN,
+    )
+    # Optional separate file for subtitles (weight 600), for families that
+    # ship Bold/SemiBold as separate files; empty = use FONT_FILE.
+    FONT_SUBTITLE_FILE: str = Field(
+        default="", pattern=rf"^$|{_FONT_FILE_PATTERN}",
+    )
+
     # Spending summary slide (image_2); live values come from the DB
     SUMMARY_YEAR: str = Field(default="2026", max_length=16)
     SUMMARY_TRANSACTIONS: str = Field(default="30", max_length=32)
     SUMMARY_TOTAL_SPEND: str = Field(default="20.000.000", max_length=40)
     SUMMARY_TOTAL_SAVINGS: str = Field(default="20000", max_length=40)
+    # Returned instead of slides when the customer has no counted order in
+    # SUMMARY_YEAR; "{year}" is replaced with SUMMARY_YEAR.
+    NO_ORDERS_MESSAGE: str = Field(
+        default="Bạn không có đơn hàng nào trong năm {year}",
+        min_length=1, max_length=200,
+    )
 
     # Top chain slide (image_3)
     TOP_BRAND_TITLE_LINE1: str = Field(
@@ -82,16 +101,25 @@ class Settings(BaseSettings):
         pattern=r"^\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?){3}\s*$",
     )
 
-    # PostgreSQL connection settings
+    # PostgreSQL connection settings (required via .env; no hardcoded defaults)
     DATABASE_URL: SecretStr | None = None
-    POSTGRES_HOST: str = "localhost"
-    POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
-    POSTGRES_DB: str = "mwg_recap"
-    POSTGRES_USER: str = "mwg"
-    POSTGRES_PASSWORD: SecretStr = SecretStr("mwg_secret")
+    POSTGRES_HOST: str | None = None
+    POSTGRES_PORT: int | None = Field(default=None, ge=1, le=65535)
+    POSTGRES_DB: str | None = None
+    POSTGRES_USER: str | None = None
+    POSTGRES_PASSWORD: SecretStr | None = None
     DB_CONNECT_TIMEOUT_SECONDS: int = Field(default=5, ge=1, le=60)
 
     OUTPUT_DIR: Path = paths.OUTPUT_DIR
+
+    def font_paths(self) -> tuple[Path, Path]:
+        """(title font, subtitle font) resolved inside background/."""
+        title = paths.BACKGROUND_DIR / self.FONT_FILE.strip()
+        subtitle_name = self.FONT_SUBTITLE_FILE.strip()
+        subtitle = (
+            paths.BACKGROUND_DIR / subtitle_name if subtitle_name else title
+        )
+        return title, subtitle
 
     def gif_slide_seconds(self) -> tuple[float, ...]:
         values = tuple(
@@ -110,15 +138,39 @@ class Settings(BaseSettings):
         return origins
 
     def resolved_database_url(self) -> str:
+        """Build the PostgreSQL DSN from .env; raise if missing."""
         if self.DATABASE_URL is not None:
             raw = self.DATABASE_URL.get_secret_value().strip()
             if raw:
                 return raw
-        user = quote_plus(self.POSTGRES_USER)
-        password = quote_plus(self.POSTGRES_PASSWORD.get_secret_value())
+        host = (self.POSTGRES_HOST or "").strip()
+        db_name = (self.POSTGRES_DB or "").strip()
+        raw_user = (self.POSTGRES_USER or "").strip()
+        raw_pass = (
+            self.POSTGRES_PASSWORD.get_secret_value()
+            if self.POSTGRES_PASSWORD is not None
+            else ""
+        )
+        missing = [
+            name for name, value in (
+                ("POSTGRES_HOST", host),
+                ("POSTGRES_PORT", self.POSTGRES_PORT),
+                ("POSTGRES_DB", db_name),
+                ("POSTGRES_USER", raw_user),
+                ("POSTGRES_PASSWORD", raw_pass.strip()),
+            )
+            if not value
+        ]
+        if missing:
+            raise ValueError(
+                "Missing database config in .env: set DATABASE_URL "
+                f"or {', '.join(missing)}"
+            )
+        user = quote_plus(raw_user)
+        password = quote_plus(raw_pass)
         return (
             f"postgresql://{user}:{password}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+            f"@{host}:{self.POSTGRES_PORT}/{db_name}"
         )
 
 

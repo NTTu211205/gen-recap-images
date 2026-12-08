@@ -10,14 +10,22 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.v1.router import api_router
 from src.core.config import settings
+from src.db.orders_repository import DatabaseConnectionError
 from src.services.intro_recap_service import IntroRecapService
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    service = await run_in_threadpool(
-        IntroRecapService.from_settings, settings,
-    )
+    try:
+        service = await run_in_threadpool(
+            IntroRecapService.from_settings, settings,
+        )
+        await run_in_threadpool(service.check_database_connection)
+    except (ValueError, DatabaseConnectionError) as error:
+        logger.error("Startup aborted: %s", error)
+        raise
     app.state.intro_recap_service = service
     service.warm_up_gif()
     try:

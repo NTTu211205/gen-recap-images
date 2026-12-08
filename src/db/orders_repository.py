@@ -112,8 +112,24 @@ class PostgresOrdersRepository:
     """Read aggregated customer order metrics from PostgreSQL."""
 
     def __init__(self, dsn: str, *, connect_timeout: int = 5) -> None:
+        if not dsn or not dsn.strip():
+            raise ValueError("PostgreSQL DSN must not be empty")
         self._dsn = dsn
         self._connect_timeout = connect_timeout
+
+    def check_connection(self) -> None:
+        """Verify PostgreSQL is reachable and credentials are valid."""
+        try:
+            with psycopg.connect(
+                self._dsn,
+                connect_timeout=self._connect_timeout,
+            ) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+        except psycopg.Error as error:
+            raise DatabaseConnectionError(
+                f"Cannot connect to PostgreSQL ({type(error).__name__})"
+            ) from None
 
     def get_customer_spending(
         self, customer_id: str, *, year: int | None = None,

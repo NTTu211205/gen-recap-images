@@ -1,12 +1,14 @@
 # Verify GET /api/v1/recap/{customerId}/gif and the GIF encoder.
 
+import asyncio
+import base64
 import io
 import tempfile
 import unittest
 from contextlib import AsyncExitStack
 from decimal import Decimal
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import ASGITransport, AsyncClient
 from PIL import Image, ImageChops, ImageDraw
@@ -15,8 +17,8 @@ import _env  # noqa: F401  (must run before app/src read Settings)
 from app import app
 from src.core.paths import (
     BRANDS_DIR,
-    DANCING_SCRIPT_BOLD_PATH,
-    DANCING_SCRIPT_SEMIBOLD_PATH,
+    TITLE_FONT_PATH,
+    SUBTITLE_FONT_PATH,
     INTRO_BACKGROUND_PATH,
     INTRO_ICONS_DIR,
 )
@@ -29,7 +31,7 @@ from src.imaging.gif_render import (
     GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif, plan_chunks,
 )
 from src.services.intro_recap_service import (
-    GIF_SLIDE_SPEED, GifRecapResult, IntroRecapService,
+    GIF_SLIDE_SPEED, GifRecapResult, IntroRecapService, NoOrdersInYearError,
 )
 
 
@@ -123,13 +125,127 @@ class GifEncoderTests(unittest.TestCase):
         self.assertIn('<rect width="5" height="5"/>', markup)
 
 
+def _png(colour) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 40), colour).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+class GifRendererTests(unittest.TestCase):
+    def _renderer(self, workers=2):
+        renderer = SvgGifRenderer(width=40, height=40, fps=4, workers=workers)
+        self.addCleanup(renderer.close)
+        return renderer
+
+    def test_reuse_slides_are_captured_once_then_served_from_memory(self):
+        renderer = self._renderer()
+        captured_svgs = []
+
+        async def fake_capture(slides):
+            captured_svgs.append([s.svg for s in slides])
+            return [
+                [_png((255, 20 * i, 0) if s.svg == "static" else (0, 0, 9 * i))
+                 for i in range(renderer._frame_count(s))]
+                for s in slides
+            ]
+
+        renderer._capture = fake_capture
+        slides = [
+            GifSlide("static", seconds=1, reuse=True),
+            GifSlide("customer", seconds=2),
+        ]
+        first = renderer.render(slides)
+        second = renderer.render(slides)
+        self.assertEqual(captured_svgs, [["static", "customer"], ["customer"]])
+        self.assertEqual(first, second)  # reused frames give the same GIF
+        with Image.open(io.BytesIO(second)) as gif:
+            self.assertEqual(gif.n_frames, 12)
+            self.assertEqual(gif.convert("RGB").getpixel((5, 5)), (255, 0, 0))
+        # prepare() fills the cache without capturing it again
+        renderer.prepare(slides)
+        self.assertEqual(len(captured_svgs), 2)
+        # a different static SVG (changed .env text) is captured afresh
+        renderer.render([GifSlide("static-2", seconds=1, reuse=True)])
+        self.assertEqual(captured_svgs[-1], ["static-2"])
+
+    def _fake_browser(self, cdp_send):
+        page = MagicMock()
+        page.set_content = AsyncMock()
+        page.evaluate = AsyncMock()
+        page.screenshot = AsyncMock(return_value=b"slow-png")
+        cdp = MagicMock()
+        cdp.send = AsyncMock(side_effect=cdp_send)
+        context = MagicMock()
+        context.new_page = AsyncMock(return_value=page)
+        context.new_cdp_session = AsyncMock(return_value=cdp)
+        context.close = AsyncMock()
+        browser = MagicMock()
+        browser.new_context = AsyncMock(return_value=context)
+        return browser, page, cdp
+
+    def _capture_range(self, renderer, browser, frames):
+        return asyncio.run_coroutine_threadsafe(
+            renderer._capture_range(browser, GifSlide("<svg/>"), 0, frames),
+            renderer._loop,
+        ).result()
+
+    def test_frames_use_chromium_fast_png_screenshot(self):
+        renderer = self._renderer()
+        fast_png = base64.b64encode(b"fast-png").decode("ascii")
+        browser, page, cdp = self._fake_browser(
+            lambda *_: {"data": fast_png},
+        )
+        self.assertEqual(self._capture_range(renderer, browser, 3),
+                         [b"fast-png"] * 3)
+        cdp.send.assert_awaited_with(
+            "Page.captureScreenshot",
+            {"format": "png", "optimizeForSpeed": True},
+        )
+        page.screenshot.assert_not_awaited()
+
+    def test_fast_screenshot_failure_falls_back_to_page_screenshot(self):
+        renderer = self._renderer()
+        browser, page, cdp = self._fake_browser(RuntimeError("unsupported"))
+        with self.assertLogs("src.imaging.gif_render", "WARNING"):
+            shots = self._capture_range(renderer, browser, 3)
+        self.assertEqual(shots, [b"slow-png"] * 3)
+        self.assertEqual(cdp.send.await_count, 1)  # not retried per frame
+        self.assertEqual(page.screenshot.await_count, 3)
+
+    def test_each_frame_range_gets_its_own_browser(self):
+        renderer = self._renderer(workers=2)
+        busy, used, overlaps = set(), [], []
+
+        async def fake_browsers():
+            return ["chromium-a", "chromium-b"]
+
+        async def fake_range(browser, slide, start, stop):
+            if browser in busy:
+                overlaps.append(browser)
+            busy.add(browser)
+            used.append(browser)
+            await asyncio.sleep(0.01)
+            busy.discard(browser)
+            return [b"png"] * (stop - start)
+
+        renderer._ensure_browsers = fake_browsers
+        renderer._capture_range = fake_range
+        slides = [GifSlide("a", seconds=2), GifSlide("b", seconds=3)]
+        shots = asyncio.run_coroutine_threadsafe(
+            renderer._capture(slides), renderer._loop,
+        ).result()
+        self.assertEqual([len(s) for s in shots], [8, 12])
+        self.assertEqual(overlaps, [])
+        self.assertEqual(set(used), {"chromium-a", "chromium-b"})
+
+
 class GifServiceTests(unittest.TestCase):
     def _service(self, tmp, repo, renderer, **kwargs):
         return IntroRecapService(
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-            title_font_path=DANCING_SCRIPT_BOLD_PATH,
-            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
             output_dir=Path(tmp), orders_repo=repo, gif_renderer=renderer,
             **kwargs,
         )
@@ -164,6 +280,29 @@ class GifServiceTests(unittest.TestCase):
             off.generate_gif("1053047337")
             self.assertEqual(renderer.render.call_count, 3)
 
+    def test_no_orders_in_year_gives_message_and_renders_nothing(self):
+        repo = MagicMock(spec=PostgresOrdersRepository)
+        repo.get_customer_spending.return_value = CustomerOrderStats(
+            customer_id=1053047337, order_count=0,
+            total_spend=Decimal("0"), total_discount=Decimal("0"),
+        )
+        renderer = MagicMock(spec=SvgGifRenderer)
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self._service(
+                tmp, repo, renderer, summary_year="2026",
+                no_orders_message="Không có đơn hàng nào trong năm {year}",
+            )
+            for generate in (service.generate, service.generate_gif):
+                with self.assertRaises(NoOrdersInYearError) as caught:
+                    generate("1053047337")
+                self.assertEqual(caught.exception.customer_id, "1053047337")
+                self.assertEqual(caught.exception.message,
+                                 "Không có đơn hàng nào trong năm 2026")
+            self.assertEqual(list(Path(tmp).iterdir()), [])  # no files
+            # the busy lock was released after each early exit
+            self.assertTrue(service._capacity.acquire(blocking=False))
+        renderer.render.assert_not_called()
+
     def test_generate_gif_sends_four_slides_and_speeds_up_outro(self):
         repo = MagicMock(spec=PostgresOrdersRepository)
         repo.get_customer_spending.return_value = CustomerOrderStats(
@@ -177,8 +316,8 @@ class GifServiceTests(unittest.TestCase):
             service = IntroRecapService(
                 background_path=INTRO_BACKGROUND_PATH,
                 icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-                title_font_path=DANCING_SCRIPT_BOLD_PATH,
-                subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+                title_font_path=TITLE_FONT_PATH,
+                subtitle_font_path=SUBTITLE_FONT_PATH,
                 output_dir=Path(tmp), orders_repo=repo,
                 gif_renderer=renderer,
             )
@@ -191,6 +330,8 @@ class GifServiceTests(unittest.TestCase):
         self.assertEqual([s.speed for s in slides],
                          [1.0, 1.0, 1.0, GIF_SLIDE_SPEED["image_4"]])
         self.assertEqual([s.seconds for s in slides], [3.0, 8.0, 8.0, 5.0])
+        self.assertEqual([s.reuse for s in slides],
+                         [True, False, False, True])
         self.assertIn("26.963.000", slides[1].svg)
         self.assertIn("mega-done", slides[3].svg)  # black-box fix present
         repo.get_customer_spending.assert_called_once_with(

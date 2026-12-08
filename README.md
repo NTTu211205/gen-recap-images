@@ -22,7 +22,7 @@ docker compose up -d --build
 | Service | Địa chỉ | Ghi chú |
 | --- | --- | --- |
 | `api` | <http://localhost:8000/api/docs> | FastAPI (Swagger), cổng `APP_PORT` |
-| `adminer` | <http://localhost:8081> | System `PostgreSQL`, server `postgres`, user `mwg`, pass `mwg_secret`, DB `mwg_recap` |
+| `adminer` | <http://localhost:8081> | System `PostgreSQL`, server `postgres`, user/pass/DB theo `.env` |
 | `postgres` | `localhost:5432` | PostgreSQL 16, dữ liệu trong volume `mwg-recap-pgdata` |
 | `db-migrate` | — | Chạy `db/init/*.sql` rồi thoát, trước khi `api` khởi động |
 
@@ -77,10 +77,14 @@ Thời lượng từng slide theo `GIF_SLIDE_SECONDS` (mặc định `3,8,8,5`: 
 Mặc định 1080×1920 (Full HD 9:16), 12 khung/giây, khoảng 48 MB (có thể chỉnh
 `GIF_SIZE` / `GIF_FPS` trong `.env` nếu cần nhẹ và nhanh hơn).
 
-Tốc độ: khung hình được chụp song song bởi `GIF_WORKERS` tab Chromium (mặc định 4)
-và Chromium được khởi động sẵn cùng API. Lần tạo đầu của một khách mất khoảng 15
-giây trên máy 2 CPU, nhanh hơn khi container có nhiều CPU hơn (Docker Desktop →
-Settings → Resources → CPUs; nên đặt `GIF_WORKERS` bằng số CPU). GIF được cache
+Tốc độ: khung hình được chụp song song bởi `GIF_WORKERS` tiến trình Chromium riêng
+(mặc định 4; nhiều tab trong cùng một Chromium dùng chung một bộ vẽ nên gần như
+không chạy song song). Các Chromium được khởi động sẵn cùng API. `image_1` và
+`image_4` chỉ lấy chữ từ `.env`, giống nhau cho mọi khách, nên được chụp một lần
+lúc khởi động (chạy ngầm, khoảng 40 giây) rồi giữ khung trong RAM; mỗi khách chỉ
+cần chụp `image_2` và `image_3`. Lần tạo đầu của một khách mất khoảng 1 phút ở
+1080×1920 (đo trên Apple M4, Docker 10 CPU), nhanh hơn khi container có nhiều CPU
+hơn (Docker Desktop → Settings → Resources → CPUs). GIF được cache
 theo nội dung trong `output/gif_cache/`: gọi lại cùng khách khi số liệu và cấu hình
 không đổi trả về ngay (khoảng 0,03 giây); số liệu DB hoặc `.env` đổi thì tự tạo GIF
 mới. Tắt bằng `GIF_CACHE=false`; dọn thư mục cache định kỳ.
@@ -108,7 +112,26 @@ bảng màu `FASTOCTREE` riêng (lấy mẫu 6 khung, dithering Floyd-Steinberg,
 | 503 | Đang tạo một recap khác (kèm `Retry-After`) hoặc không kết nối được PostgreSQL |
 | 500 | Lỗi xử lý cục bộ |
 
-Cả hai endpoint áp dụng chung bảng lỗi trên. Mỗi process chỉ tạo một recap tại
+Cả hai endpoint áp dụng chung bảng lỗi trên.
+
+### Khách không có đơn hàng trong năm
+
+Nếu khách có trong DB nhưng không có đơn nào được tính trong năm `SUMMARY_YEAR`,
+cả hai endpoint trả **HTTP 200, dạng JSON** (endpoint GIF cũng vậy, client phân
+biệt bằng `Content-Type: application/json` hoặc `has_orders`), không có slide:
+
+```json
+{
+  "customer_id": "1053047337",
+  "has_orders": false,
+  "message": "Bạn không có đơn hàng nào trong năm 2026",
+  "total_images": 0,
+  "images": []
+}
+```
+
+Câu thông báo lấy từ `NO_ORDERS_MESSAGE` (`{year}` được thay bằng `SUMMARY_YEAR`).
+Khi khách có đơn, response SVG có thêm `"has_orders": true, "message": null`. Mỗi process chỉ tạo một recap tại
 một thời điểm (SVG hoặc GIF); request đồng thời nhận `503`.
 
 ## Cách tính số liệu
@@ -134,19 +157,23 @@ Các biến `SUMMARY_TRANSACTIONS`, `SUMMARY_TOTAL_SPEND`, `SUMMARY_TOTAL_SAVING
 | `INTRO_TITLE`, `INTRO_SUBTITLE_LINE1/2` | `Cùng MWG` / `nhìn lại năm qua bạn` / `đã mua những gì` | Chữ `image_1` |
 | `INTRO_IMAGE_SIZE` | `720x1280` | Kích thước slide (`WxH`) |
 | `INTRO_INCLUDE_STARS` | `true` | Bật/tắt sao và coin bay (`image_1`–`image_3`) |
+| `FONT_FILE` | `ScoutieSans-Italic-VariableFont_wght.ttf` | Phông chữ cho toàn bộ chữ trên slide: tên file `.ttf`/`.otf` nằm trong `background/` (chỉ tên file, không có thư mục). Font biến thiên (variable) dùng một file cho cả độ đậm 600 và 700 |
+| `FONT_SUBTITLE_FILE` | *(trống)* | File riêng cho phụ đề (độ đậm 600), dùng khi bộ font tách file Bold/SemiBold, ví dụ `DancingScript-SemiBold.ttf`. Trống thì dùng `FONT_FILE` |
 | `INTRO_INCLUDE_CART` | `true` | Bật/tắt giỏ hàng `image_1` |
 | `SUMMARY_YEAR` | `2026` | Năm trên lịch `image_2` và năm dùng để lọc đơn |
+| `NO_ORDERS_MESSAGE` | `Bạn không có đơn hàng nào trong năm {year}` | Câu trả về khi khách không có đơn trong `SUMMARY_YEAR` (`{year}` = `SUMMARY_YEAR`) |
 | `TOP_BRAND_TITLE_LINE1/2` | `Chuỗi cửa hàng được bạn` / `mua nhiều nhất` | Tiêu đề `image_3` |
 | `OUTRO_TITLE_LINE1`, `OUTRO_YEAR` | `Chúc mừng năm mới` / `2027` | Tiêu đề vàng `image_4` |
 | `OUTRO_THANKS_LINE1/2` | `Cảm ơn bạn đã đồng` / `hành cùng MWG` | Lời cảm ơn `image_4` |
 | `OUTRO_FOOTER_LINE1/2` | `Cùng MWG tạo ra những trải nghiệm` / `mua sắm đáng nhớ nhé !` | Dòng kết `image_4` |
 | `GIF_SIZE` | `1080x1920` | Kích thước GIF (`WxH`); `720x1280` hoặc `540x960` nhẹ và nhanh hơn, kém nét hơn |
-| `GIF_WORKERS` | `4` | Số tab Chromium chụp song song (`1`–`8`), nên bằng số CPU |
+| `GIF_WORKERS` | `4` | Số tiến trình Chromium chụp song song (`1`–`8`); mỗi tiến trình tốn thêm RAM |
 | `GIF_CACHE` | `true` | Dùng lại GIF đã tạo khi slide không đổi |
 | `GIF_FPS` | `12` | Số khung/giây của GIF (`4`–`30`) |
 | `GIF_SLIDE_SECONDS` | `3,8,8,5` | Số giây hiển thị của `image_1`,`image_2`,`image_3`,`image_4` trong GIF (mỗi giá trị `1`–`10`) |
 | `CORS_ALLOW_ORIGINS` | *(trống)* | Danh sách origin, cách nhau bởi dấu phẩy, được gọi API từ trình duyệt. Chỉ đọc từ `.env`; để trống thì không bật CORS |
-| `POSTGRES_*`, `DATABASE_URL` | xem `.env.example` | Kết nối DB; Compose tự đặt `DATABASE_URL` tới `postgres:5432` |
+| `POSTGRES_*`, `DATABASE_URL` | *(bắt buộc)* | Kết nối DB, chỉ đọc từ `.env` (không gán cứng trong code; thiếu hoặc không kết nối được sẽ báo lỗi). Dùng `POSTGRES_HOST=postgres` khi chạy Docker Compose, `localhost` khi chạy local |
+| `DB_CONNECT_TIMEOUT_SECONDS` | `5` | Thời gian chờ kết nối PostgreSQL (`1`–`60` giây) |
 
 ## Dữ liệu
 
@@ -206,7 +233,7 @@ src/
   imaging/gif_render.py         # Chụp 4 SVG bằng Chromium headless -> 1 GIF
   schemas/recap.py              # Response model
   services/intro_recap_service.py  # Ghép số liệu DB + chữ .env thành 4 slide
-background/                     # Ảnh nền, icon, logo chuỗi, font Dancing Script
+background/                     # Ảnh nền, icon, logo chuỗi, font Scoutie Sans Italic (variable)
 data/                           # Excel khách mẫu, catalog JSON, link ảnh bổ sung
 db/                             # Script sinh SQL + db/init/*.sql
 tests/test_recap_api.py         # Endpoint SVG, số liệu DB, lỗi

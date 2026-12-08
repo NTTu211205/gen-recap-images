@@ -19,9 +19,10 @@ import _env  # noqa: F401  (must run before app/src read Settings)
 from app import app
 from src.core.config import Settings
 from src.core.paths import (
+    BACKGROUND_DIR,
     BRANDS_DIR,
-    DANCING_SCRIPT_BOLD_PATH,
-    DANCING_SCRIPT_SEMIBOLD_PATH,
+    TITLE_FONT_PATH,
+    SUBTITLE_FONT_PATH,
     INTRO_BACKGROUND_PATH,
     INTRO_ICONS_DIR,
 )
@@ -34,13 +35,17 @@ from src.db.orders_repository import (
     resolve_brand_asset,
 )
 from src.imaging.svg_animation import (
+    TOP_BRAND_COUNT_DELAY_S,
+    TOP_BRAND_COUNT_DURATION_S,
+    _build_countup_steps,
     build_intro_svg,
     build_outro_svg,
     build_summary_svg,
     build_top_brand_svg,
 )
 from src.services.intro_recap_service import (
-    IntroRecapResult, IntroRecapService, RecapBusyError, RecapSlideResult,
+    IntroRecapResult, IntroRecapService, NoOrdersInYearError, RecapBusyError,
+    RecapSlideResult,
 )
 
 
@@ -123,6 +128,29 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
             )
         self.service.generate.assert_called_once_with("1053047337")
         self.startup.assert_called_once()
+        self.assertTrue(body["has_orders"])
+        self.assertIsNone(body["message"])
+
+    async def test_customer_without_orders_in_year_gets_message(self):
+        error = NoOrdersInYearError(
+            "1053047337", "Bạn không có đơn hàng nào trong năm 2026",
+        )
+        self.service.generate.side_effect = error
+        self.service.generate_gif.side_effect = error
+        for path in ("/api/v1/recap/1053047337",
+                     "/api/v1/recap/1053047337/gif"):
+            response = await self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertEqual(response.headers["content-type"],
+                             "application/json")
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(response.json(), {
+                "customer_id": "1053047337",
+                "has_orders": False,
+                "message": "Bạn không có đơn hàng nào trong năm 2026",
+                "total_images": 0,
+                "images": [],
+            })
 
     async def test_cors_allows_localhost_3001_origin(self):
         response = await self.client.get(
@@ -162,8 +190,8 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
             brands_dir=BRANDS_DIR,
-            title_font_path=DANCING_SCRIPT_BOLD_PATH,
-            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
             output_dir=self.output_dir,
         )
 
@@ -207,6 +235,18 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
             {"application/json"},
         )
 
+    async def test_lifespan_fails_when_database_unreachable(self):
+        bad_service = MagicMock(spec=IntroRecapService)
+        bad_service.check_database_connection.side_effect = (
+            DatabaseConnectionError("Cannot connect to PostgreSQL")
+        )
+        with patch(
+            "app.IntroRecapService.from_settings", return_value=bad_service,
+        ):
+            with self.assertRaises(DatabaseConnectionError):
+                async with app.router.lifespan_context(app):
+                    pass
+
 
 class IntroRecapUnitTests(unittest.TestCase):
     def test_from_settings_reads_intro_and_summary_env_options(self):
@@ -222,12 +262,105 @@ class IntroRecapUnitTests(unittest.TestCase):
             SUMMARY_TRANSACTIONS="30",
             SUMMARY_TOTAL_SPEND="20.000.000",
             SUMMARY_TOTAL_SAVINGS="20000",
+            NO_ORDERS_MESSAGE="Năm {year} bạn chưa mua gì",
+            POSTGRES_HOST="db.internal",
+            POSTGRES_PORT=5432,
+            POSTGRES_DB="recap_db",
+            POSTGRES_USER="recap_user",
+            POSTGRES_PASSWORD="secret-value",
         )
         svc = IntroRecapService.from_settings(cfg)
         self.assertEqual(svc.title, "MWG 2026")
         self.assertEqual(svc.summary_transactions, "30")
         self.assertEqual(svc.summary_total_spend, "20.000.000")
         self.assertEqual(svc.summary_total_savings, "20000")
+        self.assertEqual(svc.no_orders_message, "Năm {year} bạn chưa mua gì")
+
+    def test_font_comes_from_env_inside_background_dir(self):
+        db = dict(
+            _env_file=None, POSTGRES_HOST="db", POSTGRES_PORT=5432,
+            POSTGRES_DB="d", POSTGRES_USER="u", POSTGRES_PASSWORD="p",
+        )
+        default = Settings(**db)
+        self.assertEqual(default.font_paths(),
+                         (TITLE_FONT_PATH, TITLE_FONT_PATH))
+        self.assertEqual(TITLE_FONT_PATH.parent, BACKGROUND_DIR)
+
+        split = Settings(**db, FONT_FILE="DancingScript-Bold.ttf",
+                         FONT_SUBTITLE_FILE="DancingScript-SemiBold.ttf")
+        title, subtitle = split.font_paths()
+        self.assertEqual(title, BACKGROUND_DIR / "DancingScript-Bold.ttf")
+        self.assertEqual(subtitle,
+                         BACKGROUND_DIR / "DancingScript-SemiBold.ttf")
+        svc = IntroRecapService.from_settings(split)
+        self.assertEqual(svc.title_font_path, title)
+        svg = build_top_brand_svg(
+            width=720, height=1280, background_path=INTRO_BACKGROUND_PATH,
+            icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
+            title_font_path=title, subtitle_font_path=subtitle,
+            brand_filename="store_dienmayxanh.png",
+            brand_label="Điện máy XANH", visit_count=5,
+        )
+        self.assertEqual(svg.count("data:font/ttf;base64,"), 2)
+        self.assertIn("font-weight: 700;", svg)
+        self.assertIn("font-weight: 600;", svg)
+
+        for bad in ("../secret.ttf", "fonts/a.ttf", "font.woff2", ""):
+            with self.assertRaises(ValueError, msg=bad):
+                Settings(**db, FONT_FILE=bad)
+
+        missing = Settings(**db, FONT_FILE="KhongCo.ttf")
+        with self.assertRaisesRegex(FileNotFoundError, "FONT_FILE"):
+            IntroRecapService.from_settings(missing)
+
+    def test_database_config_requires_env_without_hardcoded_defaults(self):
+        empty = Settings(_env_file=None)
+        with self.assertRaises(ValueError) as ctx:
+            empty.resolved_database_url()
+        for key in (
+            "POSTGRES_HOST",
+            "POSTGRES_PORT",
+            "POSTGRES_DB",
+            "POSTGRES_USER",
+            "POSTGRES_PASSWORD",
+        ):
+            self.assertIn(key, str(ctx.exception))
+        with self.assertRaises(ValueError):
+            IntroRecapService.from_settings(empty)
+
+        partial = Settings(
+            _env_file=None,
+            POSTGRES_HOST="db.local",
+            POSTGRES_PORT=5432,
+            POSTGRES_DB="app_db",
+            POSTGRES_USER="app_user",
+        )
+        with self.assertRaises(ValueError) as partial_ctx:
+            partial.resolved_database_url()
+        self.assertIn("POSTGRES_PASSWORD", str(partial_ctx.exception))
+        self.assertNotIn("POSTGRES_HOST", str(partial_ctx.exception))
+
+        encoded = Settings(
+            _env_file=None,
+            POSTGRES_HOST="db.local",
+            POSTGRES_PORT=5432,
+            POSTGRES_DB="app_db",
+            POSTGRES_USER="u@name",
+            POSTGRES_PASSWORD="p:w/d",
+        )
+        self.assertEqual(
+            encoded.resolved_database_url(),
+            "postgresql://u%40name:p%3Aw%2Fd@db.local:5432/app_db",
+        )
+
+        with_url = Settings(
+            _env_file=None,
+            DATABASE_URL="postgresql://direct:pw@remote:5432/prod",
+        )
+        self.assertEqual(
+            with_url.resolved_database_url(),
+            "postgresql://direct:pw@remote:5432/prod",
+        )
 
     def test_generate_uses_db_spend_and_discount_for_summary_slide(self):
         orders_repo = MagicMock(spec=PostgresOrdersRepository)
@@ -245,8 +378,8 @@ class IntroRecapUnitTests(unittest.TestCase):
                 background_path=INTRO_BACKGROUND_PATH,
                 icons_dir=INTRO_ICONS_DIR,
                 brands_dir=BRANDS_DIR,
-                title_font_path=DANCING_SCRIPT_BOLD_PATH,
-                subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+                title_font_path=TITLE_FONT_PATH,
+                subtitle_font_path=SUBTITLE_FONT_PATH,
                 output_dir=Path(tmp_dir),
                 orders_repo=orders_repo,
             )
@@ -314,8 +447,8 @@ class IntroRecapUnitTests(unittest.TestCase):
             height=1280,
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
-            title_font_path=DANCING_SCRIPT_BOLD_PATH,
-            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
         )
         self.assertIn("Cùng MWG", svg1)
         self.assertIn("data:font/ttf;base64,", svg1)
@@ -329,8 +462,8 @@ class IntroRecapUnitTests(unittest.TestCase):
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
             brands_dir=BRANDS_DIR,
-            title_font_path=DANCING_SCRIPT_BOLD_PATH,
-            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
             total_spend="45.327.150",
             total_savings="500",
         )
@@ -349,8 +482,8 @@ class IntroRecapUnitTests(unittest.TestCase):
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
             brands_dir=BRANDS_DIR,
-            title_font_path=DANCING_SCRIPT_BOLD_PATH,
-            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
             brand_filename="store_thegioididong.png",
             brand_label="Thế Giới Di Động",
             visit_count=8,
@@ -367,8 +500,8 @@ class IntroRecapUnitTests(unittest.TestCase):
             height=1280,
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
-            title_font_path=DANCING_SCRIPT_BOLD_PATH,
-            subtitle_font_path=DANCING_SCRIPT_SEMIBOLD_PATH,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
         )
         self.assertIn("Chúc mừng năm mới", svg5)
         self.assertIn("2027", svg5)
@@ -377,6 +510,39 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn("fireworks-layer", svg5)
         self.assertIn("petals-back-layer", svg5)
         self.assertNotIn("stars-layer", svg5)
+
+    def test_slides_use_scoutie_sans_embedded_once(self):
+        self.assertEqual(TITLE_FONT_PATH.name,
+                         "ScoutieSans-Italic-VariableFont_wght.ttf")
+        svg = build_top_brand_svg(
+            width=720, height=1280,
+            background_path=INTRO_BACKGROUND_PATH,
+            icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
+            brand_filename="store_dienmayxanh.png",
+            brand_label="Điện máy XANH", visit_count=5,
+        )
+        self.assertEqual(svg.count("data:font/ttf;base64,"), 1)
+        self.assertIn("font-weight: 100 900;", svg)
+        self.assertIn("font-family: 'RecapFont', sans-serif;", svg)
+        self.assertNotIn("DancingScript", svg)
+
+    def test_top_brand_order_count_lands_fast_without_overlap(self):
+        end = TOP_BRAND_COUNT_DELAY_S + TOP_BRAND_COUNT_DURATION_S
+        self.assertLessEqual(end, 1.2)
+        for target in (1, 5, 12, 30, 31, 250):
+            steps, final, final_delay, animated = _build_countup_steps(
+                str(target), steps=24, start_delay=TOP_BRAND_COUNT_DELAY_S,
+                step_dur=0.095, total_duration=TOP_BRAND_COUNT_DURATION_S,
+            )
+            self.assertTrue(animated)
+            self.assertEqual(final, str(target))
+            self.assertAlmostEqual(final_delay, end, places=6)
+            # every number disappears when the next one appears
+            starts = [delay for _, delay, _ in steps] + [final_delay]
+            for (_, delay, dur), next_start in zip(steps, starts[1:]):
+                self.assertLessEqual(delay + dur, next_start + 1e-9, target)
 
     def test_format_vnd_and_orders_repository(self):
         self.assertEqual(format_vnd(Decimal("0.00")), "0")
@@ -395,6 +561,9 @@ class IntroRecapUnitTests(unittest.TestCase):
         ):
             fname, _ = resolve_brand_asset(raw_chain)
             self.assertEqual(fname, expected_file)
+
+        with self.assertRaises(ValueError):
+            PostgresOrdersRepository("   ")
 
         repo = PostgresOrdersRepository("postgresql://u:p@localhost:5432/db")
         with self.assertRaises(CustomerNotFoundError):
@@ -442,7 +611,17 @@ class IntroRecapUnitTests(unittest.TestCase):
 
         with patch(
             "src.db.orders_repository.psycopg.connect",
+            return_value=conn,
+        ):
+            repo.check_connection()
+        cursor.execute.assert_called_with("SELECT 1")
+
+        with patch(
+            "src.db.orders_repository.psycopg.connect",
             side_effect=psycopg.OperationalError("connection failed"),
         ):
+            with self.assertRaises(DatabaseConnectionError) as err_ctx:
+                repo.check_connection()
+            self.assertNotIn("p@localhost", str(err_ctx.exception))
             with self.assertRaises(DatabaseConnectionError):
                 repo.get_customer_spending("1053047337")

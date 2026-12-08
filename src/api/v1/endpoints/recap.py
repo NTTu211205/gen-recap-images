@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
+from fastapi.responses import JSONResponse
 
 from src.api.dependencies import get_intro_recap_service
 from src.db.orders_repository import (
@@ -16,7 +17,7 @@ from src.schemas.recap import (
     ErrorResponse, IntroRecapResponse, RecapImageItem,
 )
 from src.services.intro_recap_service import (
-    IntroRecapService, RecapBusyError,
+    IntroRecapService, NoOrdersInYearError, RecapBusyError,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,10 +45,20 @@ ERROR_RESPONSES = {
 }
 
 
+def _no_orders_body(error: NoOrdersInYearError) -> IntroRecapResponse:
+    return IntroRecapResponse(
+        customer_id=error.customer_id, has_orders=False,
+        message=error.message, total_images=0, images=[],
+    )
+
+
 def _run_safely(generate: Callable[[str], T], customer_id: str) -> T:
-    """Map service errors to HTTP errors without leaking their messages."""
+    """Map service errors to HTTP errors without leaking their messages.
+    NoOrdersInYearError passes through: it is a normal 200 answer."""
     try:
         return generate(customer_id)
+    except NoOrdersInYearError:
+        raise
     except CustomerNotFoundError:
         raise HTTPException(404, "Customer not found") from None
     except DatabaseConnectionError:
@@ -73,7 +84,9 @@ def _run_safely(generate: Callable[[str], T], customer_id: str) -> T:
         "self-contained animated SVG "
         "(`image/svg+xml`) with live spending, "
         "discount, and top visited store chain queried from PostgreSQL "
-        "`orders`, returning all images encoded as base64 JSON."
+        "`orders`, returning all images encoded as base64 JSON. If the "
+        "customer has no order in `SUMMARY_YEAR`, returns `has_orders: "
+        "false`, no images and the `NO_ORDERS_MESSAGE` text in `message`."
     ),
     responses=ERROR_RESPONSES,
 )
@@ -83,8 +96,11 @@ def generate_image(
     service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
 ) -> IntroRecapResponse:
     """Build the SVG slides in the threadpool (DB query is blocking)."""
-    result = _run_safely(service.generate, customerId)
     response.headers["Cache-Control"] = "no-store"
+    try:
+        result = _run_safely(service.generate, customerId)
+    except NoOrdersInYearError as error:
+        return _no_orders_body(error)
     return IntroRecapResponse(
         customer_id=result.customer_id,
         total_images=len(result.images),
@@ -109,12 +125,19 @@ def generate_image(
         "Same 4 slides as `/recap/{customerId}`, played one after another "
         "in a single looping GIF (per-slide `GIF_SLIDE_SECONDS`, size "
         "`GIF_SIZE`, `GIF_FPS` frames per second from `.env`). Returns the "
-        "GIF bytes directly (`image/gif`). Takes several seconds."
+        "GIF bytes directly (`image/gif`). Takes several seconds. If the "
+        "customer has no order in `SUMMARY_YEAR`, returns JSON instead "
+        "(`application/json`, `has_orders: false`, text in `message`)."
     ),
     responses={
         200: {
+            "model": IntroRecapResponse,
             "content": {"image/gif": {}},
-            "description": "Animated GIF of the 4 recap slides",
+            "description": (
+                "Animated GIF of the 4 recap slides, or JSON with "
+                "`has_orders: false` when the customer has no order "
+                "in the year"
+            ),
         },
         **ERROR_RESPONSES,
     },
@@ -124,7 +147,13 @@ def generate_gif(
     service: Annotated[IntroRecapService, Depends(get_intro_recap_service)],
 ) -> Response:
     """Render in the threadpool: DB query and Chromium capture block."""
-    result = _run_safely(service.generate_gif, customerId)
+    try:
+        result = _run_safely(service.generate_gif, customerId)
+    except NoOrdersInYearError as error:
+        return JSONResponse(
+            _no_orders_body(error).model_dump(),
+            headers={"Cache-Control": "no-store"},
+        )
     return Response(
         content=result.gif,
         media_type="image/gif",

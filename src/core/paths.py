@@ -8,5 +8,9 @@ BACKGROUND_DIR = PROJECT_DIR / "background"
 INTRO_BACKGROUND_PATH = BACKGROUND_DIR / "intro_background.png"
 INTRO_ICONS_DIR = BACKGROUND_DIR / "icons"
 BRANDS_DIR = BACKGROUND_DIR / "brands"
-DANCING_SCRIPT_BOLD_PATH = BACKGROUND_DIR / "DancingScript-Bold.ttf"
-DANCING_SCRIPT_SEMIBOLD_PATH = BACKGROUND_DIR / "DancingScript-SemiBold.ttf"
+# Default slide font (override with FONT_FILE in .env): Scoutie Sans Italic,
+# variable weight 200-800, so titles (700) and subtitles (600) share a file.
+DEFAULT_FONT_FILE = "ScoutieSans-Italic-VariableFont_wght.ttf"
+RECAP_FONT_PATH = BACKGROUND_DIR / DEFAULT_FONT_FILE
+TITLE_FONT_PATH = RECAP_FONT_PATH
+SUBTITLE_FONT_PATH = RECAP_FONT_PATH

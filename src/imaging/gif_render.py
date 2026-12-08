@@ -1,11 +1,15 @@
-# Turn the animated SVG slides into one looping GIF: warm headless Chromium
-# tabs pause every CSS animation, seek it frame by frame and screenshot it.
+# Turn the animated SVG slides into one looping GIF: a pool of warm headless
+# Chromium processes pause every CSS animation, seek it frame by frame and
+# screenshot it.
 
 import asyncio
+import base64
+import hashlib
 import io
 import logging
 import re
 import threading
+from collections import OrderedDict
 from collections.abc import Sequence
 from concurrent.futures import Executor, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -19,6 +23,9 @@ logger = logging.getLogger(__name__)
 _UNCHANGED = 255
 _PALETTE_SAMPLES = 6
 _IS_NONZERO = [0] + [255] * 255
+# Quantised frames kept for `reuse` slides; .env-only slides need ~2 entries.
+_STATIC_CACHE_LIMIT = 4
+_CHROMIUM_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
 
 
 @dataclass(frozen=True)
@@ -26,6 +33,9 @@ class GifSlide:
     svg: str
     speed: float = 1.0  # >1 plays the slide's animation faster
     seconds: float | None = None  # how long the slide shows; None = default
+    # Same for every customer (text from .env only): keep its quantised
+    # frames in memory and skip capturing it on later renders.
+    reuse: bool = False
 
 
 def _sized_svg_markup(svg: str, width: int, height: int) -> str:
@@ -35,6 +45,20 @@ def _sized_svg_markup(svg: str, width: int, height: int) -> str:
         r'(<svg\b[^>]*?)\swidth="[^"]*"\s+height="[^"]*"',
         rf'\1 width="{width}" height="{height}"', body, count=1,
     )
+
+
+async def _fast_png_screenshot(cdp) -> bytes:
+    """Viewport PNG straight from Chromium with its fast encoder.
+
+    Same rasterised pixels as page.screenshot (PNG is lossless either way);
+    `optimizeForSpeed` only lowers the PNG compression effort, which was
+    ~80% of the per-frame cost at 1080x1920 (736 -> 150 ms per frame).
+    """
+    result = await cdp.send(
+        "Page.captureScreenshot",
+        {"format": "png", "optimizeForSpeed": True},
+    )
+    return base64.b64decode(result["data"])
 
 
 def _frame_durations(count: int, fps: int) -> list[int]:
@@ -156,11 +180,14 @@ def plan_chunks(
 
 
 class SvgGifRenderer:
-    """Warm headless Chromium driven from one private asyncio loop thread.
+    """Pool of warm headless Chromium processes driven from one private
+    asyncio loop thread.
 
-    Frames are captured in parallel by up to `workers` tabs (each tab owns a
-    contiguous frame range of one slide), decoded in a thread pool, then
-    encoded by `encode_gif`.
+    Tabs inside one Chromium share its single software rasteriser, so they
+    barely capture in parallel; each of the `workers` frame ranges therefore
+    runs in its own browser process. Frames are decoded and quantised in a
+    thread pool, then encoded into one GIF. Slides marked `reuse` keep their
+    quantised frames in memory, so later renders only capture the rest.
     """
 
     def __init__(
@@ -181,29 +208,40 @@ class SvgGifRenderer:
             max_workers=self.workers, thread_name_prefix="gif-decode",
         )
         self._playwright = None
-        self._browser = None
+        self._browsers: list = []
         self._browser_lock: asyncio.Lock | None = None
+        self._static_frames: OrderedDict[str, list[Image.Image]] = (
+            OrderedDict()
+        )
+        self._static_lock = threading.Lock()
 
-    async def _ensure_browser(self):
+    async def _ensure_browsers(self) -> list:
+        """Return `workers` connected browsers, relaunching any that died."""
         if self._browser_lock is None:
             self._browser_lock = asyncio.Lock()
         async with self._browser_lock:
-            if self._browser is None or not self._browser.is_connected():
+            if self._playwright is None:
                 from playwright.async_api import async_playwright
 
-                if self._playwright is None:
-                    self._playwright = await async_playwright().start()
-                self._browser = await self._playwright.chromium.launch(
-                    headless=True,
-                    args=["--no-sandbox", "--disable-dev-shm-usage",
-                          "--disable-gpu"],
-                )
-            return self._browser
+                self._playwright = await async_playwright().start()
+            alive = [b for b in self._browsers if b.is_connected()]
+            missing = self.workers - len(alive)
+            if missing > 0:
+                launched = await asyncio.gather(*(
+                    self._playwright.chromium.launch(
+                        headless=True, args=_CHROMIUM_ARGS,
+                    )
+                    for _ in range(missing)
+                ))
+                alive.extend(launched)
+            self._browsers = alive
+            return list(alive)
 
     def warm_up(self) -> None:
-        """Start Chromium in the background so the first GIF is faster."""
+        """Start the Chromium pool in the background so the first GIF is
+        faster."""
         future = asyncio.run_coroutine_threadsafe(
-            self._ensure_browser(), self._loop,
+            self._ensure_browsers(), self._loop,
         )
         future.add_done_callback(
             lambda f: f.exception() and logger.warning(
@@ -234,6 +272,8 @@ class SvgGifRenderer:
             await page.evaluate(
                 "document.getAnimations().forEach(a => a.pause())",
             )
+            cdp = await context.new_cdp_session(page)
+            fast = True
             shots = []
             for index in range(start, stop):
                 await page.evaluate(
@@ -241,22 +281,40 @@ class SvgGifRenderer:
                     ".forEach(a => { a.currentTime = t; })",
                     index * 1000 / self.fps * slide.speed,
                 )
+                if fast:
+                    try:
+                        shots.append(await _fast_png_screenshot(cdp))
+                        continue
+                    except Exception as error:
+                        fast = False
+                        logger.warning(
+                            "Fast screenshot unavailable (%s); "
+                            "falling back to page.screenshot",
+                            type(error).__name__,
+                        )
                 shots.append(await page.screenshot(type="png"))
             return shots
         finally:
             await context.close()
 
     async def _capture(self, slides: Sequence[GifSlide]) -> list[list[bytes]]:
-        browser = await self._ensure_browser()
+        browsers = await self._ensure_browsers()
         counts = [self._frame_count(slide) for slide in slides]
-        chunks = plan_chunks(counts, self.workers)
-        gate = asyncio.Semaphore(self.workers)
+        chunks = plan_chunks(counts, len(browsers))
+        # Each chunk borrows a whole browser, so no two ranges of this
+        # render share one rasteriser.
+        pool: asyncio.Queue = asyncio.Queue()
+        for browser in browsers:
+            pool.put_nowait(browser)
 
         async def run(slide_index: int, start: int, stop: int):
-            async with gate:
+            browser = await pool.get()
+            try:
                 return await self._capture_range(
                     browser, slides[slide_index], start, stop,
                 )
+            finally:
+                pool.put_nowait(browser)
 
         parts = await asyncio.gather(*(run(*chunk) for chunk in chunks))
         per_slide: list[list[bytes]] = [[] for _ in slides]
@@ -269,41 +327,102 @@ class SvgGifRenderer:
         with Image.open(io.BytesIO(png)) as image:
             return image.convert("RGB")
 
-    def render(self, slides: Sequence[GifSlide]) -> bytes:
-        started = perf_counter()
-        shots = asyncio.run_coroutine_threadsafe(
-            self._capture(slides), self._loop,
-        ).result()
-        captured = perf_counter()
-        total = sum(len(s) for s in shots)
-        gif_frames: list[Image.Image] = []
-        for slide_shots in shots:
+    def _static_key(self, slide: GifSlide) -> str:
+        digest = hashlib.sha256(slide.svg.encode("utf-8")).hexdigest()
+        return (
+            f"{self.width}x{self.height}@{self.fps}"
+            f":{slide.speed}:{self._frame_count(slide)}:{digest}"
+        )
+
+    def _cached_static(self, slide: GifSlide) -> list[Image.Image] | None:
+        if not slide.reuse:
+            return None
+        key = self._static_key(slide)
+        with self._static_lock:
+            frames = self._static_frames.get(key)
+            if frames is not None:
+                self._static_frames.move_to_end(key)
+            return frames
+
+    def _store_static(
+        self, slide: GifSlide, frames: list[Image.Image],
+    ) -> None:
+        with self._static_lock:
+            self._static_frames[self._static_key(slide)] = frames
+            while len(self._static_frames) > _STATIC_CACHE_LIMIT:
+                self._static_frames.popitem(last=False)
+
+    def _slide_frames(
+        self, slides: Sequence[GifSlide],
+    ) -> tuple[list[list[Image.Image]], int, int]:
+        """Quantised frames per slide: reused from memory where possible,
+        otherwise captured. Returns (frames, captured, reused) counts."""
+        frames: list[list[Image.Image] | None] = [
+            self._cached_static(slide) for slide in slides
+        ]
+        todo = [i for i, cached in enumerate(frames) if cached is None]
+        shots = (
+            asyncio.run_coroutine_threadsafe(
+                self._capture([slides[i] for i in todo]), self._loop,
+            ).result()
+            if todo else []
+        )
+        captured = sum(len(s) for s in shots)
+        for index, slide_shots in zip(todo, shots):
             rgb_frames = list(self._decoder.map(self._decode, slide_shots))
             slide_shots.clear()
-            gif_frames.extend(
-                _quantize_slide(rgb_frames, executor=self._decoder),
-            )
+            quantised = _quantize_slide(rgb_frames, executor=self._decoder)
             del rgb_frames
-        gif = _save_gif(gif_frames, self.fps)
+            if slides[index].reuse:
+                self._store_static(slides[index], quantised)
+            frames[index] = quantised
+        reused = sum(
+            len(f) for i, f in enumerate(frames) if i not in todo and f
+        )
+        return [f or [] for f in frames], captured, reused
+
+    def prepare(self, slides: Sequence[GifSlide]) -> None:
+        """Capture and keep the `reuse` slides now (e.g. at startup)."""
+        started = perf_counter()
+        _, captured, _ = self._slide_frames(
+            [slide for slide in slides if slide.reuse],
+        )
+        if captured:
+            logger.info(
+                "GIF %sx%s: %s static frames prepared in %.2fs",
+                self.width, self.height, captured, perf_counter() - started,
+            )
+
+    def render(self, slides: Sequence[GifSlide]) -> bytes:
+        started = perf_counter()
+        per_slide, captured, reused = self._slide_frames(slides)
+        prepared = perf_counter()
+        gif = _save_gif(
+            [frame for frames in per_slide for frame in frames], self.fps,
+        )
         logger.info(
-            "GIF %sx%s: %s frames captured in %.2fs, encoded in %.2fs",
-            self.width, self.height, total,
-            captured - started, perf_counter() - captured,
+            "GIF %sx%s: %s frames captured + %s reused in %.2fs "
+            "(%s browsers), encoded in %.2fs",
+            self.width, self.height, captured, reused,
+            prepared - started, self.workers, perf_counter() - prepared,
         )
         return gif
 
     def close(self) -> None:
         async def shutdown() -> None:
-            if self._browser is not None:
-                try:
-                    await self._browser.close()
-                finally:
-                    self._browser = None
+            browsers, self._browsers = self._browsers, []
+            results = await asyncio.gather(
+                *(browser.close() for browser in browsers),
+                return_exceptions=True,
+            )
             if self._playwright is not None:
                 try:
                     await self._playwright.stop()
                 finally:
                     self._playwright = None
+            for result in results:
+                if isinstance(result, Exception):
+                    raise result
 
         try:
             asyncio.run_coroutine_threadsafe(
