@@ -21,9 +21,6 @@ from src.core.config import Settings
 from src.core.paths import (
     BACKGROUND_DIR,
     BRANDS_DIR,
-    TITLE_FONT_PATH,
-    SUBTITLE_FONT_PATH,
-    INTRO_BACKGROUND_PATH,
     INTRO_ICONS_DIR,
 )
 from src.db.orders_repository import (
@@ -35,6 +32,7 @@ from src.db.orders_repository import (
     resolve_brand_asset,
 )
 from src.imaging.svg_animation import (
+    SlideText,
     TOP_BRAND_COUNT_DELAY_S,
     TOP_BRAND_COUNT_DURATION_S,
     _build_countup_steps,
@@ -44,7 +42,8 @@ from src.imaging.svg_animation import (
     build_top_brand_svg,
 )
 from src.services.intro_recap_service import (
-    IntroRecapResult, IntroRecapService, NoOrdersInYearError, RecapBusyError,
+    DEFAULT_STORY_FONTS, IntroRecapResult, IntroRecapService,
+    NoOrdersInYearError, RecapBusyError,
     RecapSlideResult,
 )
 
@@ -187,11 +186,8 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_health_responds_and_parallel_generation_is_rejected(self):
         started, release = Event(), Event()
         service = IntroRecapService(
-            background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
             brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
             output_dir=self.output_dir,
         )
 
@@ -249,20 +245,24 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class IntroRecapUnitTests(unittest.TestCase):
-    def test_from_settings_reads_intro_and_summary_env_options(self):
+    def test_from_settings_reads_slide_copy_from_env(self):
         cfg = Settings(
             _env_file=None,
-            INTRO_TITLE="MWG 2026",
-            INTRO_SUBTITLE_LINE1="nhìn lại hành trình",
-            INTRO_SUBTITLE_LINE2="mua sắm của bạn",
+            STORY_HANDLE="mwg.vn",
+            INTRO_HEADLINE="Năm nay bạn đã sắm gì?",
+            INTRO_HEADLINE_HIGHLIGHT="sắm",
+            INTRO_CTA="Chạm để xem",
             INTRO_IMAGE_SIZE="720x1280",
             INTRO_INCLUDE_STARS=False,
             INTRO_INCLUDE_CART=True,
             SUMMARY_YEAR="2026",
+            SUMMARY_TITLE_LINE1="Năm {year}",
             SUMMARY_TRANSACTIONS="30",
             SUMMARY_TOTAL_SPEND="20.000.000",
             SUMMARY_TOTAL_SAVINGS="20000",
             NO_ORDERS_MESSAGE="Năm {year} bạn chưa mua gì",
+            TOP_BRAND_KICKER="Ngôi sao {year}",
+            OUTRO_ZODIAC="Xuân Bính Ngọ",
             POSTGRES_HOST="db.internal",
             POSTGRES_PORT=5432,
             POSTGRES_DB="recap_db",
@@ -270,47 +270,51 @@ class IntroRecapUnitTests(unittest.TestCase):
             POSTGRES_PASSWORD="secret-value",
         )
         svc = IntroRecapService.from_settings(cfg)
-        self.assertEqual(svc.title, "MWG 2026")
+        self.assertEqual(svc.slide_text.handle, "mwg.vn")
+        self.assertEqual(svc.slide_text.year, "2026")
+        statics = dict(svc._build_static_svgs())
+        svg1 = statics["image_1"]
+        # one word per line, upper case; the highlight sits in the navy box
+        for text in (">mwg.vn<", ">NĂM<", ">SẮM<", ">GÌ?<", "Chạm để xem"):
+            self.assertIn(text, svg1)
+        self.assertIn(">XUÂN BÍNH NGỌ<", statics["image_4"])
+        self.assertEqual(svc.slide_text.fill(svc.slide_text.top_kicker),
+                         "Ngôi sao 2026")
         self.assertEqual(svc.summary_transactions, "30")
         self.assertEqual(svc.summary_total_spend, "20.000.000")
         self.assertEqual(svc.summary_total_savings, "20000")
         self.assertEqual(svc.no_orders_message, "Năm {year} bạn chưa mua gì")
+        self.assertFalse(svc.include_stars)
 
-    def test_font_comes_from_env_inside_background_dir(self):
+    def test_fonts_come_from_env_inside_background_dir(self):
         db = dict(
             _env_file=None, POSTGRES_HOST="db", POSTGRES_PORT=5432,
             POSTGRES_DB="d", POSTGRES_USER="u", POSTGRES_PASSWORD="p",
         )
         default = Settings(**db)
-        self.assertEqual(default.font_paths(),
-                         (TITLE_FONT_PATH, TITLE_FONT_PATH))
-        self.assertEqual(TITLE_FONT_PATH.parent, BACKGROUND_DIR)
-
-        split = Settings(**db, FONT_FILE="DancingScript-Bold.ttf",
-                         FONT_SUBTITLE_FILE="DancingScript-SemiBold.ttf")
-        title, subtitle = split.font_paths()
-        self.assertEqual(title, BACKGROUND_DIR / "DancingScript-Bold.ttf")
-        self.assertEqual(subtitle,
-                         BACKGROUND_DIR / "DancingScript-SemiBold.ttf")
-        svc = IntroRecapService.from_settings(split)
-        self.assertEqual(svc.title_font_path, title)
-        svg = build_top_brand_svg(
-            width=720, height=1280, background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-            title_font_path=title, subtitle_font_path=subtitle,
-            brand_filename="store_dienmayxanh.png",
-            brand_label="Điện máy XANH", visit_count=5,
+        fonts = default.font_paths()
+        self.assertEqual(
+            fonts["FONT_EXTRABOLD_FILE"],
+            BACKGROUND_DIR / "BeVietnamPro-ExtraBold.ttf",
         )
-        self.assertEqual(svg.count("data:font/ttf;base64,"), 2)
-        self.assertIn("font-weight: 700;", svg)
-        self.assertIn("font-weight: 600;", svg)
+        self.assertEqual(
+            sorted(fonts.values()),
+            sorted((DEFAULT_STORY_FONTS.medium, DEFAULT_STORY_FONTS.semibold,
+                    DEFAULT_STORY_FONTS.bold, DEFAULT_STORY_FONTS.extrabold)),
+        )
+        svc = IntroRecapService.from_settings(default)
+        self.assertEqual(svc.fonts, DEFAULT_STORY_FONTS)
 
+        swapped = Settings(**db, FONT_BOLD_FILE="BeVietnamPro-ExtraBold.ttf")
+        self.assertEqual(
+            IntroRecapService.from_settings(swapped).fonts.bold,
+            BACKGROUND_DIR / "BeVietnamPro-ExtraBold.ttf",
+        )
         for bad in ("../secret.ttf", "fonts/a.ttf", "font.woff2", ""):
             with self.assertRaises(ValueError, msg=bad):
-                Settings(**db, FONT_FILE=bad)
-
-        missing = Settings(**db, FONT_FILE="KhongCo.ttf")
-        with self.assertRaisesRegex(FileNotFoundError, "FONT_FILE"):
+                Settings(**db, FONT_MEDIUM_FILE=bad)
+        missing = Settings(**db, FONT_SEMIBOLD_FILE="KhongCo.ttf")
+        with self.assertRaisesRegex(FileNotFoundError, "FONT_SEMIBOLD_FILE"):
             IntroRecapService.from_settings(missing)
 
     def test_database_config_requires_env_without_hardcoded_defaults(self):
@@ -362,7 +366,7 @@ class IntroRecapUnitTests(unittest.TestCase):
             "postgresql://direct:pw@remote:5432/prod",
         )
 
-    def test_generate_uses_db_spend_and_discount_for_summary_slide(self):
+    def test_generate_uses_db_orders_and_discount_for_summary_slide(self):
         orders_repo = MagicMock(spec=PostgresOrdersRepository)
         orders_repo.get_customer_spending.return_value = CustomerOrderStats(
             customer_id=1053047337,
@@ -373,164 +377,134 @@ class IntroRecapUnitTests(unittest.TestCase):
             top_chain_visits=12,
         )
         with tempfile.TemporaryDirectory() as tmp_dir:
-            # Default SVG mode: fast, pure CSS, image_1/2/4/5
-            svg_svc = IntroRecapService(
-                background_path=INTRO_BACKGROUND_PATH,
+            svc = IntroRecapService(
                 icons_dir=INTRO_ICONS_DIR,
                 brands_dir=BRANDS_DIR,
-                title_font_path=TITLE_FONT_PATH,
-                subtitle_font_path=SUBTITLE_FONT_PATH,
                 output_dir=Path(tmp_dir),
                 orders_repo=orders_repo,
             )
-            svg_result = svg_svc.generate("1053047337")
+            result = svc.generate("1053047337")
         self.assertEqual(
-            [img.slide for img in svg_result.images],
+            [img.slide for img in result.images],
             ["image_1", "image_2", "image_3", "image_4"],
         )
-        for img in svg_result.images:
+        texts = []
+        for img in result.images:
             self.assertEqual(img.mime_type, "image/svg+xml")
-        svg_1_text = base64.b64decode(
-            svg_result.images[0].image_base64
-        ).decode("utf-8")
-        svg_2_text = base64.b64decode(
-            svg_result.images[1].image_base64
-        ).decode("utf-8")
-        svg_4_text = base64.b64decode(  # top chain, now image_3
-            svg_result.images[2].image_base64
-        ).decode("utf-8")
-        svg_5_text = base64.b64decode(  # outro, now image_4
-            svg_result.images[3].image_base64
-        ).decode("utf-8")
-        all_svg = "".join(
-            base64.b64decode(img.image_base64).decode("utf-8")
-            for img in svg_result.images
-        )
-        self.assertNotIn("products-showcase", all_svg)
-        self.assertIn("<svg", svg_1_text)
-        self.assertIn("droplets-wave", svg_1_text)
-        self.assertIn("infinite", svg_1_text)
-        self.assertNotIn("<script", svg_1_text)
-        self.assertIn("45.327.150", svg_2_text)
-        self.assertIn(">500<", svg_2_text)
-        self.assertIn(">VNĐ</tspan>", svg_2_text)
-        self.assertIn(" 24 </tspan>giao dịch", svg_2_text)
-        self.assertNotIn(" 30 </tspan>", svg_2_text)
+            text = base64.b64decode(img.image_base64).decode("utf-8")
+            self.assertIn("<svg", text[:200])
+            self.assertIn('viewBox="0 0 900 1600"', text)
+            self.assertIn('width="720" height="1280"', text)
+            self.assertNotIn("<script", text)
+            texts.append(text)
+        svg1, svg2, svg3, svg4 = texts
         orders_repo.get_customer_spending.assert_called_with(
             "1053047337", year=2026,
         )
-        self.assertIn("1 forwards", svg_2_text)
-        self.assertIn("brand-bob", svg_2_text)
-        self.assertNotIn("<script", svg_2_text)
-        self.assertIn("Chuỗi cửa hàng được bạn", svg_4_text)
-        self.assertIn("mua nhiều nhất", svg_4_text)
-        self.assertIn('data-brand="Điện máy XANH"', svg_4_text)
-        self.assertIn(">12<", svg_4_text)
-        self.assertIn("đơn hàng", svg_4_text)
-        self.assertNotIn("<script", svg_4_text)
-        self.assertIn("Chúc mừng năm mới", svg_5_text)
-        self.assertIn("2027", svg_5_text)
-        self.assertIn("happy-new-year-img", svg_5_text)
-        self.assertIn("hero-float", svg_5_text)
-        self.assertIn("grand-firework", svg_5_text)
-        self.assertIn("reveal-up", svg_5_text)
-        self.assertIn("type-pop", svg_5_text)
-        self.assertIn("fireworks-layer", svg_5_text)
-        self.assertIn("petal-mai", svg_5_text)
-        self.assertIn("petal-dao", svg_5_text)
-        self.assertNotIn("stars-layer", svg_5_text)
-        self.assertNotIn("<script", svg_5_text)
+        self.assertIn(">NĂM<", svg1)
+        self.assertIn("infinite", svg1)
+        # orders and savings come from the DB, not the .env fallbacks
+        self.assertIn('id="orders-val"', svg2)
+        self.assertIn(">24</text>", svg2)
+        self.assertIn(">500đ</text>", svg2)
+        self.assertIn('id="spend-val"', svg2)
+        self.assertIn(">45.327.150đ</text>", svg2)
+        self.assertIn(">Tổng chi tiêu<", svg2)
+        self.assertNotIn(">30</text>", svg2)
+        self.assertIn("1 forwards", svg2)
+        self.assertIn('data-brand="Điện máy XANH"', svg3)
+        self.assertIn(">12 đơn hàng</text>", svg3)
+        self.assertIn("Chuỗi cửa hàng được bạn mua nhiều nhất", svg3)
+        self.assertIn("Chúc mừng năm mới", svg4)
+        self.assertIn(">2027<", svg4)
 
     def test_build_svg_slides_embed_assets_and_animations(self):
+        fonts = DEFAULT_STORY_FONTS
         svg1 = build_intro_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR, fonts=fonts,
         )
-        self.assertIn("Cùng MWG", svg1)
-        self.assertIn("data:font/ttf;base64,", svg1)
-        self.assertIn("star-rise-0", svg1)
-        self.assertIn("icon-swap-show", svg1)
-        self.assertIn("icon-swap-hide", svg1)
+        for text in ("mwg.recap", ">2026<", ">NĂM<", ">NAY<", ">BẠN<",
+                     ">ĐÃ<", ">MUA<", ">GÌ?<", "Chạm để xem câu trả lời"):
+            self.assertIn(text, svg1)
+        # Be Vietnam Pro in four weights, embedded once each
+        self.assertEqual(svg1.count("data:font/ttf;base64,"), 4)
+        for weight in (500, 600, 700, 800):
+            self.assertIn(f"font-weight: {weight};", svg1)
+        for name in ("st-wipe", "st-slide-left", "st-float", "st-nudge"):
+            self.assertIn(f"@keyframes {name}", svg1)
+        self.assertIn("both;", svg1)
+        self.assertIn('href="data:image/png;base64,', svg1)
+        no_cart = build_intro_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR, fonts=fonts,
+            include_cart=False,
+        )
+        self.assertLess(no_cart.count("data:image/png"),
+                        svg1.count("data:image/png"))
+        # the story progress bar fills over the slide's GIF slot
+        slow = build_intro_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR, fonts=fonts,
+            progress_s=5.0,
+        )
+        self.assertIn("st-wipe 4.80s", slow)
+        # the year runs down the right edge as an outline drawing itself in
+        self.assertIn("rotate(90)", svg1)
+        self.assertIn("year-vertical", svg1)
+        self.assertIn("@keyframes st-draw", svg1)
 
         svg2 = build_summary_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
-            total_spend="45.327.150",
-            total_savings="500",
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR, fonts=fonts,
+            order_count="24", total_savings="45.327",
         )
-        self.assertIn("45.327.150", svg2)
-        self.assertIn(">500<", svg2)
-        self.assertIn(">VNĐ</tspan>", svg2)
-        self.assertIn('id="spend-val"', svg2)
-        self.assertIn('id="save-val"', svg2)
-        self.assertIn("count-land", svg2)
-        self.assertIn("brand-bob", svg2)
-        self.assertIn("icon-swap-show", svg2)
+        for text in (">Giỏ hàng 2026<", ">đầy ắp<", "rồi!", ">Giao dịch<",
+                     ">Tiết kiệm<", ">24</text>", ">45.327đ</text>"):
+            self.assertIn(text, svg2)
+        self.assertIn('id="savings-val"', svg2)
+        self.assertNotIn('id="spend-val"', svg2)  # no total_spend given
+        spend = build_summary_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR, fonts=fonts,
+            order_count="24", total_savings="45.327",
+            total_spend="20.000.000",
+        )
+        self.assertIn(">20.000.000đ</text>", spend)
+        self.assertIn("rotate(5.2)", spend)
+        for name in ("st-drop", "st-bob", "st-flash", "st-land"):
+            self.assertIn(f"animation: {name}", svg2)
+        bare = build_summary_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR, fonts=fonts,
+            order_count="24", total_savings="45.327",
+            include_cart=False, include_decor=False,
+        )
+        self.assertNotIn("animation: st-bob", bare)
+        self.assertNotIn("animation: st-drop", bare)
 
-        svg4 = build_top_brand_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
+        svg3 = build_top_brand_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR,
+            brands_dir=BRANDS_DIR, fonts=fonts,
             brand_filename="store_thegioididong.png",
-            brand_label="Thế Giới Di Động",
-            visit_count=8,
+            brand_label="Thế Giới Di Động", visit_count=8,
         )
-        self.assertIn("Chuỗi cửa hàng được bạn", svg4)
-        self.assertIn("mua nhiều nhất", svg4)
-        self.assertIn('data-brand="Thế Giới Di Động"', svg4)
-        self.assertIn(">8<", svg4)
-        self.assertNotIn("VNĐ", svg4)
-        self.assertIn("icon-swap-show", svg4)
+        self.assertIn(">VÀ NGÔI SAO NĂM 2026 LÀ…<", svg3)
+        self.assertIn('data-brand="Thế Giới Di Động"', svg3)
+        self.assertIn('id="visits-val"', svg3)
+        self.assertIn(">8 đơn hàng</text>", svg3)
+        self.assertIn('id="beam"', svg3)
+        self.assertNotIn("VNĐ", svg3)
 
-        svg5 = build_outro_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
+        svg4 = build_outro_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR, fonts=fonts,
+            text=SlideText(outro_year="2028"),
         )
-        self.assertIn("Chúc mừng năm mới", svg5)
-        self.assertIn("2027", svg5)
-        self.assertIn("hành cùng MWG", svg5)
-        self.assertIn("happy-new-year-img", svg5)
-        self.assertIn("fireworks-layer", svg5)
-        self.assertIn("petals-back-layer", svg5)
-        self.assertNotIn("stars-layer", svg5)
-
-    def test_slides_use_scoutie_sans_embedded_once(self):
-        self.assertEqual(TITLE_FONT_PATH.name,
-                         "ScoutieSans-Italic-VariableFont_wght.ttf")
-        svg = build_top_brand_svg(
-            width=720, height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
-            brand_filename="store_dienmayxanh.png",
-            brand_label="Điện máy XANH", visit_count=5,
-        )
-        self.assertEqual(svg.count("data:font/ttf;base64,"), 1)
-        self.assertIn("font-weight: 100 900;", svg)
-        self.assertIn("font-family: 'RecapFont', sans-serif;", svg)
-        self.assertNotIn("DancingScript", svg)
+        for text in ("Chúc mừng năm mới", ">2028<", "an khang",
+                     ">XUÂN ĐINH MÙI<", 'id="title-glow"'):
+            self.assertIn(text, svg4)
+        for name in ("st-draw", "st-pop", "st-glow"):
+            self.assertIn(f"animation: {name}", svg4)
 
     def test_top_brand_order_count_lands_fast_without_overlap(self):
+        # the count starts once the brand card has landed and finishes
+        # well inside the slide's 8s GIF slot
         end = TOP_BRAND_COUNT_DELAY_S + TOP_BRAND_COUNT_DURATION_S
-        self.assertLessEqual(end, 1.2)
+        self.assertLessEqual(end, 3.0)
         for target in (1, 5, 12, 30, 31, 250):
             steps, final, final_delay, animated = _build_countup_steps(
                 str(target), steps=24, start_delay=TOP_BRAND_COUNT_DELAY_S,

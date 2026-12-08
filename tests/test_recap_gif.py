@@ -17,9 +17,6 @@ import _env  # noqa: F401  (must run before app/src read Settings)
 from app import app
 from src.core.paths import (
     BRANDS_DIR,
-    TITLE_FONT_PATH,
-    SUBTITLE_FONT_PATH,
-    INTRO_BACKGROUND_PATH,
     INTRO_ICONS_DIR,
 )
 from src.db.orders_repository import (
@@ -242,19 +239,17 @@ class GifRendererTests(unittest.TestCase):
 class GifServiceTests(unittest.TestCase):
     def _service(self, tmp, repo, renderer, **kwargs):
         return IntroRecapService(
-            background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
             output_dir=Path(tmp), orders_repo=repo, gif_renderer=renderer,
             **kwargs,
         )
 
-    def _repo(self, spend="26963000"):
+    def _repo(self, discount="1000"):
         repo = MagicMock(spec=PostgresOrdersRepository)
         repo.get_customer_spending.return_value = CustomerOrderStats(
             customer_id=1053047337, order_count=5,
-            total_spend=Decimal(spend), total_discount=Decimal("1000"),
+            total_spend=Decimal("26963000"),
+            total_discount=Decimal(discount),
             top_chain_name="Thế Giới Di Động", top_chain_visits=5,
         )
         return repo
@@ -303,7 +298,7 @@ class GifServiceTests(unittest.TestCase):
             self.assertTrue(service._capacity.acquire(blocking=False))
         renderer.render.assert_not_called()
 
-    def test_generate_gif_sends_four_slides_and_speeds_up_outro(self):
+    def test_generate_gif_sends_four_slides_at_normal_speed(self):
         repo = MagicMock(spec=PostgresOrdersRepository)
         repo.get_customer_spending.return_value = CustomerOrderStats(
             customer_id=1053047337, order_count=5,
@@ -314,10 +309,7 @@ class GifServiceTests(unittest.TestCase):
         renderer.render.return_value = b"GIF89a-fake"
         with tempfile.TemporaryDirectory() as tmp:
             service = IntroRecapService(
-                background_path=INTRO_BACKGROUND_PATH,
                 icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-                title_font_path=TITLE_FONT_PATH,
-                subtitle_font_path=SUBTITLE_FONT_PATH,
                 output_dir=Path(tmp), orders_repo=repo,
                 gif_renderer=renderer,
             )
@@ -328,12 +320,15 @@ class GifServiceTests(unittest.TestCase):
         self.assertEqual(len(slides), 4)
         self.assertTrue(all(isinstance(s, GifSlide) for s in slides))
         self.assertEqual([s.speed for s in slides],
-                         [1.0, 1.0, 1.0, GIF_SLIDE_SPEED["image_4"]])
+                         [1.0, 1.0, 1.0, 1.0])
+        self.assertEqual(GIF_SLIDE_SPEED, {})
         self.assertEqual([s.seconds for s in slides], [3.0, 8.0, 8.0, 5.0])
         self.assertEqual([s.reuse for s in slides],
                          [True, False, False, True])
-        self.assertIn("26.963.000", slides[1].svg)
-        self.assertIn("mega-done", slides[3].svg)  # black-box fix present
+        self.assertIn(">1.000đ</text>", slides[1].svg)
+        self.assertIn(">26.963.000đ</text>", slides[1].svg)
+        self.assertIn(">5 đơn hàng</text>", slides[2].svg)
+        self.assertIn(">XUÂN ĐINH MÙI<", slides[3].svg)
         repo.get_customer_spending.assert_called_once_with(
             "1053047337", year=2026,
         )

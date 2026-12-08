@@ -15,8 +15,9 @@ from uuid import uuid4
 
 from src.core.config import Settings
 from src.core.paths import (
+    BACKGROUND_DIR,
     BRANDS_DIR,
-    INTRO_BACKGROUND_PATH,
+    DEFAULT_FONT_FILES,
     INTRO_ICONS_DIR,
 )
 from src.db.orders_repository import (
@@ -27,7 +28,10 @@ from src.db.orders_repository import (
 )
 from src.imaging.gif_render import GifSlide, SvgGifRenderer
 from src.imaging.svg_animation import (
-    SUMMARY_BRAND_LAYOUT,
+    BRAND_PILLS,
+    STORY_ICONS,
+    SlideText,
+    StoryFonts,
     build_intro_svg,
     build_outro_svg,
     build_summary_svg,
@@ -50,54 +54,27 @@ class NoOrdersInYearError(LookupError):
         self.message = message
 
 
-DEFAULT_INTRO_TITLE = "Cùng MWG"
-DEFAULT_INTRO_SUBTITLE_LINE1 = "nhìn lại năm qua bạn"
-DEFAULT_INTRO_SUBTITLE_LINE2 = "đã mua những gì"
+DEFAULT_STORY_FONTS = StoryFonts(
+    medium=BACKGROUND_DIR / DEFAULT_FONT_FILES["FONT_MEDIUM_FILE"],
+    semibold=BACKGROUND_DIR / DEFAULT_FONT_FILES["FONT_SEMIBOLD_FILE"],
+    bold=BACKGROUND_DIR / DEFAULT_FONT_FILES["FONT_BOLD_FILE"],
+    extrabold=BACKGROUND_DIR / DEFAULT_FONT_FILES["FONT_EXTRABOLD_FILE"],
+)
 DEFAULT_INTRO_SIZE = "720x1280"
 DEFAULT_SUMMARY_YEAR = "2026"
 DEFAULT_SUMMARY_TRANSACTIONS = "30"
 DEFAULT_SUMMARY_TOTAL_SPEND = "20.000.000"
 DEFAULT_SUMMARY_TOTAL_SAVINGS = "20000"
 DEFAULT_NO_ORDERS_MESSAGE = "Bạn không có đơn hàng nào trong năm {year}"
-DEFAULT_TOP_BRAND_TITLE_LINE1 = "Chuỗi cửa hàng được bạn"
-DEFAULT_TOP_BRAND_TITLE_LINE2 = "mua nhiều nhất"
 DEFAULT_TOP_BRAND_CHAIN = "Điện Máy Xanh"
 DEFAULT_TOP_BRAND_VISITS = 12
-DEFAULT_OUTRO_TITLE_LINE1 = "Chúc mừng năm mới"
-DEFAULT_OUTRO_YEAR = "2027"
-DEFAULT_OUTRO_THANKS_LINE1 = "Cảm ơn bạn đã đồng"
-DEFAULT_OUTRO_THANKS_LINE2 = "hành cùng MWG"
-DEFAULT_OUTRO_FOOTER_LINE1 = "Cùng MWG tạo ra những trải nghiệm"
-DEFAULT_OUTRO_FOOTER_LINE2 = "mua sắm đáng nhớ nhé !"
 
-# The outro intro (fireworks + typed lines) lasts ~5.3s; play slightly faster
-# so the whole reveal finishes with a brief hold inside the 5s GIF slot.
-GIF_SLIDE_SPEED = {"image_4": 1.25}
+# Per-slide playback speed in the GIF (all slides fit their slot at 1x).
+GIF_SLIDE_SPEED: dict[str, float] = {}
 # Slides built only from .env text (no customer data): identical for every
 # customer, so the GIF renderer captures them once and reuses the frames.
 GIF_STATIC_SLIDES = frozenset({"image_1", "image_4"})
-_GIF_CACHE_VERSION = "fastoctree-fs-v3"
-
-REQUIRED_ICONS = (
-    "mwg_logo.png",
-    "shopping_cart.png",
-    "tet_goat.png",
-    "coin_mwg_text.png",
-    "coin_mwg_logo.png",
-    "coin_mwg_cutout.png",
-    "store_ankhang.png",
-    "store_avakids.png",
-    "store_bachhoaxanh.png",
-    "store_dienmayxanh.png",
-    "store_erablue.png",
-    "store_thegioididong.png",
-    "store_topzone.png",
-    "star_4point_lavender.png",
-    "star_4point_yellow.png",
-    "star_5point_pink.png",
-    "yellow_droplets.png",
-    "dot_lavender.png",
-)
+_GIF_CACHE_VERSION = "story-v2"
 
 
 @dataclass(frozen=True)
@@ -153,15 +130,11 @@ class IntroRecapService:
     def __init__(
         self,
         *,
-        background_path: Path,
         icons_dir: Path,
         brands_dir: Path,
-        title_font_path: Path,
-        subtitle_font_path: Path,
         output_dir: Path,
-        title: str = DEFAULT_INTRO_TITLE,
-        subtitle_line1: str = DEFAULT_INTRO_SUBTITLE_LINE1,
-        subtitle_line2: str = DEFAULT_INTRO_SUBTITLE_LINE2,
+        fonts: StoryFonts = DEFAULT_STORY_FONTS,
+        slide_text: SlideText | None = None,
         size: str = DEFAULT_INTRO_SIZE,
         include_stars: bool = True,
         include_cart: bool = True,
@@ -170,16 +143,8 @@ class IntroRecapService:
         summary_total_spend: str = DEFAULT_SUMMARY_TOTAL_SPEND,
         summary_total_savings: str = DEFAULT_SUMMARY_TOTAL_SAVINGS,
         no_orders_message: str = DEFAULT_NO_ORDERS_MESSAGE,
-        top_brand_title_line1: str = DEFAULT_TOP_BRAND_TITLE_LINE1,
-        top_brand_title_line2: str = DEFAULT_TOP_BRAND_TITLE_LINE2,
         top_brand_default_chain: str = DEFAULT_TOP_BRAND_CHAIN,
         top_brand_default_visits: int = DEFAULT_TOP_BRAND_VISITS,
-        outro_title_line1: str = DEFAULT_OUTRO_TITLE_LINE1,
-        outro_year: str = DEFAULT_OUTRO_YEAR,
-        outro_thanks_line1: str = DEFAULT_OUTRO_THANKS_LINE1,
-        outro_thanks_line2: str = DEFAULT_OUTRO_THANKS_LINE2,
-        outro_footer_line1: str = DEFAULT_OUTRO_FOOTER_LINE1,
-        outro_footer_line2: str = DEFAULT_OUTRO_FOOTER_LINE2,
         orders_repo: PostgresOrdersRepository | None = None,
         gif_size: str = "1080x1920",
         gif_fps: int = 12,
@@ -188,15 +153,12 @@ class IntroRecapService:
         gif_cache: bool = True,
         gif_renderer: SvgGifRenderer | None = None,
     ) -> None:
-        self.background_path = background_path
         self.icons_dir = icons_dir
         self.brands_dir = brands_dir
-        self.title_font_path = title_font_path
-        self.subtitle_font_path = subtitle_font_path
         self.output_dir = output_dir
-        self.title = title
-        self.subtitle_line1 = subtitle_line1
-        self.subtitle_line2 = subtitle_line2
+        self.fonts = fonts
+        # "{year}" in the slide copy follows SUMMARY_YEAR
+        self.slide_text = slide_text or SlideText(year=summary_year)
         self.size = size
         self.include_stars = include_stars
         self.include_cart = include_cart
@@ -205,16 +167,8 @@ class IntroRecapService:
         self.summary_total_spend = summary_total_spend
         self.summary_total_savings = summary_total_savings
         self.no_orders_message = no_orders_message
-        self.top_brand_title_line1 = top_brand_title_line1
-        self.top_brand_title_line2 = top_brand_title_line2
         self.top_brand_default_chain = top_brand_default_chain
         self.top_brand_default_visits = top_brand_default_visits
-        self.outro_title_line1 = outro_title_line1
-        self.outro_year = outro_year
-        self.outro_thanks_line1 = outro_thanks_line1
-        self.outro_thanks_line2 = outro_thanks_line2
-        self.outro_footer_line1 = outro_footer_line1
-        self.outro_footer_line2 = outro_footer_line2
         self._orders_repo = orders_repo
         self.gif_size = gif_size
         self.gif_fps = gif_fps
@@ -226,39 +180,52 @@ class IntroRecapService:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "IntroRecapService":
-        if not INTRO_BACKGROUND_PATH.is_file():
-            raise FileNotFoundError(
-                f"Intro background not found: {INTRO_BACKGROUND_PATH}"
-            )
-        title_font_path, subtitle_font_path = settings.font_paths()
-        for env_name, font_path in (
-            ("FONT_FILE", title_font_path),
-            ("FONT_SUBTITLE_FILE", subtitle_font_path),
-        ):
+        font_paths = settings.font_paths()
+        for env_name, font_path in font_paths.items():
             if not font_path.is_file():
                 raise FileNotFoundError(
                     f"Font not found: {font_path} (check {env_name} in .env)"
                 )
-        for icon_name in REQUIRED_ICONS:
+        for icon_name in STORY_ICONS:
             icon_path = INTRO_ICONS_DIR / icon_name
             if not icon_path.is_file():
                 raise FileNotFoundError(f"Intro icon not found: {icon_path}")
-        for brand_name, *_ in SUMMARY_BRAND_LAYOUT:
+        for brand_name in BRAND_PILLS:
             brand_path = BRANDS_DIR / brand_name
             if not brand_path.is_file():
                 raise FileNotFoundError(
                     f"Brand logo not found: {brand_path}"
                 )
         return cls(
-            background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR,
             brands_dir=BRANDS_DIR,
-            title_font_path=title_font_path,
-            subtitle_font_path=subtitle_font_path,
             output_dir=settings.OUTPUT_DIR,
-            title=settings.INTRO_TITLE,
-            subtitle_line1=settings.INTRO_SUBTITLE_LINE1,
-            subtitle_line2=settings.INTRO_SUBTITLE_LINE2,
+            fonts=StoryFonts(
+                medium=font_paths["FONT_MEDIUM_FILE"],
+                semibold=font_paths["FONT_SEMIBOLD_FILE"],
+                bold=font_paths["FONT_BOLD_FILE"],
+                extrabold=font_paths["FONT_EXTRABOLD_FILE"],
+            ),
+            slide_text=SlideText(
+                year=settings.SUMMARY_YEAR,
+                handle=settings.STORY_HANDLE,
+                intro_headline=settings.INTRO_HEADLINE,
+                intro_highlight=settings.INTRO_HEADLINE_HIGHLIGHT,
+                intro_cta=settings.INTRO_CTA,
+                summary_title_line1=settings.SUMMARY_TITLE_LINE1,
+                summary_title_highlight=settings.SUMMARY_TITLE_HIGHLIGHT,
+                summary_title_end=settings.SUMMARY_TITLE_END,
+                orders_label=settings.SUMMARY_ORDERS_LABEL,
+                savings_label=settings.SUMMARY_SAVINGS_LABEL,
+                spend_label=settings.SUMMARY_SPEND_LABEL,
+                top_kicker=settings.TOP_BRAND_KICKER,
+                top_caption=settings.TOP_BRAND_CAPTION,
+                top_unit=settings.TOP_BRAND_UNIT,
+                outro_title=settings.OUTRO_TITLE_LINE1,
+                outro_year=settings.OUTRO_YEAR,
+                outro_wish=settings.OUTRO_WISH,
+                outro_zodiac=settings.OUTRO_ZODIAC,
+            ),
             size=settings.INTRO_IMAGE_SIZE,
             include_stars=settings.INTRO_INCLUDE_STARS,
             include_cart=settings.INTRO_INCLUDE_CART,
@@ -267,16 +234,8 @@ class IntroRecapService:
             summary_total_spend=settings.SUMMARY_TOTAL_SPEND,
             summary_total_savings=settings.SUMMARY_TOTAL_SAVINGS,
             no_orders_message=settings.NO_ORDERS_MESSAGE,
-            top_brand_title_line1=settings.TOP_BRAND_TITLE_LINE1,
-            top_brand_title_line2=settings.TOP_BRAND_TITLE_LINE2,
             top_brand_default_chain=settings.TOP_BRAND_DEFAULT_CHAIN,
             top_brand_default_visits=settings.TOP_BRAND_DEFAULT_VISITS,
-            outro_title_line1=settings.OUTRO_TITLE_LINE1,
-            outro_year=settings.OUTRO_YEAR,
-            outro_thanks_line1=settings.OUTRO_THANKS_LINE1,
-            outro_thanks_line2=settings.OUTRO_THANKS_LINE2,
-            outro_footer_line1=settings.OUTRO_FOOTER_LINE1,
-            outro_footer_line2=settings.OUTRO_FOOTER_LINE2,
             orders_repo=PostgresOrdersRepository(
                 dsn=settings.resolved_database_url(),
                 connect_timeout=settings.DB_CONNECT_TIMEOUT_SECONDS,
@@ -405,31 +364,26 @@ class IntroRecapService:
         svg_2 = build_summary_svg(
             width=width,
             height=height,
-            background_path=self.background_path,
             icons_dir=self.icons_dir,
-            brands_dir=self.brands_dir,
-            title_font_path=self.title_font_path,
-            subtitle_font_path=self.subtitle_font_path,
-            year=self.summary_year,
-            transaction_count=transaction_count,
-            total_spend=total_spend,
+            fonts=self.fonts,
+            text=self.slide_text,
+            order_count=transaction_count,
             total_savings=total_savings,
-            include_stars=self.include_stars,
+            total_spend=total_spend,
+            include_cart=self.include_cart,
+            include_decor=self.include_stars,
         )
         svg_3 = build_top_brand_svg(
             width=width,
             height=height,
-            background_path=self.background_path,
             icons_dir=self.icons_dir,
             brands_dir=self.brands_dir,
-            title_font_path=self.title_font_path,
-            subtitle_font_path=self.subtitle_font_path,
+            fonts=self.fonts,
+            text=self.slide_text,
             brand_filename=brand_filename,
             brand_label=brand_label,
             visit_count=top_chain_visits,
-            title_line1=self.top_brand_title_line1,
-            title_line2=self.top_brand_title_line2,
-            include_stars=self.include_stars,
+            include_decor=self.include_stars,
         )
         svg_1, svg_4 = (svg for _, svg in self._build_static_svgs())
         return [
@@ -443,30 +397,20 @@ class IntroRecapService:
         svg_1 = build_intro_svg(
             width=width,
             height=height,
-            background_path=self.background_path,
             icons_dir=self.icons_dir,
-            title_font_path=self.title_font_path,
-            subtitle_font_path=self.subtitle_font_path,
-            title=self.title,
-            subtitle_line1=self.subtitle_line1,
-            subtitle_line2=self.subtitle_line2,
-            include_stars=self.include_stars,
+            fonts=self.fonts,
+            text=self.slide_text,
+            # the progress bar fills over image_1's GIF slot
+            progress_s=self.gif_slide_seconds[0],
             include_cart=self.include_cart,
         )
         svg_4 = build_outro_svg(
             width=width,
             height=height,
-            background_path=self.background_path,
             icons_dir=self.icons_dir,
-            title_font_path=self.title_font_path,
-            subtitle_font_path=self.subtitle_font_path,
-            title_line1=self.outro_title_line1,
-            year=self.outro_year,
-            thanks_line1=self.outro_thanks_line1,
-            thanks_line2=self.outro_thanks_line2,
-            footer_line1=self.outro_footer_line1,
-            footer_line2=self.outro_footer_line2,
-            include_stars=self.include_stars,
+            fonts=self.fonts,
+            text=self.slide_text,
+            include_decor=self.include_stars,
         )
         return [("image_1", svg_1), ("image_4", svg_4)]
 

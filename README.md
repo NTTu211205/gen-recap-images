@@ -7,10 +7,13 @@ hình trong `.env`.
 
 | `slide` | Nội dung | Số liệu |
 | --- | --- | --- |
-| `image_1` | Mở đầu "Cùng MWG nhìn lại năm qua…", giỏ hàng, sao/coin bay | — |
-| `image_2` | Lịch năm, số giao dịch, tổng chi tiêu, tiết kiệm, logo 7 chuỗi | DB |
-| `image_3` | Chuỗi cửa hàng được mua nhiều nhất + số đơn hàng | DB |
-| `image_4` | Chúc mừng năm mới, pháo hoa, hoa đào/mai, lời cảm ơn | — |
+| `image_1` | Bìa story nền vàng "Năm nay bạn **đã** mua gì?", năm viền chữ chạy dọc, thanh tiến trình, giỏ hàng | — |
+| `image_2` | "Giỏ hàng 2026 đầy ắp rồi!": giỏ hàng + đồng xu, thẻ tổng chi tiêu, số giao dịch và tiền tiết kiệm | DB |
+| `image_3` | "Và ngôi sao năm 2026 là…": logo chuỗi mua nhiều nhất dưới đèn sân khấu + số đơn | DB |
+| `image_4` | Chúc mừng năm mới 2027: khung vàng, năm viền chữ, linh vật dê, lời chúc | — |
+
+Thiết kế cố định 900×1600 (`viewBox`), co giãn theo `INTRO_IMAGE_SIZE`/`GIF_SIZE`;
+toàn bộ chữ dùng Be Vietnam Pro (4 độ đậm, nhúng sẵn trong SVG).
 
 ## Chạy bằng Docker Compose
 
@@ -141,8 +144,8 @@ trong năm `SUMMARY_YEAR`:
 
 - **Số giao dịch** (`image_2`): số đơn thỏa điều kiện trên. Đơn chỉ chứa quà tặng
   0đ cũng là một đơn.
-- **Tổng chi tiêu**: `SUM(total_amount)`.
-- **Tiết kiệm**: cộng `GREATEST(subtotal + shipping_fee - total_amount,
+- **Tổng chi tiêu**: `SUM(total_amount)` (thẻ nghiêng màu navy trên `image_2`).
+- **Tiết kiệm** (`image_2`): cộng `GREATEST(subtotal + shipping_fee - total_amount,
   discount_amount, 0)` của từng đơn.
 - **Chuỗi mua nhiều nhất** (`image_3`): chuỗi có nhiều đơn nhất, hòa thì lấy chuỗi
   chi nhiều tiền hơn; số hiển thị là số đơn tại chuỗi đó.
@@ -154,18 +157,22 @@ Các biến `SUMMARY_TRANSACTIONS`, `SUMMARY_TOTAL_SPEND`, `SUMMARY_TOTAL_SAVING
 
 | Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `INTRO_TITLE`, `INTRO_SUBTITLE_LINE1/2` | `Cùng MWG` / `nhìn lại năm qua bạn` / `đã mua những gì` | Chữ `image_1` |
 | `INTRO_IMAGE_SIZE` | `720x1280` | Kích thước slide (`WxH`) |
-| `INTRO_INCLUDE_STARS` | `true` | Bật/tắt sao và coin bay (`image_1`–`image_3`) |
-| `FONT_FILE` | `ScoutieSans-Italic-VariableFont_wght.ttf` | Phông chữ cho toàn bộ chữ trên slide: tên file `.ttf`/`.otf` nằm trong `background/` (chỉ tên file, không có thư mục). Font biến thiên (variable) dùng một file cho cả độ đậm 600 và 700 |
-| `FONT_SUBTITLE_FILE` | *(trống)* | File riêng cho phụ đề (độ đậm 600), dùng khi bộ font tách file Bold/SemiBold, ví dụ `DancingScript-SemiBold.ttf`. Trống thì dùng `FONT_FILE` |
-| `INTRO_INCLUDE_CART` | `true` | Bật/tắt giỏ hàng `image_1` |
-| `SUMMARY_YEAR` | `2026` | Năm trên lịch `image_2` và năm dùng để lọc đơn |
-| `NO_ORDERS_MESSAGE` | `Bạn không có đơn hàng nào trong năm {year}` | Câu trả về khi khách không có đơn trong `SUMMARY_YEAR` (`{year}` = `SUMMARY_YEAR`) |
-| `TOP_BRAND_TITLE_LINE1/2` | `Chuỗi cửa hàng được bạn` / `mua nhiều nhất` | Tiêu đề `image_3` |
-| `OUTRO_TITLE_LINE1`, `OUTRO_YEAR` | `Chúc mừng năm mới` / `2027` | Tiêu đề vàng `image_4` |
-| `OUTRO_THANKS_LINE1/2` | `Cảm ơn bạn đã đồng` / `hành cùng MWG` | Lời cảm ơn `image_4` |
-| `OUTRO_FOOTER_LINE1/2` | `Cùng MWG tạo ra những trải nghiệm` / `mua sắm đáng nhớ nhé !` | Dòng kết `image_4` |
+| `INTRO_INCLUDE_CART` | `true` | Bật/tắt giỏ hàng (`image_1`, `image_2`) |
+| `INTRO_INCLUDE_STARS` | `true` | Bật/tắt đồng xu và lấp lánh (`image_2`–`image_4`) |
+| `STORY_HANDLE` | `mwg.recap` | Tên cạnh avatar trên bìa `image_1` |
+| `INTRO_HEADLINE` | `Năm nay bạn đã mua gì?` | Tiêu đề bìa: mỗi từ một dòng, tự viết hoa và tự thu nhỏ nếu dài |
+| `INTRO_HEADLINE_HIGHLIGHT` | `đã` | Từ của tiêu đề nằm trong ô navy (trống = không có) |
+| `INTRO_CTA` | `Chạm để xem câu trả lời` | Dòng cuối bìa (mũi tên vẽ sẵn) |
+| `SUMMARY_YEAR` | `2026` | Năm dùng để lọc đơn và thay `{year}` trong chữ |
+| `SUMMARY_TITLE_LINE1`, `SUMMARY_TITLE_HIGHLIGHT`, `SUMMARY_TITLE_END` | `Giỏ hàng {year}` / `đầy ắp` / `rồi!` | Tiêu đề `image_2`; phần highlight màu vàng |
+| `SUMMARY_SPEND_LABEL`, `SUMMARY_ORDERS_LABEL`, `SUMMARY_SAVINGS_LABEL` | `Tổng chi tiêu` / `Giao dịch` / `Tiết kiệm` | Nhãn ba thẻ số liệu `image_2` |
+| `NO_ORDERS_MESSAGE` | `Bạn không có đơn hàng nào trong năm {year}` | Câu trả về khi khách không có đơn trong `SUMMARY_YEAR` |
+| `TOP_BRAND_KICKER` | `Và ngôi sao năm {year} là…` | Dòng trên cùng `image_3` (tự viết hoa) |
+| `TOP_BRAND_CAPTION`, `TOP_BRAND_UNIT` | `Chuỗi cửa hàng được bạn mua nhiều nhất` / `đơn hàng` | Chú thích và đơn vị dưới logo `image_3` |
+| `OUTRO_TITLE_LINE1`, `OUTRO_YEAR` | `Chúc mừng năm mới` / `2027` | Tiêu đề `image_4` và năm viền chữ phía sau linh vật |
+| `OUTRO_WISH`, `OUTRO_ZODIAC` | `Cùng MWG đón một năm an khang, thịnh vượng` / `Xuân Đinh Mùi` | Lời chúc và dòng cuối `image_4` |
+| `FONT_MEDIUM_FILE`, `FONT_SEMIBOLD_FILE`, `FONT_BOLD_FILE`, `FONT_EXTRABOLD_FILE` | `BeVietnamPro-Medium.ttf` / `-SemiBold` / `-Bold` / `-ExtraBold` | Phông chữ theo độ đậm 500/600/700/800: tên file `.ttf`/`.otf` trong `background/` (chỉ tên file). Thêm file mới cần `docker compose up -d --build` |
 | `GIF_SIZE` | `1080x1920` | Kích thước GIF (`WxH`); `720x1280` hoặc `540x960` nhẹ và nhanh hơn, kém nét hơn |
 | `GIF_WORKERS` | `4` | Số tiến trình Chromium chụp song song (`1`–`8`); mỗi tiến trình tốn thêm RAM |
 | `GIF_CACHE` | `true` | Dùng lại GIF đã tạo khi slide không đổi |
@@ -233,7 +240,8 @@ src/
   imaging/gif_render.py         # Chụp 4 SVG bằng Chromium headless -> 1 GIF
   schemas/recap.py              # Response model
   services/intro_recap_service.py  # Ghép số liệu DB + chữ .env thành 4 slide
-background/                     # Ảnh nền, icon, logo chuỗi, font Scoutie Sans Italic (variable)
+background/                     # Icon, logo chuỗi, font Be Vietnam Pro
+background/licenses/            # Giấy phép SIL OFL của Be Vietnam Pro
 data/                           # Excel khách mẫu, catalog JSON, link ảnh bổ sung
 db/                             # Script sinh SQL + db/init/*.sql
 tests/test_recap_api.py         # Endpoint SVG, số liệu DB, lỗi
