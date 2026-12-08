@@ -3,12 +3,14 @@
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-CATALOG_PATH = PROJECT_DIR / "data" / "api_crawl_infor_new.json"
-CATEGORY_LABELS_PATH = PROJECT_DIR / "data" / "category_labels.yaml"
 OUTPUT_DIR = PROJECT_DIR / "output"
 BACKGROUND_DIR = PROJECT_DIR / "background"
 INTRO_BACKGROUND_PATH = BACKGROUND_DIR / "intro_background.png"
 INTRO_ICONS_DIR = BACKGROUND_DIR / "icons"
-DANCING_SCRIPT_BOLD_PATH = BACKGROUND_DIR / "DancingScript-Bold.ttf"
-DANCING_SCRIPT_SEMIBOLD_PATH = BACKGROUND_DIR / "DancingScript-SemiBold.ttf"
-BACKGROUND_MODEL_PATH = PROJECT_DIR / "models" / "isnet-general-use.onnx"
+BRANDS_DIR = BACKGROUND_DIR / "brands"
+# Default slide font (override with FONT_FILE in .env): Scoutie Sans Italic,
+# variable weight 200-800, so titles (700) and subtitles (600) share a file.
+DEFAULT_FONT_FILE = "ScoutieSans-Italic-VariableFont_wght.ttf"
+RECAP_FONT_PATH = BACKGROUND_DIR / DEFAULT_FONT_FILE
+TITLE_FONT_PATH = RECAP_FONT_PATH
+SUBTITLE_FONT_PATH = RECAP_FONT_PATH

@@ -16,10 +16,15 @@ CREATE TABLE IF NOT EXISTS customers (
 );
 
 CREATE TABLE IF NOT EXISTS products (
-    product_code  VARCHAR(32) PRIMARY KEY,
-    product_name  TEXT NOT NULL,
-    category_code VARCHAR(32),
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    product_code          VARCHAR(32) PRIMARY KEY,
+    product_name          TEXT NOT NULL,
+    category_code         VARCHAR(32),
+    -- Filled from data/api_crawl_infor_new.json by db/import_catalog.py
+    url_image             TEXT,
+    brand                 VARCHAR(255),
+    catalog_category_id   VARCHAR(32),
+    catalog_category_name VARCHAR(255),
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS orders (

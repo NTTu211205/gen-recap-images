@@ -1,319 +1,216 @@
 # MWG Video Recap
 
-Tra tên sản phẩm từ `data/api_crawl_infor_new.json`, gom nhóm theo
-`data/category_labels.yaml`, dịch mô tả bằng Qwen, gen ảnh và ghép lên
-background tương ứng từ `background/mwg-background-recap-1.png` đến
-`background/mwg-background-recap-8.png`.
+API tạo bộ **recap mua sắm cuối năm** cho từng khách hàng MWG: 4 slide ảnh động
+SVG (720×1280, chỉ dùng CSS, chạy trực tiếp trong `<img src="...">`) hoặc gộp
+thành **một file GIF** lặp lại; số liệu lấy từ PostgreSQL, chữ trên slide cấu
+hình trong `.env`.
 
-## Chạy API
+| `slide` | Nội dung | Số liệu |
+| --- | --- | --- |
+| `image_1` | Mở đầu "Cùng MWG nhìn lại năm qua…", giỏ hàng, sao/coin bay | — |
+| `image_2` | Lịch năm, số giao dịch, tổng chi tiêu, tiết kiệm, logo 7 chuỗi | DB |
+| `image_3` | Chuỗi cửa hàng được mua nhiều nhất + số đơn hàng | DB |
+| `image_4` | Chúc mừng năm mới, pháo hoa, hoa đào/mai, lời cảm ơn | — |
+
+## Chạy bằng Docker Compose
+
+```bash
+cp -n .env.example .env      # lần đầu
+docker compose up -d --build
+```
+
+| Service | Địa chỉ | Ghi chú |
+| --- | --- | --- |
+| `api` | <http://localhost:8000/api/docs> | FastAPI (Swagger), cổng `APP_PORT` |
+| `adminer` | <http://localhost:8081> | System `PostgreSQL`, server `postgres`, user/pass/DB theo `.env` |
+| `postgres` | `localhost:5432` | PostgreSQL 16, dữ liệu trong volume `mwg-recap-pgdata` |
+| `db-migrate` | — | Chạy `db/init/*.sql` rồi thoát, trước khi `api` khởi động |
+
+Mỗi lần `docker compose up`, `db-migrate` chạy lại toàn bộ `db/init/*.sql` (đều
+idempotent), nên cả volume DB cũ cũng có đủ cột, catalog và link ảnh mới; không
+cần `down -v`. Dữ liệu các bảng có trong seed sẽ được đồng bộ lại theo file seed.
+
+```bash
+docker compose logs --tail 80 db-migrate api   # xem log
+docker compose down                            # dừng, giữ dữ liệu
+docker compose down -v                         # xóa cả volume DB
+```
+
+Đổi `.env` thì chạy lại `docker compose up -d` (tạo lại container); đổi code hoặc
+ảnh trong `background/` thì thêm `--build`.
+
+## API
+
+`GET /api/v1/recap/{customerId}`, không cần body:
+
+```bash
+curl --fail-with-body http://localhost:8000/api/v1/recap/1053047337
+```
+
+```json
+{
+  "customer_id": "1053047337",
+  "total_images": 4,
+  "images": [
+    {
+      "slide": "image_1",
+      "mime_type": "image/svg+xml",
+      "data_uri": "data:image/svg+xml;base64,PD94bWwg...",
+      "is_animated": true,
+      "frames": 1
+    }
+  ]
+}
+```
+
+`images` luôn gồm `image_1` → `image_4` theo thứ tự. Mỗi slide nằm trong `data_uri`
+(`data:image/svg+xml;base64,...`), gán thẳng vào `<img src>`; cần base64 thô thì cắt
+phần sau dấu phẩy đầu tiên. Mỗi lượt cũng ghi 4 file SVG
+vào `output/` (volume `mwg-videorecap-output`); thư mục này không được public, cần
+dọn định kỳ. Health: `GET /api/v1/health`.
+
+### GIF: `GET /api/v1/recap/{customerId}/gif`
+
+Trả thẳng file `image/gif` (không phải JSON): 4 slide nối nhau rồi lặp vô hạn.
+Thời lượng từng slide theo `GIF_SLIDE_SECONDS` (mặc định `3,8,8,5`: `image_1` 3 giây,
+`image_2` và `image_3` mỗi slide 8 giây, `image_4` 5 giây, tổng 24 giây).
+Mặc định 1080×1920 (Full HD 9:16), 12 khung/giây, khoảng 48 MB (có thể chỉnh
+`GIF_SIZE` / `GIF_FPS` trong `.env` nếu cần nhẹ và nhanh hơn).
+
+Tốc độ: khung hình được chụp song song bởi `GIF_WORKERS` tiến trình Chromium riêng
+(mặc định 4; nhiều tab trong cùng một Chromium dùng chung một bộ vẽ nên gần như
+không chạy song song). Các Chromium được khởi động sẵn cùng API. `image_1` và
+`image_4` chỉ lấy chữ từ `.env`, giống nhau cho mọi khách, nên được chụp một lần
+lúc khởi động (chạy ngầm, khoảng 40 giây) rồi giữ khung trong RAM; mỗi khách chỉ
+cần chụp `image_2` và `image_3`. Lần tạo đầu của một khách mất khoảng 1 phút ở
+1080×1920 (đo trên Apple M4, Docker 10 CPU), nhanh hơn khi container có nhiều CPU
+hơn (Docker Desktop → Settings → Resources → CPUs). GIF được cache
+theo nội dung trong `output/gif_cache/`: gọi lại cùng khách khi số liệu và cấu hình
+không đổi trả về ngay (khoảng 0,03 giây); số liệu DB hoặc `.env` đổi thì tự tạo GIF
+mới. Tắt bằng `GIF_CACHE=false`; dọn thư mục cache định kỳ.
+
+```bash
+curl --fail -o recap.gif http://localhost:8000/api/v1/recap/1053047337/gif
+```
+
+```html
+<img src="http://localhost:8000/api/v1/recap/1053047337/gif" alt="Recap">
+```
+
+GIF được chụp từ chính 4 SVG bằng Chromium headless (Playwright), nên hình giống
+hệt bản SVG. Slide chúc mừng năm mới có hiệu ứng mở màn khoảng 5,5 giây nên được
+phát nhanh 1,25 lần (`GIF_SLIDE_SPEED` trong `intro_recap_service.py`) để vừa trọn
+5 giây và giữ lại nhịp nghỉ ngắn ở cuối. GIF giới hạn 256 màu; mỗi slide dùng một
+bảng màu `FASTOCTREE` riêng (lấy mẫu 6 khung, dithering Floyd-Steinberg, giữ nguyên
+điểm ảnh tĩnh) và chỉ lưu vùng thay đổi giữa các khung. File GIF được lưu trong
+`output/gif_cache/`.
+
+| HTTP | Ý nghĩa |
+| --- | --- |
+| 404 | Không tìm thấy `customerId` trong DB |
+| 422 | `customerId` không hợp lệ (chỉ `A-Z a-z 0-9 _ -`, tối đa 64 ký tự) |
+| 503 | Đang tạo một recap khác (kèm `Retry-After`) hoặc không kết nối được PostgreSQL |
+| 500 | Lỗi xử lý cục bộ |
+
+Cả hai endpoint áp dụng chung bảng lỗi trên.
+
+### Khách không có đơn hàng trong năm
+
+Nếu khách có trong DB nhưng không có đơn nào được tính trong năm `SUMMARY_YEAR`,
+cả hai endpoint trả **HTTP 200, dạng JSON** (endpoint GIF cũng vậy, client phân
+biệt bằng `Content-Type: application/json` hoặc `has_orders`), không có slide:
+
+```json
+{
+  "customer_id": "1053047337",
+  "has_orders": false,
+  "message": "Bạn không có đơn hàng nào trong năm 2026",
+  "total_images": 0,
+  "images": []
+}
+```
+
+Câu thông báo lấy từ `NO_ORDERS_MESSAGE` (`{year}` được thay bằng `SUMMARY_YEAR`).
+Khi khách có đơn, response SVG có thêm `"has_orders": true, "message": null`. Mỗi process chỉ tạo một recap tại
+một thời điểm (SVG hoặc GIF); request đồng thời nhận `503`.
+
+## Cách tính số liệu
+
+Chỉ tính đơn `orders.is_revenue_counted = TRUE` (bỏ đơn "Đã xóa") có `order_date`
+trong năm `SUMMARY_YEAR`:
+
+- **Số giao dịch** (`image_2`): số đơn thỏa điều kiện trên. Đơn chỉ chứa quà tặng
+  0đ cũng là một đơn.
+- **Tổng chi tiêu**: `SUM(total_amount)`.
+- **Tiết kiệm**: cộng `GREATEST(subtotal + shipping_fee - total_amount,
+  discount_amount, 0)` của từng đơn.
+- **Chuỗi mua nhiều nhất** (`image_3`): chuỗi có nhiều đơn nhất, hòa thì lấy chuỗi
+  chi nhiều tiền hơn; số hiển thị là số đơn tại chuỗi đó.
+
+Các biến `SUMMARY_TRANSACTIONS`, `SUMMARY_TOTAL_SPEND`, `SUMMARY_TOTAL_SAVINGS`,
+`TOP_BRAND_DEFAULT_*` chỉ dùng khi service chạy không có DB (trong test).
+
+## Cấu hình `.env`
+
+| Biến | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `INTRO_TITLE`, `INTRO_SUBTITLE_LINE1/2` | `Cùng MWG` / `nhìn lại năm qua bạn` / `đã mua những gì` | Chữ `image_1` |
+| `INTRO_IMAGE_SIZE` | `720x1280` | Kích thước slide (`WxH`) |
+| `INTRO_INCLUDE_STARS` | `true` | Bật/tắt sao và coin bay (`image_1`–`image_3`) |
+| `FONT_FILE` | `ScoutieSans-Italic-VariableFont_wght.ttf` | Phông chữ cho toàn bộ chữ trên slide: tên file `.ttf`/`.otf` nằm trong `background/` (chỉ tên file, không có thư mục). Font biến thiên (variable) dùng một file cho cả độ đậm 600 và 700 |
+| `FONT_SUBTITLE_FILE` | *(trống)* | File riêng cho phụ đề (độ đậm 600), dùng khi bộ font tách file Bold/SemiBold, ví dụ `DancingScript-SemiBold.ttf`. Trống thì dùng `FONT_FILE` |
+| `INTRO_INCLUDE_CART` | `true` | Bật/tắt giỏ hàng `image_1` |
+| `SUMMARY_YEAR` | `2026` | Năm trên lịch `image_2` và năm dùng để lọc đơn |
+| `NO_ORDERS_MESSAGE` | `Bạn không có đơn hàng nào trong năm {year}` | Câu trả về khi khách không có đơn trong `SUMMARY_YEAR` (`{year}` = `SUMMARY_YEAR`) |
+| `TOP_BRAND_TITLE_LINE1/2` | `Chuỗi cửa hàng được bạn` / `mua nhiều nhất` | Tiêu đề `image_3` |
+| `OUTRO_TITLE_LINE1`, `OUTRO_YEAR` | `Chúc mừng năm mới` / `2027` | Tiêu đề vàng `image_4` |
+| `OUTRO_THANKS_LINE1/2` | `Cảm ơn bạn đã đồng` / `hành cùng MWG` | Lời cảm ơn `image_4` |
+| `OUTRO_FOOTER_LINE1/2` | `Cùng MWG tạo ra những trải nghiệm` / `mua sắm đáng nhớ nhé !` | Dòng kết `image_4` |
+| `GIF_SIZE` | `1080x1920` | Kích thước GIF (`WxH`); `720x1280` hoặc `540x960` nhẹ và nhanh hơn, kém nét hơn |
+| `GIF_WORKERS` | `4` | Số tiến trình Chromium chụp song song (`1`–`8`); mỗi tiến trình tốn thêm RAM |
+| `GIF_CACHE` | `true` | Dùng lại GIF đã tạo khi slide không đổi |
+| `GIF_FPS` | `12` | Số khung/giây của GIF (`4`–`30`) |
+| `GIF_SLIDE_SECONDS` | `3,8,8,5` | Số giây hiển thị của `image_1`,`image_2`,`image_3`,`image_4` trong GIF (mỗi giá trị `1`–`10`) |
+| `CORS_ALLOW_ORIGINS` | *(trống)* | Danh sách origin, cách nhau bởi dấu phẩy, được gọi API từ trình duyệt. Chỉ đọc từ `.env`; để trống thì không bật CORS |
+| `POSTGRES_*`, `DATABASE_URL` | *(bắt buộc)* | Kết nối DB, chỉ đọc từ `.env` (không gán cứng trong code; thiếu hoặc không kết nối được sẽ báo lỗi). Dùng `POSTGRES_HOST=postgres` khi chạy Docker Compose, `localhost` khi chạy local |
+| `DB_CONNECT_TIMEOUT_SECONDS` | `5` | Thời gian chờ kết nối PostgreSQL (`1`–`60` giây) |
+
+## Dữ liệu
+
+`db/init/` (chạy theo thứ tự tên file):
+
+- `01_schema.sql`: 4 bảng `customers`, `products`, `orders`, `order_details`.
+- `02_seed.sql`: dữ liệu khách mẫu, sinh từ `data/KH_1053047337.xlsx`.
+- `03_catalog.sql`: 17.5k sản phẩm từ `data/api_crawl_infor_new.json` (cột
+  `url_image`, `brand`, `catalog_category_id`, `catalog_category_name`) và link ảnh
+  bổ sung thủ công trong `data/product_url_overrides.csv`.
+
+Tạo lại các file init (chỉ dùng thư viện chuẩn Python):
+
+```bash
+python3 db/import_excel.py data/KH_1053047337.xlsx -o db/init/02_seed.sql
+python3 db/import_catalog.py data/api_crawl_infor_new.json -o db/init/03_catalog.sql
+```
+
+Nạp thêm file Excel của khách khác vào DB đang chạy:
+
+```bash
+python3 db/import_excel.py /path/to/KH_xxx.xlsx | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U mwg -d mwg_recap
+```
+
+`data/product_url_overrides.csv` (`product_code,product_name,url_image,source_url`)
+dùng cho sản phẩm không có trong file crawl; link `img.tgdd.vn/imgt/...` được tự đổi
+về ảnh gốc `cdn.tgdd.vn`.
+
+## Chạy local (không Docker)
+
+Cần PostgreSQL đã chạy các file `db/init/*.sql` và `.env` trỏ tới DB đó
+(`POSTGRES_HOST`, `POSTGRES_PORT`…):
 
 ```bash
 uv sync
 uv run python app.py
 ```
-
-Giữ `.env` hiện có. Nếu chưa có, tạo từ `.env.example` và điền `MWG_API_KEY`,
-thêm `MWG_COOKIE` nếu gateway yêu cầu. Không đưa khóa vào payload hoặc source.
-Ứng dụng kiểm tra cấu hình, catalog, taxonomy, background, font và load model
-lúc khởi động.
-Các thay đổi catalog hoặc `.env` cần khởi động lại API.
-
-- Swagger: <http://localhost:8000/api/docs>
-- ReDoc: <http://localhost:8000/api/redoc>
-- OpenAPI: <http://localhost:8000/api/openapi.json>
-- Health: `GET /api/v1/health`
-
-`POST /api/v1/recap` nhận trực tiếp một JSON array gồm **1–50 mã dạng chuỗi**:
-
-```json
-["0164779000163", "0164779000164"]
-```
-
-```bash
-curl --fail-with-body --request POST \
-  'http://localhost:8000/api/v1/recap' \
-  --header 'Content-Type: application/json' \
-  --data '["0164779000163", "0164779000164"]' \
-  --output recap_final.png
-```
-
-HTTP `200` trả trực tiếp bytes PNG với `Content-Type: image/png` và
-`Content-Disposition: inline; filename="recap_final.png"` để hiển thị ảnh.
-Trong Postman, chọn **Send** rồi xem ảnh trong response body. Response lỗi là JSON;
-không đổi đuôi file lỗi thành PNG.
-
-Mã dạng chuỗi giữ được số `0` ở đầu. Mã trùng hoặc cùng biến thể sản phẩm
-được loại trùng theo pipeline hiện có. Nếu bất kỳ mã nào không tồn tại, thiếu
-tên hoặc thuộc nhóm không hỗ trợ, API trả `422` trước khi gọi Qwen/Gen ảnh.
-
-API và CLI mặc định gọi Gen ảnh tối đa 2 request đồng thời.
-Điều chỉnh trong `.env`: `IMAGE_WORKERS=2` (1–8; đặt 1 để chạy tuần tự). CLI dùng transport
-`requests` vẫn Gen ảnh tuần tự vì dùng chung HTTP session; `curl` hỗ trợ
-chạy đồng thời. Thứ tự nhóm/nhãn được giữ nguyên, xóa nền chạy tuần tự.
-Khi lỗi, không tự retry; những request đã chạy được chờ kết thúc trong timeout,
-ảnh gốc đã trả về vẫn được lưu. Log ghi từng request ảnh,
-xóa nền cùng generation và ghép ảnh để đo tốc độ thực tế của gateway.
-
-Mỗi trang chứa tối đa 8 nhóm. Nếu có nhiều trang, API xếp toàn bộ trang theo
-chiều dọc thành **một ảnh PNG**, giữ đủ nhóm và sản phẩm. File gốc, plan và
-ảnh cuối được giữ trong `output/recap_<id>/`; thư mục này không được public
-qua API. Dọn các kết quả cũ khi không cần nữa.
-
-Background được chọn theo **số nhóm trên từng trang**, không theo số mã sản
-phẩm: 10 sản phẩm cùng một nhóm dùng ảnh 1 bục; 9 nhóm chia thành trang 8 bục
-và trang 1 bục. Tọa độ ảnh sản phẩm và nhãn của từng mẫu được cấu hình trong
-`src/imaging/background_templates.py`, theo thứ tự trái sang phải, hàng sau
-đến hàng trước. Các mẫu dùng bố cục 1, 2, 3, 2–2, 3–2, 3–3, 3–2–2 và 3–2–3.
-API kiểm tra đủ 8 file lúc khởi động; pipeline kiểm tra các mẫu cần dùng trước
-khi gọi Gen ảnh. Khi thay đổi vị trí bục trong PNG, cần chỉnh tọa độ tương ứng.
-
-Request chờ đến khi gen và ghép ảnh hoàn tất. `MWG_REQUEST_TIMEOUT_SECONDS`
-(mặc định 120 giây) áp dụng cho **từng lần gọi MWG**, không phải toàn bộ lượt
-recap. Tổng thời gian tăng theo số sản phẩm; client/proxy cần cho phép chờ
-đủ lâu. Không tự retry khi upstream lỗi hoặc timeout. Nếu client ngắt kết nối,
-lượt gen đang chạy có thể tiếp tục và lưu kết quả trong `output`.
-
-Server mặc định chạy một worker, xử lý một lượt gen tại một thời điểm;
-request gen đồng thời nhận `503` cùng `Retry-After`, health vẫn hoạt động.
-Giới hạn này thuộc từng process, không phải giới hạn chung giữa nhiều worker.
-
-| HTTP | Ý nghĩa |
-| --- | --- |
-| 422 | Input không hợp lệ hoặc mã không dùng được; xem `detail` |
-| 502 | MWG lỗi hoặc trả dữ liệu không dùng được |
-| 503 | Đang xử lý một lượt gen khác |
-| 504 | Một lần gọi MWG bị timeout |
-| 500 | Lỗi xử lý cục bộ |
-
-Mã được tổ chức theo trách nhiệm; import nội bộ dùng `from src...`:
-
-```text
-app.py                         # Khởi tạo và chạy FastAPI
-src/
-  api/
-    dependencies.py            # Cấp service cho endpoint
-    v1/router.py               # Khai báo /api/v1
-    v1/endpoints/              # Endpoint health và recap
-  catalog/                     # Tra productcode, ranking và phân nhóm
-  clients/                     # HTTP MWG, Gen ảnh và dịch Qwen
-  cli/shopping_recap.py        # Parse tham số và chạy CLI
-  core/
-    config.py                  # Settings của API
-    recap_config.py            # Cấu hình client dùng chung API/CLI
-    paths.py                   # Đường dẫn tài nguyên theo root project
-  imaging/                     # Decode, tách nền, gom cụm, bố cục và nhãn
-  prompts/products.py          # Prompt Gen ảnh và dịch sản phẩm
-  schemas/recap.py             # Kiểu input và response lỗi của API
-  services/
-    recap_pipeline.py          # Gen asset và ghép các trang recap
-    recap_service.py           # Điều phối API, preflight, giới hạn đồng thời
-  shopping_recap.py            # Entry point tương thích lệnh module cũ
-tests/
-```
-
-`api` phụ thuộc `services`; service dùng `catalog`, `clients` và `imaging`.
-API và CLI gọi chung pipeline; pipeline không phụ thuộc endpoint hay CLI.
-
-## Chạy bằng Docker Compose (1 lệnh toàn bộ dự án)
-
-Chạy toàn bộ hệ thống gồm **FastAPI (`api`)**, **PostgreSQL 16 (`postgres`)** đã tự động tạo 4 bảng (`customers`, `products`, `orders`, `order_details`) + nạp dữ liệu từ `data/KH_1053047337.xlsx`, và **Adminer (`adminer`)** bằng một lệnh tại thư mục `MWG-VideoRecap`:
-
-```bash
-docker compose up -d --build
-```
-
-Các cổng mặc định (có thể đổi trong `.env`):
-
-| Service | URL / Kết nối | Biến cấu hình |
-| --- | --- | --- |
-| FastAPI (Swagger) | <http://localhost:8000/api/docs> | `APP_PORT=8000` |
-| Adminer (DB UI) | <http://localhost:8081> | `ADMINER_PORT=8081` |
-| PostgreSQL | `localhost:5432` (`db=mwg_recap`, `user=mwg`, `pass=mwg_secret`) | `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
-
-Đăng nhập Adminer tại <http://localhost:8081>:
-- **System**: `PostgreSQL`
-- **Server**: `postgres`
-- **Username**: `mwg`
-- **Password**: `mwg_secret`
-- **Database**: `mwg_recap`
-
-Nạp thêm / cập nhật dữ liệu từ file Excel khác (idempotent):
-
-```bash
-python3 db/import_excel.py data/KH_1053047337.xlsx | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U mwg -d mwg_recap
-```
-
-Dừng toàn bộ hệ thống:
-
-```bash
-docker compose down        # giữ dữ liệu DB và output
-docker compose down -v     # xóa cả volume DB để init lại từ đầu
-```
-
-## Chạy bằng Docker (độc lập)
-
-Chạy các lệnh bên dưới tại thư mục gốc project. Máy cần Docker Engine hoặc
-Docker Desktop đang hoạt động; kiểm tra bằng `docker info`. Không cần cài
-Python hoặc uv trên máy host. Container khởi động API qua `app.py`, không
-chạy `gen_images.sh`.
-
-### 1. Chuẩn bị cấu hình và model
-
-Giữ nguyên `.env` nếu đã có. Nếu chưa có, tạo từ file mẫu:
-
-```bash
-if [ ! -f .env ]; then
-  cp .env.example .env
-fi
-```
-
-Điền các giá trị trong `.env` trước khi chạy container:
-
-| Biến | Cách dùng |
-| --- | --- |
-| `MWG_API_KEY` | Bắt buộc, API key của gateway MWG |
-| `MWG_COOKIE` | Tùy chọn, điền nếu gateway yêu cầu |
-| `MWG_REQUEST_TIMEOUT_SECONDS` | Timeout mỗi request MWG; mặc định `120` |
-| `IMAGE_WORKERS` | Số request Gen ảnh đồng thời; mặc định `2`, từ 1–8 |
-
-Với `docker run --env-file`, viết dạng `KEY=value`, không dùng `export`
-và không bọc giá trị trong dấu nháy: Docker có thể giữ dấu nháy trong giá trị.
-Ví dụ đặt `APP_NAME=MWG Video Recap`. File `.env` được truyền lúc chạy,
-không được đóng gói vào image.
-
-Build cần các tài nguyên sau:
-
-- `models/isnet-general-use.onnx` và `models/SHA256SUMS`.
-- `data/api_crawl_infor_new.json` và `data/category_labels.yaml`.
-- Đủ 8 background `background/mwg-background-recap-1.png` đến `-8.png`.
-
-Model ONNX không nằm trong Git. Trên máy mới, chuẩn bị theo
-[hướng dẫn model](models/README.md). Dockerfile kiểm tra checksum lúc build.
-Model được đóng gói sẵn và load trực tiếp khi API khởi động; không tự tải
-trọng số hoặc ghi model vào cache ở runtime. Thiếu/hỏng model sẽ làm startup
-thất bại; cần kiểm tra log thay vì chờ request Gen ảnh.
-
-### 2. Build image
-
-```bash
-docker build -t mwg-videorecap:local .
-```
-
-Bước build cần mạng để lấy base image, package hệ điều hành và dependency
-Python từ `uv.lock`. Runtime dùng CPU để xóa nền, có sẵn curl và font tiếng Việt,
-chạy bằng user UID/GID `10001`. `.env`, `.venv`, cache và output của máy host
-được loại khỏi build context.
-
-### 3. Chạy container
-
-```bash
-docker run -d \
-  --name mwg-videorecap \
-  --restart unless-stopped \
-  --env-file .env \
-  -p 8000:8000 \
-  --mount type=volume,source=mwg-recap-output,target=/app/output \
-  mwg-videorecap:local
-```
-
-Container chạy nền. Docker tự tạo named volume `mwg-recap-output` nếu chưa có;
-plan, ảnh gốc và ảnh final được giữ trong volume khi container bị xóa/tạo lại.
-Đây không phải thư mục `./output` trên host. Nếu cổng 8000 đang bận, đổi thành
-`-p 8001:8000` và dùng cổng 8001 trong các URL bên dưới.
-
-### 4. Kiểm tra và gọi API
-
-```bash
-docker logs --tail 100 -f mwg-videorecap
-```
-
-Nhấn `Ctrl+C` để ngừng theo dõi log; container vẫn chạy. Sau khi model load
-xong, kiểm tra:
-
-```bash
-docker inspect --format '{{.State.Health.Status}}' mwg-videorecap
-curl --fail http://localhost:8000/api/v1/health
-```
-
-Healthcheck có trạng thái `starting` trong lúc khởi động và chuyển sang
-`healthy` khi kiểm tra thành công. Health xác nhận ứng dụng đã sẵn sàng,
-không kiểm tra kết nối tới gateway MWG.
-
-Mở Swagger tại <http://localhost:8000/api/docs>, hoặc trong Postman:
-
-- Method: `POST`.
-- URL: `http://localhost:8000/api/v1/recap`.
-- Header: `Content-Type: application/json`.
-- Body → raw → JSON:
-
-```json
-["0164779000163", "0164779000164"]
-```
-
-Chọn **Send** để xem ảnh PNG trong response body. Request chờ đến khi hoàn tất;
-đặt timeout của Postman đủ dài. API key MWG được lấy từ môi trường container,
-không cần gửi trong body. Payload và mã lỗi dùng chung với phần
-[Chạy API](#chạy-api) ở trên.
-
-### 5. Lấy output về máy
-
-Xem các thư mục kết quả rồi copy toàn bộ output từ container:
-
-```bash
-docker exec mwg-videorecap ls /app/output
-mkdir -p output-docker
-docker cp mwg-videorecap:/app/output/. ./output-docker/
-```
-
-Ảnh final nằm trong từng thư mục `recap_<id>/`. Giữ volume
-`mwg-recap-output` khi thay container để bảo toàn các kết quả này.
-
-### 6. Dừng, khởi động lại và cập nhật
-
-Dừng hoặc chạy lại chính container hiện tại:
-
-```bash
-docker stop -t 180 mwg-videorecap
-docker start mwg-videorecap
-```
-
-Nên chờ lượt Gen đang chạy hoàn tất trước khi dừng. Đổi `.env` cần **tạo lại
-container** để nhận giá trị mới; `docker restart` không đọc lại `--env-file`.
-Đổi code, catalog, background hoặc model đóng gói cần build lại image:
-
-```bash
-docker build -t mwg-videorecap:local .
-docker stop -t 180 mwg-videorecap
-docker rm mwg-videorecap
-```
-
-Sau đó chạy lại lệnh ở bước 3 với cùng volume. Nếu chỉ đổi `.env`, bỏ qua bước
-build. Xóa container bằng lệnh trên không xóa named volume output.
-
-### Xử lý lỗi thường gặp
-
-| Hiện tượng | Cách kiểm tra |
-| --- | --- |
-| Không kết nối được Docker daemon | Mở Docker Desktop hoặc khởi động Docker Engine rồi chạy `docker info` |
-| Build báo thiếu ONNX hoặc sai checksum | Chuẩn bị đúng model theo `models/README.md`; không bỏ kiểm tra checksum |
-| ONNX báo `system error number 13` hoặc catalog báo `PermissionError` | Tài nguyên không có quyền đọc. Dockerfile cấp quyền đọc file và truy cập thư mục cho `data`, `background`, `models`; rebuild image và tạo lại container. Nếu bind mount model ngoài, kiểm tra quyền đọc của UID 10001 trên file và quyền đi qua thư mục cha |
-| Container thoát ngay hoặc `unhealthy` | Xem `docker logs --tail 100 mwg-videorecap`; kiểm tra key, model, catalog và background |
-| Tên container đã tồn tại | Dùng `docker start` cho container cũ, hoặc dừng/xóa rồi tạo lại theo bước 6 |
-| Gen trả `502`/`504` | Kiểm tra key/cookie, kết nối gateway từ môi trường Docker, timeout và log từng request |
-| Gen trả `503` | Container đang xử lý một lượt recap khác; chờ rồi gửi lại |
-
-Nếu cần model ngoài image, mount file ONNX ở chế độ read-only và đặt
-`REMBG_MODEL_PATH` trỏ tới **đường dẫn trong container**. Bảo đảm user UID 10001
-đọc được file. Giữ named volume cho output để tránh lỗi quyền ghi của bind mount.
-
-## Chạy CLI
-
-```bash
-bash gen_images.sh --productcodes 0164779000163 0164779000164
-```
-
-Có thể chạy trực tiếp bằng `uv run python -m src.cli.shopping_recap` với cùng
-tham số. Lệnh module cũ `uv run python -m src.shopping_recap` vẫn hoạt động.
 
 ## Kiểm tra
 
@@ -322,5 +219,23 @@ uv run python -m unittest discover -s tests -q
 uv run flake8 app.py src tests
 ```
 
-Tests API giả lập MWG và mô hình tách nền để kiểm tra contract, lỗi, giới hạn
-đồng thời và ảnh nhiều trang mà không phát sinh lượt gen thật.
+## Cấu trúc
+
+```text
+app.py                          # Khởi tạo FastAPI, CORS, kiểm tra ảnh/font lúc khởi động
+src/
+  api/v1/endpoints/recap.py     # GET /api/v1/recap/{customerId}
+  api/v1/endpoints/health.py    # GET /api/v1/health
+  core/config.py                # Settings đọc từ .env
+  core/paths.py                 # Đường dẫn ảnh, font, output
+  db/orders_repository.py       # Truy vấn chi tiêu, tiết kiệm, chuỗi mua nhiều nhất
+  imaging/svg_animation.py      # Dựng 4 slide SVG (CSS animation, nhúng ảnh/font)
+  imaging/gif_render.py         # Chụp 4 SVG bằng Chromium headless -> 1 GIF
+  schemas/recap.py              # Response model
+  services/intro_recap_service.py  # Ghép số liệu DB + chữ .env thành 4 slide
+background/                     # Ảnh nền, icon, logo chuỗi, font Scoutie Sans Italic (variable)
+data/                           # Excel khách mẫu, catalog JSON, link ảnh bổ sung
+db/                             # Script sinh SQL + db/init/*.sql
+tests/test_recap_api.py         # Endpoint SVG, số liệu DB, lỗi
+tests/test_recap_gif.py         # Endpoint GIF, bộ mã hóa GIF
+```
