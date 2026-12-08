@@ -46,7 +46,8 @@ def encode_segment(
             "-f", "image2pipe", "-framerate", str(fps), "-c:v", "png",
             "-i", "-",
             "-vf", "scale=out_color_matrix=bt709:out_range=tv,"
-                   "format=yuv420p",
+                   "format=yuv420p,setparams=color_primaries=bt709:"
+                   "color_trc=bt709:colorspace=bt709:range=tv",
             "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
             "-tune", "animation", "-r", str(fps),
             "-colorspace", "bt709", "-color_primaries", "bt709",

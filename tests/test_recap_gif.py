@@ -4,6 +4,7 @@
 import asyncio
 import base64
 import io
+import subprocess
 import tempfile
 import unittest
 from contextlib import AsyncExitStack
@@ -43,7 +44,6 @@ from src.services.intro_recap_service import (
 def _mp4_info(data: bytes) -> tuple[int, float, tuple[int, int, int]]:
     """(frame count, seconds, RGB of the first frame's centre pixel)."""
     import imageio_ffmpeg
-    import subprocess
 
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "v.mp4"
@@ -278,6 +278,9 @@ class Mp4EncoderTests(unittest.TestCase):
         self.assertEqual(frames, 18)
         self.assertAlmostEqual(seconds, 3.0, delta=0.1)
         # BT.709 tagging keeps colours close to the PNG source
+        probe = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", "-"],
+                               input=video, capture_output=True).stderr
+        self.assertIn(b"yuv420p(tv, bt709, progressive)", probe)
         for got, want in zip(first, (220, 30, 30)):
             self.assertLess(abs(got - want), 12)
 

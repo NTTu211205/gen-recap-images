@@ -78,7 +78,7 @@ GIF_SLIDE_SPEED = {"image_4": 1.25}
 # customer, so the GIF renderer captures them once and reuses the frames.
 GIF_STATIC_SLIDES = frozenset({"image_1", "image_4"})
 _GIF_CACHE_VERSION = "fastoctree-fs-v3"
-_MP4_CACHE_VERSION = "x264-bt709-v1"
+_MP4_CACHE_VERSION = "x264-bt709-v2"
 
 REQUIRED_ICONS = (
     "mwg_logo.png",
