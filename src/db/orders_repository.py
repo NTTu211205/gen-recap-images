@@ -1,4 +1,4 @@
-# Query customer spending, savings, and top visited chain from PostgreSQL.
+# Query customer spending, savings, the top chain and every visited chain.
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,7 +16,8 @@ WITH customer_orders AS (
            GREATEST(
                subtotal + shipping_fee - total_amount, discount_amount, 0
            ) AS savings_amount,
-           TRIM(chain_name) AS chain_name
+           TRIM(chain_name) AS chain_name,
+           order_date
     FROM orders
     WHERE customer_id = %(cid)s
       AND is_revenue_counted = TRUE
@@ -32,16 +33,29 @@ top_chain AS (
     ORDER BY visit_count DESC, COALESCE(SUM(total_amount), 0) DESC,
              chain_name ASC
     LIMIT 1
+),
+visited AS (
+    SELECT chain_name, MIN(order_date) AS first_order
+    FROM customer_orders
+    WHERE chain_name IS NOT NULL
+      AND chain_name <> ''
+    GROUP BY chain_name
 )
 SELECT
     EXISTS (
         SELECT 1 FROM customers WHERE customer_id = %(cid)s
     ) AS customer_exists,
+    (SELECT TRIM(full_name) FROM customers
+     WHERE customer_id = %(cid)s) AS customer_name,
     COUNT(*) AS order_count,
     COALESCE(SUM(total_amount), 0) AS total_spend,
     COALESCE(SUM(savings_amount), 0) AS total_discount,
     (SELECT chain_name FROM top_chain) AS top_chain_name,
-    COALESCE((SELECT visit_count FROM top_chain), 0) AS top_chain_visits
+    COALESCE((SELECT visit_count FROM top_chain), 0) AS top_chain_visits,
+    -- chains with at least one order, in the order they were first visited
+    ARRAY(
+        SELECT chain_name FROM visited ORDER BY first_order, chain_name
+    ) AS visited_chains
 FROM customer_orders
 """
 
@@ -72,6 +86,9 @@ class CustomerOrderStats:
     total_discount: Decimal
     top_chain_name: str | None = None
     top_chain_visits: int = 0
+    # chain_name of every chain with an order, by first visit
+    visited_chains: tuple[str, ...] = ()
+    customer_name: str | None = None
 
 
 def format_vnd(amount: Decimal | int | float) -> str:
@@ -159,11 +176,13 @@ class PostgresOrdersRepository:
 
         (
             customer_exists,
+            customer_name,
             order_count,
             total_spend,
             total_discount,
             top_chain_name,
             top_chain_visits,
+            visited_chains,
         ) = row
         count_val = int(order_count or 0)
         if not customer_exists and count_val == 0:
@@ -178,4 +197,10 @@ class PostgresOrdersRepository:
                 str(top_chain_name).strip() if top_chain_name else None
             ),
             top_chain_visits=int(top_chain_visits or 0),
+            visited_chains=tuple(
+                str(name).strip() for name in visited_chains or ()
+            ),
+            customer_name=(
+                str(customer_name).strip() if customer_name else None
+            ),
         )

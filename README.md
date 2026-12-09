@@ -1,16 +1,22 @@
 # MWG Video Recap
 
-API tạo bộ **recap mua sắm cuối năm** cho từng khách hàng MWG: 4 slide ảnh động
-SVG (720×1280, chỉ dùng CSS, chạy trực tiếp trong `<img src="...">`) hoặc gộp
-thành **một file GIF** lặp lại; số liệu lấy từ PostgreSQL, chữ trên slide cấu
-hình trong `.env`.
+API tạo bộ **recap cuối năm** cho từng khách hàng MWG: 5 slide ảnh động SVG
+(720×1280, chỉ dùng CSS, chạy trực tiếp trong `<img src="...">`) hoặc gộp thành
+**một file GIF** lặp lại; chữ trên slide cấu hình trong `.env`. PostgreSQL cho
+biết số đơn của khách trong năm `SUMMARY_YEAR` và chuỗi khách mua nhiều nhất.
 
-| `slide` | Nội dung | Số liệu |
+| `slide` | Nội dung | Nền |
 | --- | --- | --- |
-| `image_1` | Mở đầu "Cùng MWG nhìn lại năm qua…", giỏ hàng, sao/coin bay | — |
-| `image_2` | Lịch năm, số giao dịch, tổng chi tiêu, tiết kiệm, logo 7 chuỗi | DB |
-| `image_3` | Chuỗi cửa hàng được mua nhiều nhất + số đơn hàng | DB |
-| `image_4` | Chúc mừng năm mới, pháo hoa, hoa đào/mai, lời cảm ơn | — |
+| `image_1` | "Sổ lưu niệm": tiêu đề viết tay, 7 chuỗi MWG trong các ô ảnh nghiêng (2 ô dán băng dính), xe đẩy lăn vào, dòng "Lật trang để xem" | kem, chấm bi |
+| `image_2` | "Bản đồ hành trình": đường chấm vàng tự vẽ từ xe đẩy qua **các chuỗi khách đã mua** (mỗi chuỗi một trạm, theo thứ tự lần đầu ghé), trạm cuối là "ĐÍCH: RECAP"; vị trí xe và các trạm theo bố cục riêng cho 1–7 chuỗi (`JOURNEY_LAYOUTS`); **số đơn** của khách | xanh dương, lưới mờ |
+| `image_3` | "Sao kê mua sắm": hóa đơn in ra từ khe máy, ghi **tên khách, số đơn, chuỗi ghé nhiều, tiền tiết kiệm**; dòng "TỔNG CHI TIÊU" hiện "???" rồi đổi thành **tổng chi tiêu** | navy |
+| `image_4` | "Chuỗi cửa hàng được bạn mua nhiều nhất": ghim bản đồ rơi xuống, chứa logo **chuỗi mua nhiều nhất**, các chuỗi khác mờ xung quanh; **số lần check-in** | xanh nhạt, đường phố |
+| `image_5` | Poster Tết: dê và hoa trên nền đỏ, năm mới tách 2 dòng, lời chúc, logo MWG | đỏ / vàng / navy / kem |
+
+Thiết kế cố định 900×1600 (`viewBox`), co giãn theo `INTRO_IMAGE_SIZE`/`GIF_SIZE`;
+chữ dùng Be Vietnam Pro, Dancing Script (dòng viết tay) và Roboto Mono (hóa đơn), nhúng sẵn. Ảnh cửa
+hàng lấy từ `background/icons/store_<chuỗi>.png`, logo trong ghim từ
+`background/brands/<chuỗi>.png`: thay file cùng tên để đổi hình.
 
 ## Chạy bằng Docker Compose
 
@@ -63,7 +69,7 @@ curl --fail-with-body http://localhost:8000/api/v1/recap/1053047337
 }
 ```
 
-`images` luôn gồm `image_1` → `image_4` theo thứ tự. Mỗi slide nằm trong `data_uri`
+`images` luôn gồm `image_1` → `image_5` theo thứ tự. Mỗi slide nằm trong `data_uri`
 (`data:image/svg+xml;base64,...`), gán thẳng vào `<img src>`; cần base64 thô thì cắt
 phần sau dấu phẩy đầu tiên. Mỗi lượt cũng ghi 4 file SVG
 vào `output/` (volume `mwg-videorecap-output`); thư mục này không được public, cần
@@ -71,23 +77,21 @@ dọn định kỳ. Health: `GET /api/v1/health`.
 
 ### GIF: `GET /api/v1/recap/{customerId}/gif`
 
-Trả thẳng file `image/gif` (không phải JSON): 4 slide nối nhau rồi lặp vô hạn.
-Thời lượng từng slide theo `GIF_SLIDE_SECONDS` (mặc định `3,8,8,5`: `image_1` 3 giây,
-`image_2` và `image_3` mỗi slide 8 giây, `image_4` 5 giây, tổng 24 giây).
+Trả thẳng file `image/gif` (không phải JSON): 5 slide nối nhau rồi lặp vô hạn.
+Thời lượng từng slide theo `GIF_SLIDE_SECONDS` (mặc định `3,8,6,8,5`: `image_1` 3 giây,
+`image_2` 8 giây, `image_3` 6 giây, `image_4` 8 giây, `image_5` 5 giây, tổng 30 giây).
+Dạng cũ 4 giá trị (trước khi có slide hóa đơn) vẫn dùng được: khi đó `image_3` 6 giây.
 Mặc định 1080×1920 (Full HD 9:16), 12 khung/giây, khoảng 48 MB (có thể chỉnh
 `GIF_SIZE` / `GIF_FPS` trong `.env` nếu cần nhẹ và nhanh hơn).
 
 Tốc độ: khung hình được chụp song song bởi `GIF_WORKERS` tiến trình Chromium riêng
 (mặc định 4; nhiều tab trong cùng một Chromium dùng chung một bộ vẽ nên gần như
 không chạy song song). Các Chromium được khởi động sẵn cùng API. `image_1` và
-`image_4` chỉ lấy chữ từ `.env`, giống nhau cho mọi khách, nên được chụp một lần
-lúc khởi động (chạy ngầm, khoảng 40 giây) rồi giữ khung trong RAM; mỗi khách chỉ
-cần chụp `image_2` và `image_3`. Lần tạo đầu của một khách mất khoảng 1 phút ở
-1080×1920 (đo trên Apple M4, Docker 10 CPU), nhanh hơn khi container có nhiều CPU
-hơn (Docker Desktop → Settings → Resources → CPUs). GIF được cache
-theo nội dung trong `output/gif_cache/`: gọi lại cùng khách khi số liệu và cấu hình
-không đổi trả về ngay (khoảng 0,03 giây); số liệu DB hoặc `.env` đổi thì tự tạo GIF
-mới. Tắt bằng `GIF_CACHE=false`; dọn thư mục cache định kỳ.
+`image_5` chỉ lấy chữ từ `.env`, giống nhau cho mọi khách, nên được chụp một lần
+lúc khởi động (chạy ngầm) rồi giữ khung trong RAM; `image_2`–`image_4` có số
+liệu của khách nên được chụp theo từng request. GIF được cache theo nội dung trong
+`output/gif_cache/`: chỉ khi gọi lại cùng khách (hoặc khách có y hệt tên và số liệu)
+mới dùng lại file, trả về ngay khi `.env` không đổi; đổi chữ trong `.env` thì tự tạo GIF mới. Tắt bằng `GIF_CACHE=false`; dọn thư mục cache định kỳ.
 
 ```bash
 curl --fail -o recap.gif http://localhost:8000/api/v1/recap/1053047337/gif
@@ -98,9 +102,10 @@ curl --fail -o recap.gif http://localhost:8000/api/v1/recap/1053047337/gif
 ```
 
 GIF được chụp từ chính 4 SVG bằng Chromium headless (Playwright), nên hình giống
-hệt bản SVG. Slide chúc mừng năm mới có hiệu ứng mở màn khoảng 5,5 giây nên được
-phát nhanh 1,25 lần (`GIF_SLIDE_SPEED` trong `intro_recap_service.py`) để vừa trọn
-5 giây và giữ lại nhịp nghỉ ngắn ở cuối. GIF giới hạn 256 màu; mỗi slide dùng một
+hệt bản SVG. Hiệu ứng mở màn của mỗi slide xong trước khi hết thời lượng của nó
+(`image_1` khoảng 2,3 giây, `image_2` khoảng 4 giây, `image_3` khoảng 3,6 giây,
+`image_4` khoảng 2,5 giây),
+phần còn lại là các chuyển động lặp nhẹ. GIF giới hạn 256 màu; mỗi slide dùng một
 bảng màu `FASTOCTREE` riêng (lấy mẫu 6 khung, dithering Floyd-Steinberg, giữ nguyên
 điểm ảnh tĩnh) và chỉ lưu vùng thay đổi giữa các khung. File GIF được lưu trong
 `output/gif_cache/`.
@@ -134,43 +139,51 @@ Câu thông báo lấy từ `NO_ORDERS_MESSAGE` (`{year}` được thay bằng `
 Khi khách có đơn, response SVG có thêm `"has_orders": true, "message": null`. Mỗi process chỉ tạo một recap tại
 một thời điểm (SVG hoặc GIF); request đồng thời nhận `503`.
 
-## Cách tính số liệu
+## Điều kiện nhận slide
 
-Chỉ tính đơn `orders.is_revenue_counted = TRUE` (bỏ đơn "Đã xóa") có `order_date`
-trong năm `SUMMARY_YEAR`:
-
-- **Số giao dịch** (`image_2`): số đơn thỏa điều kiện trên. Đơn chỉ chứa quà tặng
-  0đ cũng là một đơn.
-- **Tổng chi tiêu**: `SUM(total_amount)`.
-- **Tiết kiệm**: cộng `GREATEST(subtotal + shipping_fee - total_amount,
-  discount_amount, 0)` của từng đơn.
-- **Chuỗi mua nhiều nhất** (`image_3`): chuỗi có nhiều đơn nhất, hòa thì lấy chuỗi
-  chi nhiều tiền hơn; số hiển thị là số đơn tại chuỗi đó.
-
-Các biến `SUMMARY_TRANSACTIONS`, `SUMMARY_TOTAL_SPEND`, `SUMMARY_TOTAL_SAVINGS`,
-`TOP_BRAND_DEFAULT_*` chỉ dùng khi service chạy không có DB (trong test).
+Khách phải có ít nhất một đơn `orders.is_revenue_counted = TRUE` (bỏ đơn "Đã xóa")
+có `order_date` trong năm `SUMMARY_YEAR`; nếu không, API trả `NO_ORDERS_MESSAGE`
+thay cho slide. Slide hiển thị dữ liệu của khách: số đơn và các chuỗi đã mua
+(`image_2`); tên khách (`customers.full_name`, trống thì ghi "Quý khách"), số đơn,
+chuỗi ghé nhiều, tiền tiết kiệm và tổng chi tiêu trong năm, làm tròn đến đồng
+(`image_3`); chuỗi có nhiều đơn nhất và số đơn ở chuỗi đó (`image_4`). Chuỗi không
+nhận ra được tính là Điện máy XANH. Đơn không có `chain_name` không tạo trạm.
+Tiết kiệm mỗi đơn = số lớn hơn giữa (giá niêm yết + phí giao − số tiền trả) và
+`discount_amount`, tối thiểu 0.
 
 ## Cấu hình `.env`
 
 | Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `INTRO_TITLE`, `INTRO_SUBTITLE_LINE1/2` | `Cùng MWG` / `nhìn lại năm qua bạn` / `đã mua những gì` | Chữ `image_1` |
 | `INTRO_IMAGE_SIZE` | `720x1280` | Kích thước slide (`WxH`) |
-| `INTRO_INCLUDE_STARS` | `true` | Bật/tắt sao và coin bay (`image_1`–`image_3`) |
-| `FONT_FILE` | `ScoutieSans-Italic-VariableFont_wght.ttf` | Phông chữ cho toàn bộ chữ trên slide: tên file `.ttf`/`.otf` nằm trong `background/` (chỉ tên file, không có thư mục). Font biến thiên (variable) dùng một file cho cả độ đậm 600 và 700 |
-| `FONT_SUBTITLE_FILE` | *(trống)* | File riêng cho phụ đề (độ đậm 600), dùng khi bộ font tách file Bold/SemiBold, ví dụ `DancingScript-SemiBold.ttf`. Trống thì dùng `FONT_FILE` |
-| `INTRO_INCLUDE_CART` | `true` | Bật/tắt giỏ hàng `image_1` |
-| `SUMMARY_YEAR` | `2026` | Năm trên lịch `image_2` và năm dùng để lọc đơn |
+| `SUMMARY_YEAR` | `2026` | Năm dùng để lọc đơn; `{year}` trong chữ các slide |
 | `NO_ORDERS_MESSAGE` | `Bạn không có đơn hàng nào trong năm {year}` | Câu trả về khi khách không có đơn trong `SUMMARY_YEAR` (`{year}` = `SUMMARY_YEAR`) |
-| `TOP_BRAND_TITLE_LINE1/2` | `Chuỗi cửa hàng được bạn` / `mua nhiều nhất` | Tiêu đề `image_3` |
-| `OUTRO_TITLE_LINE1`, `OUTRO_YEAR` | `Chúc mừng năm mới` / `2027` | Tiêu đề vàng `image_4` |
-| `OUTRO_THANKS_LINE1/2` | `Cảm ơn bạn đã đồng` / `hành cùng MWG` | Lời cảm ơn `image_4` |
-| `OUTRO_FOOTER_LINE1/2` | `Cùng MWG tạo ra những trải nghiệm` / `mua sắm đáng nhớ nhé !` | Dòng kết `image_4` |
+| `SCRAPBOOK_TITLE` | `Sổ lưu niệm` | Tiêu đề viết tay `image_1` |
+| `SCRAPBOOK_SUBTITLE` | `{year} của bạn` | Dòng đậm dưới tiêu đề `image_1` |
+| `SCRAPBOOK_HINT` | `Lật trang để xem / những kỷ niệm` | 2 dòng viết tay cuối `image_1`, ngăn bởi ` / `, kèm mũi tên |
+| `JOURNEY_TITLE` | `Bản đồ hành trình` | Tiêu đề `image_2` |
+| `JOURNEY_SUBTITLE` | `{year} của bạn` | Dòng 2 tiêu đề `image_2`; phần `{year}` tô vàng |
+| `JOURNEY_STATS` | `{stops} điểm dừng · {orders} lần ghé` | `{stops}` = số chuỗi khách đã mua (= số trạm), `{orders}` = số đơn của khách trong năm (`1.024`) |
+| `JOURNEY_GOAL` | `ĐÍCH: RECAP` | Nhãn vàng ở trạm cuối |
+| `STATEMENT_TITLE` | `SAO KÊ MUA SẮM / của bạn` | Tiêu đề 2 dòng của `image_3`, ngăn bởi ` / ` |
+| `STATEMENT_HINT` | `Vuốt để xem chi tiết →` | Dòng nhỏ trên mã vạch hóa đơn |
+| `STATEMENT_FOOTER` | `Cảm ơn bạn đã mua sắm cùng MWG` | Dòng cảm ơn cuối `image_3` |
+| `TOP_CHAIN_TITLE` | `Chuỗi cửa hàng được bạn mua nhiều nhất` | Tiêu đề `image_4` (tự xuống dòng, tối đa 2 dòng) |
+| `TOP_CHAIN_CHECKIN` | `{visits} lần check-in` | `{visits}` = số đơn ở chuỗi mua nhiều nhất |
+| `OUTRO_YEAR` | `2027` | Năm mới: số lớn tách 2 dòng trên nền vàng, dòng cuối tiêu đề; `{next_year}` trong chữ poster |
+| `OUTRO_HEADER` | `MWG / Tết / {next_year}` | Dòng trên cùng `image_5` (tự viết hoa) |
+| `OUTRO_ZODIAC` | `Xuân Đinh Mùi` | Góc trên phải: từ đầu ở dòng 1, phần còn lại ở dòng 2 |
+| `OUTRO_TITLE_LINE1` | `Chúc mừng năm mới` | Tiêu đề vàng trên nền navy, mỗi từ một dòng (tự thu nhỏ nếu dài) |
+| `OUTRO_THANKS` | `Cảm ơn bạn đã đồng hành cùng MWG suốt năm {year}.` | Lời cảm ơn trên nền kem (tự xuống dòng) |
+| `OUTRO_WISH` | `Cùng MWG đón một năm an khang, thịnh vượng` | Lời chúc vàng cuối cột navy (tự xuống dòng) |
+| `FONT_MEDIUM_FILE`, `FONT_SEMIBOLD_FILE`, `FONT_BLACK_FILE` | `BeVietnamPro-Medium.ttf` / `-SemiBold` / `-Black` | Phông chữ theo độ đậm 500/600/900: tên file `.ttf`/`.otf` trong `background/` (chỉ tên file). Thêm file mới cần `docker compose up -d --build` |
+| `FONT_SCRIPT_FILE` | `DancingScript-Bold.ttf` | Phông viết tay của `image_1` |
+| `FONT_MONO_FILE` | `RobotoMono-Variable.ttf` | Phông hóa đơn `image_3` (biến thiên độ đậm 100–700) |
 | `GIF_SIZE` | `1080x1920` | Kích thước GIF (`WxH`); `720x1280` hoặc `540x960` nhẹ và nhanh hơn, kém nét hơn |
 | `GIF_WORKERS` | `4` | Số tiến trình Chromium chụp song song (`1`–`8`); mỗi tiến trình tốn thêm RAM |
 | `GIF_CACHE` | `true` | Dùng lại GIF đã tạo khi slide không đổi |
 | `GIF_FPS` | `12` | Số khung/giây của GIF (`4`–`30`) |
-| `GIF_SLIDE_SECONDS` | `3,8,8,5` | Số giây hiển thị của `image_1`,`image_2`,`image_3`,`image_4` trong GIF (mỗi giá trị `1`–`10`) |
+| `GIF_SLIDE_SECONDS` | `3,8,6,8,5` | Số giây hiển thị của `image_1`…`image_5` trong GIF (mỗi giá trị `1`–`10`); 4 giá trị kiểu cũ thì `image_3` lấy 6 giây |
 | `CORS_ALLOW_ORIGINS` | *(trống)* | Danh sách origin, cách nhau bởi dấu phẩy, được gọi API từ trình duyệt. Chỉ đọc từ `.env`; để trống thì không bật CORS |
 | `POSTGRES_*`, `DATABASE_URL` | *(bắt buộc)* | Kết nối DB, chỉ đọc từ `.env` (không gán cứng trong code; thiếu hoặc không kết nối được sẽ báo lỗi). Dùng `POSTGRES_HOST=postgres` khi chạy Docker Compose, `localhost` khi chạy local |
 | `DB_CONNECT_TIMEOUT_SECONDS` | `5` | Thời gian chờ kết nối PostgreSQL (`1`–`60` giây) |
@@ -229,13 +242,13 @@ src/
   core/config.py                # Settings đọc từ .env
   core/paths.py                 # Đường dẫn ảnh, font, output
   db/orders_repository.py       # Truy vấn chi tiêu, tiết kiệm, chuỗi mua nhiều nhất
-  imaging/svg_animation.py      # Dựng 4 slide SVG (CSS animation, nhúng ảnh/font)
+  imaging/tet_slides.py         # Dựng 5 slide SVG (CSS animation, nhúng ảnh/font)
   imaging/gif_render.py         # Chụp 4 SVG bằng Chromium headless -> 1 GIF
   schemas/recap.py              # Response model
-  services/intro_recap_service.py  # Ghép số liệu DB + chữ .env thành 4 slide
-background/                     # Ảnh nền, icon, logo chuỗi, font Scoutie Sans Italic (variable)
+  services/intro_recap_service.py  # Số liệu đơn trong DB + chữ .env thành 5 slide
+background/                     # Icon, logo chuỗi, font Be Vietnam Pro, Roboto Mono (licenses/: SIL OFL)
 data/                           # Excel khách mẫu, catalog JSON, link ảnh bổ sung
 db/                             # Script sinh SQL + db/init/*.sql
-tests/test_recap_api.py         # Endpoint SVG, số liệu DB, lỗi
+tests/test_recap_api.py         # Endpoint SVG, 5 slide, cấu hình, lỗi
 tests/test_recap_gif.py         # Endpoint GIF, bộ mã hóa GIF
 ```
