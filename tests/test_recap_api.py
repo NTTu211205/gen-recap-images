@@ -29,7 +29,7 @@ from src.db.orders_repository import (
     format_vnd,
     resolve_brand_asset,
 )
-from src.imaging.minimal_slides import (
+from src.imaging.recap_slides import (
     CHAINS,
     SlideText,
     SpendingData,
@@ -416,9 +416,7 @@ class IntroRecapUnitTests(unittest.TestCase):
             build_outro_svg(**common),
         ]
         for visited in ((), ("topzone",), CHAINS):
-            svgs.append(build_network_svg(
-                **common, brands_dir=BRANDS_DIR, visited=visited,
-            ))
+            svgs.append(build_network_svg(**common, visited=visited))
         for chain in CHAINS:
             svgs.append(build_top_chain_svg(
                 **common, brands_dir=BRANDS_DIR, chain=chain,
@@ -433,23 +431,24 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertEqual(chain_key(None), "dienmayxanh")
         self.assertEqual(chain_key("Chuỗi lạ"), "dienmayxanh")
 
-    def test_cover_has_title_year_and_start_button(self):
+    def test_cover_has_outlined_year_tiles_and_scrolling_ribbon(self):
         svg = build_cover_svg(
             width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
             fonts=DEFAULT_POSTER_FONTS, text=SlideText(year="2030"),
         )
-        for text in (">Cùng MWG<", ">nhìn lại<", ">2030<", ">BẮT ĐẦU NÀO<",
-                     ">RECAP 2030<"):
+        for text in (">Cùng MWG<", ">nhìn lại<", ">2030<", ">BẮT ĐẦU NÀO<"):
             self.assertIn(text, svg)
-        # flat shapes only: the MWG logo is the one bitmap
+        # the year is an outline that draws itself
+        self.assertIn('class="t year-line"', svg)
+        self.assertIn('fill="none" stroke="#0b1a4a" stroke-width="6"', svg)
+        # 4 icon tiles, each with its navy shadow
+        self.assertEqual(svg.count('rx="30" fill="#0b1a4a"'), 4)
+        # dot grid, ribbon marquee loop, Be Vietnam Pro Black only, logo
+        self.assertIn('<pattern id="dots"', svg)
+        self.assertIn("rc-marquee", svg)
+        self.assertEqual(svg.count("data:font/ttf;base64,"), 1)
         self.assertEqual(svg.count("data:image/png;base64,"), 1)
-        # story progress: 5 tracks, the first one filled
-        self.assertEqual(svg.count('rx="3.0" fill="rgba(16,25,53,0.14)"'), 5)
-        self.assertEqual(svg.count('rx="3.0" fill="#101935"'), 1)
-        # SemiBold + Black, entrances hold their end frame, loops repeat
-        self.assertEqual(svg.count("data:font/ttf;base64,"), 2)
         self.assertIn("1 both;", svg)
-        self.assertIn("mn-nudge", svg)
 
     def test_spending_fits_long_amounts(self):
         svg = build_spending_svg(
@@ -460,36 +459,40 @@ class IntroRecapUnitTests(unittest.TestCase):
         for text in (">1.234.567<", ">1.250.000đ<", ">123.456.789.000đ<"):
             self.assertIn(text, svg)
         size = float(re.search(
-            r'font-size="([0-9.]+)" font-weight="900" fill="#ffc928"', svg,
+            r'font-size="([0-9.]+)" font-weight="900" fill="#1440b8"', svg,
         )[1])
-        self.assertLessEqual(size, 290)
+        self.assertLessEqual(size, 175)
         self.assertEqual(format_money(0), "0đ")
 
     def test_network_lights_only_the_visited_chains(self):
-        common = dict(width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
-                      brands_dir=BRANDS_DIR, fonts=DEFAULT_POSTER_FONTS)
         for visited in ((), ("ankhang",), CHAINS):
-            svg = build_network_svg(**common, visited=visited)
+            svg = build_network_svg(
+                width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+                fonts=DEFAULT_POSTER_FONTS, visited=visited,
+            )
             self.assertEqual(svg.count('class="in station lit-'),
                              len(visited))
             self.assertEqual(svg.count('class="in station dim-'),
                              6 - len(visited))
             self.assertIn(f">{len(visited)}/6<", svg)
-            # one blue ring segment and one check per visited chain; the
-            # others are grey segments and dashed cards
-            self.assertEqual(svg.count('stroke="#2f5bea" stroke-width="44"'),
+            # a yellow line per lit chain, a dashed grey one per dim chain
+            self.assertEqual(svg.count('stroke="#ffd500" stroke-width="10"'),
                              len(visited))
-            self.assertEqual(svg.count('stroke-dasharray="10 9"'),
+            self.assertEqual(svg.count('stroke-dasharray="16 12"'),
                              6 - len(visited))
-            self.assertEqual(svg.count('fill="#1f9e70"'), len(visited))
-        self.assertIn(">chuỗi MWG<", svg)
+        self.assertIn(">chuỗi<", svg)
+        self.assertIn(">MWG<", svg)
         empty = build_network_svg(
-            **common, visited=["topzone"],
+            width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+            fonts=DEFAULT_POSTER_FONTS, visited=["topzone"],
             text=SlideText(network_unit="", network_footer=""),
         )
-        self.assertNotIn("chuỗi", empty)
+        self.assertNotIn(">chuỗi<", empty)
         with self.assertRaises(ValueError):
-            build_network_svg(**common, visited=["khong-co"])
+            build_network_svg(
+                width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+                fonts=DEFAULT_POSTER_FONTS, visited=["khong-co"],
+            )
 
     def test_top_chain_shows_logo_name_and_orders(self):
         svg = build_top_chain_svg(
@@ -499,10 +502,10 @@ class IntroRecapUnitTests(unittest.TestCase):
         )
         self.assertIn(">TopZone<", svg)
         self.assertIn(">1.234 đơn hàng<", svg)
-        self.assertIn(">Chuỗi cửa hàng được bạn<", svg)
-        self.assertIn(">mua nhiều nhất<", svg)
-        self.assertIn(">#1<", svg)
-        # logo pill + brand logo
+        self.assertIn(">Chuỗi cửa hàng được bạn mua<", svg)
+        self.assertIn(">nhiều nhất<", svg)
+        self.assertIn('stroke-dasharray="12 7"', svg)
+        # logo tile + brand logo
         self.assertEqual(svg.count("data:image/png;base64,"), 2)
         with self.assertRaises(ValueError):
             build_top_chain_svg(
@@ -520,11 +523,10 @@ class IntroRecapUnitTests(unittest.TestCase):
         for text in (">Chúc mừng năm mới<", ">2031<",
                      ">Cùng MWG đón một năm an khang, thịnh vượng<"):
             self.assertIn(text, svg)
-        # flat blossoms and fireworks, no illustration bitmaps: only the
-        # two MWG logos
-        self.assertEqual(svg.count('<circle r="8" fill="#ff6b57" />'), 10)
-        self.assertIn("mn-burst", svg)
+        # 5 icon tiles, goat and logo
+        self.assertEqual(svg.count('rx="30" fill="#0b1a4a"'), 5)
         self.assertEqual(svg.count("data:image/png;base64,"), 2)
+        self.assertIn('filter="url(#goat-shadow)"', svg)
 
     def test_format_vnd_and_orders_repository(self):
         self.assertEqual(format_vnd(Decimal("0.00")), "0")

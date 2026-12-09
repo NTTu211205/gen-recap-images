@@ -5,23 +5,20 @@ API tạo bộ **recap cuối năm** cho từng khách hàng MWG: 5 slide ảnh 
 **một file GIF** lặp lại; chữ trên slide cấu hình trong `.env`. PostgreSQL cho
 biết số đơn của khách trong năm `SUMMARY_YEAR` và chuỗi khách mua nhiều nhất.
 
-Phong cách phẳng, tối giản: mảng màu và hình học (tròn, bán nguyệt, vòng cung,
-sọc), không dùng ảnh 3D. Mọi slide có 5 thanh tiến trình kiểu story, logo MWG và
-nhãn "RECAP <năm>".
-
 | `slide` | Nội dung | Nền |
 | --- | --- | --- |
-| `image_1` | Bìa: mặt trời vàng, bán nguyệt xanh, sọc; "Cùng MWG nhìn lại", năm `SUMMARY_YEAR` cỡ lớn, nút "BẮT ĐẦU NÀO →" | kem |
-| `image_2` | "Bạn đã chốt **số đơn** giao dịch năm 2026"; thẻ trắng với **tiết kiệm** (xanh lá) và **tổng chi tiêu** | xanh dương |
-| `image_3` | "Mạng lưới MWG của bạn": vòng 6 cung, mỗi **chuỗi khách đã mua** tô một cung, giữa vòng "**n**/6 chuỗi MWG"; lưới 6 logo chuỗi, chuỗi đã mua có dấu tích, chuỗi chưa mua xám viền nét đứt | kem |
-| `image_4` | "Chuỗi cửa hàng được bạn mua nhiều nhất": **logo** trên thẻ trắng giữa vòng sáng, huy hiệu "#1", **tên chuỗi** và **số đơn** ở chuỗi đó | vàng |
-| `image_5` | Chúc Tết: cành hoa mai và pháo hoa vẽ phẳng, "Chúc mừng năm mới", "2027", lời chúc, logo MWG | xanh đen |
+| `image_1` | Bìa "Cùng MWG nhìn lại": năm `SUMMARY_YEAR` viền nét tự vẽ, 4 ô icon nghiêng (hóa đơn, voucher, giỏ hàng, quà), dải ruy băng "BẮT ĐẦU NÀO ★" chạy liên tục | vàng, chấm bi |
+| `image_2` | "Bạn đã chốt **số đơn** giao dịch năm 2026"; xe đẩy trên dốc navy; thẻ **tiết kiệm** (xanh lá) và **tổng chi tiêu** (đỏ) | vàng / navy |
+| `image_3` | "Mạng lưới MWG của bạn": 6 chuỗi quanh logo MWG (Thế Giới Di Động, Điện máy XANH, Bách hóa XANH, TopZone, AVAKids, Nhà thuốc An Khang); **chuỗi khách đã mua** sáng màu, viền vàng, nối bằng đường vàng, có dấu tích; chuỗi chưa mua xám, nối nét đứt; "**n**/6 chuỗi MWG" | navy |
+| `image_4` | "Chuỗi cửa hàng được bạn mua nhiều nhất": số "#1" viền vàng tự vẽ, **logo** trên thẻ viền nét đứt, **tên chuỗi** và **số đơn** ở chuỗi đó | navy, chấm bi |
+| `image_5` | Chúc Tết: dê và hoa, 5 ô icon (quà, tim, đồng tiền, ngôi sao, voucher), khung "Chúc mừng năm mới 2027" | xanh dương, chấm bi |
 
 Thiết kế cố định 900×1600 (`viewBox`), co giãn theo `INTRO_IMAGE_SIZE`/`GIF_SIZE`;
-chữ dùng Be Vietnam Pro (SemiBold, Black; Medium cho lời chúc), nhúng sẵn. Logo
-chuỗi (`image_3`, `image_4`) lấy từ `background/brands/<chuỗi>.png`: thay file
-cùng tên để đổi hình. Mọi hình trang trí là vector vẽ trong code
-(`src/imaging/minimal_slides.py`).
+chữ dùng Be Vietnam Pro Black, nhúng sẵn. Ảnh cửa hàng (`image_3`) lấy từ
+`background/icons/store_<chuỗi>.png`, logo chuỗi (`image_4`) từ
+`background/brands/<chuỗi>.png`: thay file cùng tên để đổi hình. Các icon trong
+ô (hóa đơn, voucher, giỏ hàng, quà, tim, đồng tiền, ngôi sao, heo đất, ví) là
+vector vẽ trong code.
 
 ## Chạy bằng Docker Compose
 
@@ -239,8 +236,7 @@ src/
   core/config.py                # Settings đọc từ .env
   core/paths.py                 # Đường dẫn ảnh, font, output
   db/orders_repository.py       # Truy vấn chi tiêu, tiết kiệm, chuỗi mua nhiều nhất
-  imaging/minimal_slides.py     # Dựng 5 slide SVG phong cách phẳng (đang dùng)
-  imaging/recap_slides.py       # Bộ vàng/navy trước đó + helper dùng chung
+  imaging/recap_slides.py       # Dựng 5 slide SVG (CSS animation, nhúng ảnh/font)
   imaging/gif_render.py         # Chụp 5 SVG bằng Chromium headless -> 1 GIF
   schemas/recap.py              # Response model
   services/intro_recap_service.py  # Số liệu đơn trong DB + chữ .env thành 5 slide
