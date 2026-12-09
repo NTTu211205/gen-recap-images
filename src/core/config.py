@@ -8,6 +8,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core import paths
 
+# GIF seconds of image_3 when GIF_SLIDE_SECONDS lists only 4 (older form)
+RECEIPT_DEFAULT_SECONDS = 6.0
 # A .ttf/.otf file name inside background/ (no folders, so no "../").
 _FONT_FILE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_. -]*\.(ttf|otf|TTF|OTF)$"
 
@@ -23,36 +25,13 @@ class Settings(BaseSettings):
     APP_DEBUG: bool = False
     # Comma-separated browser origins, set in .env only; empty = no CORS.
     CORS_ALLOW_ORIGINS: str = ""
-    # Intro slide (image_1)
-    INTRO_TITLE: str = Field(default="Cùng MWG", max_length=60)
-    INTRO_SUBTITLE_LINE1: str = Field(
-        default="nhìn lại năm qua bạn", max_length=80,
-    )
-    INTRO_SUBTITLE_LINE2: str = Field(
-        default="đã mua những gì", max_length=80,
-    )
+    # Size of the 5 SVG slides (designed on a 900x1600 canvas)
     INTRO_IMAGE_SIZE: str = Field(
         default="720x1280",
         pattern=r"^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$",
     )
-    INTRO_INCLUDE_STARS: bool = True
-    INTRO_INCLUDE_CART: bool = True
-
-    # Font for all slide text: a .ttf/.otf file in background/.
-    FONT_FILE: str = Field(
-        default=paths.DEFAULT_FONT_FILE, pattern=_FONT_FILE_PATTERN,
-    )
-    # Optional separate file for subtitles (weight 600), for families that
-    # ship Bold/SemiBold as separate files; empty = use FONT_FILE.
-    FONT_SUBTITLE_FILE: str = Field(
-        default="", pattern=rf"^$|{_FONT_FILE_PATTERN}",
-    )
-
-    # Spending summary slide (image_2); live values come from the DB
+    # Year the recap covers (orders are counted in it) and the new year
     SUMMARY_YEAR: str = Field(default="2026", max_length=16)
-    SUMMARY_TRANSACTIONS: str = Field(default="30", max_length=32)
-    SUMMARY_TOTAL_SPEND: str = Field(default="20.000.000", max_length=40)
-    SUMMARY_TOTAL_SAVINGS: str = Field(default="20000", max_length=40)
     # Returned instead of slides when the customer has no counted order in
     # SUMMARY_YEAR; "{year}" is replaced with SUMMARY_YEAR.
     NO_ORDERS_MESSAGE: str = Field(
@@ -60,33 +39,55 @@ class Settings(BaseSettings):
         min_length=1, max_length=200,
     )
 
-    # Top chain slide (image_3)
-    TOP_BRAND_TITLE_LINE1: str = Field(
-        default="Chuỗi cửa hàng được bạn", max_length=80,
+    # Slide copy. "{year}" = SUMMARY_YEAR, "{next_year}" = OUTRO_YEAR;
+    # " / " splits a title into two lines.
+    # image_1 cover: title and the scrolling ribbon label
+    COVER_TITLE: str = Field(default="Cùng MWG / nhìn lại", max_length=40)
+    COVER_RIBBON: str = Field(default="BẮT ĐẦU NÀO", max_length=24)
+    # image_2: "<ORDERS_TITLE> <order count> <ORDERS_SUBTITLE>", then the
+    # savings and total spend cards
+    ORDERS_TITLE: str = Field(default="Bạn đã chốt", max_length=30)
+    ORDERS_SUBTITLE: str = Field(
+        default="giao dịch năm {year}", max_length=30,
     )
-    TOP_BRAND_TITLE_LINE2: str = Field(
-        default="mua nhiều nhất", max_length=80,
+    SAVINGS_LABEL: str = Field(default="TIẾT KIỆM", max_length=24)
+    SPEND_LABEL: str = Field(default="TỔNG CHI TIÊU", max_length=24)
+    # image_3: chains the customer bought at, "<n>/6 <NETWORK_UNIT>" and a
+    # line under it (both may be empty)
+    NETWORK_TITLE: str = Field(
+        default="Mạng lưới MWG / của bạn", max_length=40,
     )
-    TOP_BRAND_DEFAULT_CHAIN: str = Field(
-        default="Điện Máy Xanh", max_length=80,
+    NETWORK_UNIT: str = Field(default="chuỗi", max_length=12)
+    NETWORK_FOOTER: str = Field(default="MWG", max_length=20)
+    # image_4: the most bought chain; "{orders}" = its orders
+    TOP_CHAIN_TITLE: str = Field(
+        default="Chuỗi cửa hàng được bạn mua nhiều nhất", max_length=60,
     )
-    TOP_BRAND_DEFAULT_VISITS: int = Field(default=12, ge=0, le=100000)
+    TOP_CHAIN_ORDERS: str = Field(
+        default="{orders} đơn hàng", max_length=30,
+    )
+    # image_5: greeting box "<OUTRO_TITLE> / <OUTRO_YEAR> / <OUTRO_WISH>"
+    OUTRO_YEAR: str = Field(default="2027", max_length=8)
+    OUTRO_TITLE: str = Field(default="Chúc mừng năm mới", max_length=30)
+    OUTRO_WISH: str = Field(
+        default="Cùng MWG đón một năm an khang, thịnh vượng", max_length=60,
+    )
 
-    # Outro slide (image_4 - Happy New Year)
-    OUTRO_TITLE_LINE1: str = Field(default="Chúc mừng năm mới", max_length=80)
-    OUTRO_YEAR: str = Field(default="2027", max_length=16)
-    OUTRO_THANKS_LINE1: str = Field(
-        default="Cảm ơn bạn đã đồng", max_length=80,
+    # Slide fonts, one .ttf/.otf file each inside background/
+    FONT_MEDIUM_FILE: str = Field(
+        default=paths.DEFAULT_FONT_FILES["FONT_MEDIUM_FILE"],
+        pattern=_FONT_FILE_PATTERN,
     )
-    OUTRO_THANKS_LINE2: str = Field(default="hành cùng MWG", max_length=80)
-    OUTRO_FOOTER_LINE1: str = Field(
-        default="Cùng MWG tạo ra những trải nghiệm", max_length=100,
+    FONT_SEMIBOLD_FILE: str = Field(
+        default=paths.DEFAULT_FONT_FILES["FONT_SEMIBOLD_FILE"],
+        pattern=_FONT_FILE_PATTERN,
     )
-    OUTRO_FOOTER_LINE2: str = Field(
-        default="mua sắm đáng nhớ nhé !", max_length=100,
+    FONT_BLACK_FILE: str = Field(
+        default=paths.DEFAULT_FONT_FILES["FONT_BLACK_FILE"],
+        pattern=_FONT_FILE_PATTERN,
     )
 
-    # GET /recap/{id}/gif: the 4 slides in one looping GIF
+    # GET /recap/{id}/gif: the 5 slides in one looping GIF
     GIF_SIZE: str = Field(
         default="1080x1920", pattern=r"^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$",
     )
@@ -95,10 +96,12 @@ class Settings(BaseSettings):
     # Reuse output/gif_cache/<hash>.gif when slides and settings are unchanged
     GIF_CACHE: bool = True
     GIF_FPS: int = Field(default=12, ge=4, le=30)
-    # Seconds each slide shows, in order image_1..image_4 (1-10 each)
+    # Seconds each slide shows, in order image_1..image_5 (1-10 each). The
+    # older 4-value form still works: image_3 then gets
+    # RECEIPT_DEFAULT_SECONDS.
     GIF_SLIDE_SECONDS: str = Field(
-        default="3,8,8,5",
-        pattern=r"^\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?){3}\s*$",
+        default="4,6,7,6,5",
+        pattern=r"^\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?){3,4}\s*$",
     )
 
     # PostgreSQL connection settings (required via .env; no hardcoded defaults)
@@ -112,14 +115,12 @@ class Settings(BaseSettings):
 
     OUTPUT_DIR: Path = paths.OUTPUT_DIR
 
-    def font_paths(self) -> tuple[Path, Path]:
-        """(title font, subtitle font) resolved inside background/."""
-        title = paths.BACKGROUND_DIR / self.FONT_FILE.strip()
-        subtitle_name = self.FONT_SUBTITLE_FILE.strip()
-        subtitle = (
-            paths.BACKGROUND_DIR / subtitle_name if subtitle_name else title
-        )
-        return title, subtitle
+    def font_paths(self) -> dict[str, Path]:
+        """Slide font files keyed by their .env name, inside background/."""
+        return {
+            name: paths.BACKGROUND_DIR / getattr(self, name).strip()
+            for name in paths.DEFAULT_FONT_FILES
+        }
 
     def gif_slide_seconds(self) -> tuple[float, ...]:
         values = tuple(
@@ -127,6 +128,8 @@ class Settings(BaseSettings):
         )
         if not all(1.0 <= value <= 10.0 for value in values):
             raise ValueError("GIF_SLIDE_SECONDS values must be 1-10 seconds")
+        if len(values) == 4:
+            values = values[:2] + (RECEIPT_DEFAULT_SECONDS,) + values[2:]
         return values
 
     def cors_allow_origins_list(self) -> list[str]:
