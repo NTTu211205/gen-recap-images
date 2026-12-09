@@ -8,9 +8,10 @@ BACKGROUND_DIR = PROJECT_DIR / "background"
 INTRO_BACKGROUND_PATH = BACKGROUND_DIR / "intro_background.png"
 INTRO_ICONS_DIR = BACKGROUND_DIR / "icons"
 BRANDS_DIR = BACKGROUND_DIR / "brands"
-# Default slide font (override with FONT_FILE in .env): Scoutie Sans Italic,
-# variable weight 200-800, so titles (700) and subtitles (600) share a file.
-DEFAULT_FONT_FILE = "ScoutieSans-Italic-VariableFont_wght.ttf"
+# Default slide font (override with FONT_FILE in .env): Baloo 2 variable
+# font (weights 400-800) with full Vietnamese diacritics, matching the
+# rounded bold style of the 5 recap slides.
+DEFAULT_FONT_FILE = "Baloo2-VariableFont_wght.ttf"
 RECAP_FONT_PATH = BACKGROUND_DIR / DEFAULT_FONT_FILE
 TITLE_FONT_PATH = RECAP_FONT_PATH
 SUBTITLE_FONT_PATH = RECAP_FONT_PATH

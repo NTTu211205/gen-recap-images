@@ -1,7 +1,7 @@
 [project]
 name = "mwg-videorecap"
 version = "0.1.0"
-description = "MWG year-in-review recap: 4 animated SVG slides per customer"
+description = "MWG year-in-review recap: 5 animated SVG slides per customer"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

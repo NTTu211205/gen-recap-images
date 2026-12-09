@@ -1,4 +1,4 @@
-# Verify GET /api/v1/recap/{customerId}: 4 SVG slides, DB metrics, errors.
+# Verify GET /api/v1/recap/{customerId}: 5 SVG slides, DB metrics, errors.
 
 import asyncio
 import base64
@@ -39,6 +39,7 @@ from src.imaging.svg_animation import (
     TOP_BRAND_COUNT_DURATION_S,
     _build_countup_steps,
     build_intro_svg,
+    build_journey_svg,
     build_outro_svg,
     build_summary_svg,
     build_top_brand_svg,
@@ -95,6 +96,15 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
                     is_animated=True,
                     frames=1,
                 ),
+                RecapSlideResult(
+                    slide="image_5",
+                    image_base64=self.b64,
+                    mime_type="image/svg+xml",
+                    data_uri=f"data:image/svg+xml;base64,{self.b64}",
+                    output_path=self.output_dir / "image_5.svg",
+                    is_animated=True,
+                    frames=1,
+                ),
             ],
         )
         self.service = MagicMock(spec=IntroRecapService)
@@ -107,17 +117,17 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
             transport=ASGITransport(app=app), base_url="http://test",
         ))
 
-    async def test_get_recap_returns_four_svg_base64_slides(self):
+    async def test_get_recap_returns_five_svg_base64_slides(self):
         response = await self.client.get("/api/v1/recap/1053047337")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["cache-control"], "no-store")
         body = response.json()
         self.assertEqual(body["customer_id"], "1053047337")
-        self.assertEqual(body["total_images"], 4)
-        self.assertEqual(len(body["images"]), 4)
+        self.assertEqual(body["total_images"], 5)
+        self.assertEqual(len(body["images"]), 5)
         self.assertEqual(
             [item["slide"] for item in body["images"]],
-            ["image_1", "image_2", "image_3", "image_4"],
+            ["image_1", "image_2", "image_3", "image_4", "image_5"],
         )
         for item in body["images"]:
             self.assertEqual(item["mime_type"], "image/svg+xml")
@@ -362,7 +372,7 @@ class IntroRecapUnitTests(unittest.TestCase):
             "postgresql://direct:pw@remote:5432/prod",
         )
 
-    def test_generate_uses_db_spend_and_discount_for_summary_slide(self):
+    def test_generate_uses_db_metrics_for_all_five_slides(self):
         orders_repo = MagicMock(spec=PostgresOrdersRepository)
         orders_repo.get_customer_spending.return_value = CustomerOrderStats(
             customer_id=1053047337,
@@ -371,9 +381,12 @@ class IntroRecapUnitTests(unittest.TestCase):
             total_discount=Decimal("500.00"),
             top_chain_name="Điện Máy Xanh",
             top_chain_visits=12,
+            visited_chains=(
+                "thegioididong", "dienmayxanh", "bachhoaxanh", "ankhang",
+            ),
+            top_chain_categories=("smartphone", "monitor", "gift_box"),
         )
         with tempfile.TemporaryDirectory() as tmp_dir:
-            # Default SVG mode: fast, pure CSS, image_1/2/4/5
             svg_svc = IntroRecapService(
                 background_path=INTRO_BACKGROUND_PATH,
                 icons_dir=INTRO_ICONS_DIR,
@@ -386,60 +399,46 @@ class IntroRecapUnitTests(unittest.TestCase):
             svg_result = svg_svc.generate("1053047337")
         self.assertEqual(
             [img.slide for img in svg_result.images],
-            ["image_1", "image_2", "image_3", "image_4"],
+            ["image_1", "image_2", "image_3", "image_4", "image_5"],
         )
         for img in svg_result.images:
             self.assertEqual(img.mime_type, "image/svg+xml")
-        svg_1_text = base64.b64decode(
-            svg_result.images[0].image_base64
-        ).decode("utf-8")
-        svg_2_text = base64.b64decode(
-            svg_result.images[1].image_base64
-        ).decode("utf-8")
-        svg_4_text = base64.b64decode(  # top chain, now image_3
-            svg_result.images[2].image_base64
-        ).decode("utf-8")
-        svg_5_text = base64.b64decode(  # outro, now image_4
-            svg_result.images[3].image_base64
-        ).decode("utf-8")
-        all_svg = "".join(
+        svg_texts = [
             base64.b64decode(img.image_base64).decode("utf-8")
             for img in svg_result.images
-        )
-        self.assertNotIn("products-showcase", all_svg)
-        self.assertIn("<svg", svg_1_text)
-        self.assertIn("droplets-wave", svg_1_text)
-        self.assertIn("infinite", svg_1_text)
-        self.assertNotIn("<script", svg_1_text)
-        self.assertIn("45.327.150", svg_2_text)
-        self.assertIn(">500<", svg_2_text)
-        self.assertIn(">VNĐ</tspan>", svg_2_text)
-        self.assertIn(" 24 </tspan>giao dịch", svg_2_text)
-        self.assertNotIn(" 30 </tspan>", svg_2_text)
+        ]
+        svg_1, svg_2, svg_3, svg_4, svg_5 = svg_texts
+        for text in svg_texts:
+            self.assertIn("<svg", text)
+            self.assertNotIn("<script", text)
+
+        self.assertIn("MWG RECAP", svg_1)
+        self.assertIn("Cùng nhìn lại", svg_1)
+        self.assertIn("Chạm để bắt đầu", svg_1)
+
+        self.assertIn("3 lá bài", svg_2)
+        self.assertIn("45.327.150đ", svg_2)
+        self.assertIn("500đ", svg_2)
+        self.assertIn(">24<", svg_2)
         orders_repo.get_customer_spending.assert_called_with(
             "1053047337", year=2026,
         )
-        self.assertIn("1 forwards", svg_2_text)
-        self.assertIn("brand-bob", svg_2_text)
-        self.assertNotIn("<script", svg_2_text)
-        self.assertIn("Chuỗi cửa hàng được bạn", svg_4_text)
-        self.assertIn("mua nhiều nhất", svg_4_text)
-        self.assertIn('data-brand="Điện máy XANH"', svg_4_text)
-        self.assertIn(">12<", svg_4_text)
-        self.assertIn("đơn hàng", svg_4_text)
-        self.assertNotIn("<script", svg_4_text)
-        self.assertIn("Chúc mừng năm mới", svg_5_text)
-        self.assertIn("2027", svg_5_text)
-        self.assertIn("happy-new-year-img", svg_5_text)
-        self.assertIn("hero-float", svg_5_text)
-        self.assertIn("grand-firework", svg_5_text)
-        self.assertIn("reveal-up", svg_5_text)
-        self.assertIn("type-pop", svg_5_text)
-        self.assertIn("fireworks-layer", svg_5_text)
-        self.assertIn("petal-mai", svg_5_text)
-        self.assertIn("petal-dao", svg_5_text)
-        self.assertNotIn("stars-layer", svg_5_text)
-        self.assertNotIn("<script", svg_5_text)
+
+        self.assertIn("Chuyến xe mua sắm", svg_3)
+        self.assertIn("4/7 chuỗi", svg_3)
+        self.assertIn('data-chain="dienmayxanh" data-visited="true"', svg_3)
+        self.assertIn('data-chain="topzone" data-visited="false"', svg_3)
+
+        self.assertIn("Chuỗi cửa hàng được bạn", svg_4)
+        self.assertIn("mua nhiều nhất", svg_4)
+        self.assertIn('data-brand="Điện máy XANH"', svg_4)
+        self.assertIn(">12<", svg_4)
+        self.assertIn('data-category="smartphone" data-active="true"', svg_4)
+        self.assertIn('data-category="laptop" data-active="false"', svg_4)
+
+        self.assertIn("Chúc mừng", svg_5)
+        self.assertIn("năm mới 2027", svg_5)
+        self.assertIn("happy-new-year-img", svg_5)
 
     def test_build_svg_slides_embed_assets_and_animations(self):
         svg1 = build_intro_svg(
@@ -450,11 +449,9 @@ class IntroRecapUnitTests(unittest.TestCase):
             title_font_path=TITLE_FONT_PATH,
             subtitle_font_path=SUBTITLE_FONT_PATH,
         )
-        self.assertIn("Cùng MWG", svg1)
+        self.assertIn("MWG RECAP", svg1)
         self.assertIn("data:font/ttf;base64,", svg1)
-        self.assertIn("star-rise-0", svg1)
-        self.assertIn("icon-swap-show", svg1)
-        self.assertIn("icon-swap-hide", svg1)
+        self.assertIn("float-a", svg1)
 
         svg2 = build_summary_svg(
             width=720,
@@ -467,14 +464,21 @@ class IntroRecapUnitTests(unittest.TestCase):
             total_spend="45.327.150",
             total_savings="500",
         )
-        self.assertIn("45.327.150", svg2)
-        self.assertIn(">500<", svg2)
-        self.assertIn(">VNĐ</tspan>", svg2)
+        self.assertIn("45.327.150đ", svg2)
+        self.assertIn("500đ", svg2)
         self.assertIn('id="spend-val"', svg2)
         self.assertIn('id="save-val"', svg2)
-        self.assertIn("count-land", svg2)
-        self.assertIn("brand-bob", svg2)
-        self.assertIn("icon-swap-show", svg2)
+
+        svg3 = build_journey_svg(
+            width=720,
+            height=1280,
+            icons_dir=INTRO_ICONS_DIR,
+            title_font_path=TITLE_FONT_PATH,
+            subtitle_font_path=SUBTITLE_FONT_PATH,
+            visited_chains=("thegioididong", "dienmayxanh"),
+        )
+        self.assertIn("2/7 chuỗi", svg3)
+        self.assertIn("dash-flow", svg3)
 
         svg4 = build_top_brand_svg(
             width=720,
@@ -484,16 +488,15 @@ class IntroRecapUnitTests(unittest.TestCase):
             brands_dir=BRANDS_DIR,
             title_font_path=TITLE_FONT_PATH,
             subtitle_font_path=SUBTITLE_FONT_PATH,
-            brand_filename="store_thegioididong.png",
+            brand_filename="thegioididong.png",
             brand_label="Thế Giới Di Động",
             visit_count=8,
+            active_categories=("smartphone", "headphones"),
         )
         self.assertIn("Chuỗi cửa hàng được bạn", svg4)
-        self.assertIn("mua nhiều nhất", svg4)
         self.assertIn('data-brand="Thế Giới Di Động"', svg4)
         self.assertIn(">8<", svg4)
-        self.assertNotIn("VNĐ", svg4)
-        self.assertIn("icon-swap-show", svg4)
+        self.assertIn('data-category="headphones" data-active="true"', svg4)
 
         svg5 = build_outro_svg(
             width=720,
@@ -503,24 +506,20 @@ class IntroRecapUnitTests(unittest.TestCase):
             title_font_path=TITLE_FONT_PATH,
             subtitle_font_path=SUBTITLE_FONT_PATH,
         )
-        self.assertIn("Chúc mừng năm mới", svg5)
-        self.assertIn("2027", svg5)
-        self.assertIn("hành cùng MWG", svg5)
+        self.assertIn("Chúc mừng", svg5)
+        self.assertIn("năm mới 2027", svg5)
         self.assertIn("happy-new-year-img", svg5)
-        self.assertIn("fireworks-layer", svg5)
-        self.assertIn("petals-back-layer", svg5)
-        self.assertNotIn("stars-layer", svg5)
 
-    def test_slides_use_scoutie_sans_embedded_once(self):
+    def test_slides_use_baloo2_embedded_once(self):
         self.assertEqual(TITLE_FONT_PATH.name,
-                         "ScoutieSans-Italic-VariableFont_wght.ttf")
+                         "Baloo2-VariableFont_wght.ttf")
         svg = build_top_brand_svg(
             width=720, height=1280,
             background_path=INTRO_BACKGROUND_PATH,
             icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
             title_font_path=TITLE_FONT_PATH,
             subtitle_font_path=SUBTITLE_FONT_PATH,
-            brand_filename="store_dienmayxanh.png",
+            brand_filename="dienmayxanh.png",
             brand_label="Điện máy XANH", visit_count=5,
         )
         self.assertEqual(svg.count("data:font/ttf;base64,"), 1)

@@ -24,12 +24,15 @@ class Settings(BaseSettings):
     # Comma-separated browser origins, set in .env only; empty = no CORS.
     CORS_ALLOW_ORIGINS: str = ""
     # Intro slide (image_1)
-    INTRO_TITLE: str = Field(default="Cùng MWG", max_length=60)
+    INTRO_TITLE: str = Field(default="MWG RECAP", max_length=60)
     INTRO_SUBTITLE_LINE1: str = Field(
-        default="nhìn lại năm qua bạn", max_length=80,
+        default="Cùng nhìn lại", max_length=80,
     )
     INTRO_SUBTITLE_LINE2: str = Field(
-        default="đã mua những gì", max_length=80,
+        default="năm {year} nhé!", max_length=80,
+    )
+    INTRO_CTA_TEXT: str = Field(
+        default="Chạm để bắt đầu →", max_length=60,
     )
     INTRO_IMAGE_SIZE: str = Field(
         default="720x1280",
@@ -52,7 +55,7 @@ class Settings(BaseSettings):
     SUMMARY_YEAR: str = Field(default="2026", max_length=16)
     SUMMARY_TRANSACTIONS: str = Field(default="30", max_length=32)
     SUMMARY_TOTAL_SPEND: str = Field(default="20.000.000", max_length=40)
-    SUMMARY_TOTAL_SAVINGS: str = Field(default="20000", max_length=40)
+    SUMMARY_TOTAL_SAVINGS: str = Field(default="20.000", max_length=40)
     # Returned instead of slides when the customer has no counted order in
     # SUMMARY_YEAR; "{year}" is replaced with SUMMARY_YEAR.
     NO_ORDERS_MESSAGE: str = Field(
@@ -60,7 +63,15 @@ class Settings(BaseSettings):
         min_length=1, max_length=200,
     )
 
-    # Top chain slide (image_3)
+    # Shopping journey slide (image_3 - 7 MWG chains road map)
+    JOURNEY_TITLE_LINE1: str = Field(
+        default="Chuyến xe mua sắm", max_length=80,
+    )
+    JOURNEY_TITLE_LINE2: str = Field(
+        default="đi qua những đâu?", max_length=80,
+    )
+
+    # Top chain slide (image_4 - Bento grid)
     TOP_BRAND_TITLE_LINE1: str = Field(
         default="Chuỗi cửa hàng được bạn", max_length=80,
     )
@@ -72,21 +83,18 @@ class Settings(BaseSettings):
     )
     TOP_BRAND_DEFAULT_VISITS: int = Field(default=12, ge=0, le=100000)
 
-    # Outro slide (image_4 - Happy New Year)
-    OUTRO_TITLE_LINE1: str = Field(default="Chúc mừng năm mới", max_length=80)
+    # Outro slide (image_5 - Happy New Year)
+    OUTRO_TITLE_LINE1: str = Field(default="Chúc mừng", max_length=80)
+    OUTRO_TITLE_LINE2: str = Field(default="năm mới {year}", max_length=80)
     OUTRO_YEAR: str = Field(default="2027", max_length=16)
     OUTRO_THANKS_LINE1: str = Field(
-        default="Cảm ơn bạn đã đồng", max_length=80,
+        default="Cùng MWG đón một năm an khang, thịnh vượng", max_length=120,
     )
-    OUTRO_THANKS_LINE2: str = Field(default="hành cùng MWG", max_length=80)
-    OUTRO_FOOTER_LINE1: str = Field(
-        default="Cùng MWG tạo ra những trải nghiệm", max_length=100,
-    )
-    OUTRO_FOOTER_LINE2: str = Field(
-        default="mua sắm đáng nhớ nhé !", max_length=100,
-    )
+    OUTRO_THANKS_LINE2: str = Field(default="", max_length=80)
+    OUTRO_FOOTER_LINE1: str = Field(default="", max_length=100)
+    OUTRO_FOOTER_LINE2: str = Field(default="", max_length=100)
 
-    # GET /recap/{id}/gif: the 4 slides in one looping GIF
+    # GET /recap/{id}/gif: the 5 slides in one looping GIF
     GIF_SIZE: str = Field(
         default="1080x1920", pattern=r"^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$",
     )
@@ -95,10 +103,10 @@ class Settings(BaseSettings):
     # Reuse output/gif_cache/<hash>.gif when slides and settings are unchanged
     GIF_CACHE: bool = True
     GIF_FPS: int = Field(default=12, ge=4, le=30)
-    # Seconds each slide shows, in order image_1..image_4 (1-10 each)
+    # Seconds each slide shows, in order image_1..image_5 (1-10 each)
     GIF_SLIDE_SECONDS: str = Field(
-        default="3,8,8,5",
-        pattern=r"^\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?){3}\s*$",
+        default="3,5,5,5,4",
+        pattern=r"^\s*\d+(\.\d+)?(\s*,\s*\d+(\.\d+)?){4}\s*$",
     )
 
     # PostgreSQL connection settings (required via .env; no hardcoded defaults)

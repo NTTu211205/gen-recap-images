@@ -31,7 +31,7 @@ from src.imaging.gif_render import (
     GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif, plan_chunks,
 )
 from src.services.intro_recap_service import (
-    GIF_SLIDE_SPEED, GifRecapResult, IntroRecapService, NoOrdersInYearError,
+    GifRecapResult, IntroRecapService, NoOrdersInYearError,
 )
 
 
@@ -303,12 +303,14 @@ class GifServiceTests(unittest.TestCase):
             self.assertTrue(service._capacity.acquire(blocking=False))
         renderer.render.assert_not_called()
 
-    def test_generate_gif_sends_four_slides_and_speeds_up_outro(self):
+    def test_generate_gif_sends_five_slides_with_static_reuse(self):
         repo = MagicMock(spec=PostgresOrdersRepository)
         repo.get_customer_spending.return_value = CustomerOrderStats(
             customer_id=1053047337, order_count=5,
             total_spend=Decimal("26963000"), total_discount=Decimal("1000"),
             top_chain_name="Thế Giới Di Động", top_chain_visits=5,
+            visited_chains=("thegioididong", "dienmayxanh"),
+            top_chain_categories=("smartphone", "gift_box"),
         )
         renderer = MagicMock(spec=SvgGifRenderer)
         renderer.render.return_value = b"GIF89a-fake"
@@ -325,15 +327,17 @@ class GifServiceTests(unittest.TestCase):
             self.assertEqual(result.output_path.read_bytes(), b"GIF89a-fake")
         self.assertEqual(result.gif, b"GIF89a-fake")
         slides = renderer.render.call_args.args[0]
-        self.assertEqual(len(slides), 4)
+        self.assertEqual(len(slides), 5)
         self.assertTrue(all(isinstance(s, GifSlide) for s in slides))
         self.assertEqual([s.speed for s in slides],
-                         [1.0, 1.0, 1.0, GIF_SLIDE_SPEED["image_4"]])
-        self.assertEqual([s.seconds for s in slides], [3.0, 8.0, 8.0, 5.0])
+                         [1.0, 1.0, 1.0, 1.0, 1.0])
+        self.assertEqual([s.seconds for s in slides],
+                         [3.0, 5.0, 5.0, 5.0, 4.0])
         self.assertEqual([s.reuse for s in slides],
-                         [True, False, False, True])
+                         [True, False, False, False, True])
         self.assertIn("26.963.000", slides[1].svg)
-        self.assertIn("mega-done", slides[3].svg)  # black-box fix present
+        self.assertIn("2/7 chuỗi", slides[2].svg)
+        self.assertIn("happy-new-year-img", slides[4].svg)
         repo.get_customer_spending.assert_called_once_with(
             "1053047337", year=2026,
         )
@@ -344,14 +348,15 @@ class GifSettingsTests(unittest.TestCase):
         from src.core.config import Settings
         defaults = Settings(_env_file=None)
         self.assertEqual(defaults.GIF_SIZE, "1080x1920")
-        self.assertEqual(defaults.gif_slide_seconds(), (3.0, 8.0, 8.0, 5.0))
-        custom = Settings(_env_file=None, GIF_SLIDE_SECONDS="2, 4.5,4,3")
-        self.assertEqual(custom.gif_slide_seconds(), (2.0, 4.5, 4.0, 3.0))
+        self.assertEqual(defaults.gif_slide_seconds(),
+                         (3.0, 5.0, 5.0, 5.0, 4.0))
+        custom = Settings(_env_file=None, GIF_SLIDE_SECONDS="2, 4.5,4,3,3")
+        self.assertEqual(custom.gif_slide_seconds(), (2.0, 4.5, 4.0, 3.0, 3.0))
         with self.assertRaises(ValueError):
-            Settings(_env_file=None, GIF_SLIDE_SECONDS="3,6,6")
+            Settings(_env_file=None, GIF_SLIDE_SECONDS="3,6,6,5")
         with self.assertRaises(ValueError):
             Settings(_env_file=None,
-                     GIF_SLIDE_SECONDS="3,6,60,3").gif_slide_seconds()
+                     GIF_SLIDE_SECONDS="3,6,60,3,4").gif_slide_seconds()
 
 
 class GifApiTests(unittest.IsolatedAsyncioTestCase):

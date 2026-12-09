@@ -1,4 +1,4 @@
-# Return a customer's 4 animated recap slides: SVG data URIs or one GIF.
+# Return a customer's 5 animated recap slides: SVG data URIs or one GIF.
 # Slide text is configured via .env; metrics come from PostgreSQL.
 
 import logging
@@ -79,14 +79,15 @@ def _run_safely(generate: Callable[[str], T], customer_id: str) -> T:
     response_model=IntroRecapResponse,
     summary="Generate animated recap images for a customer",
     description=(
-        "Render the animated MWG recap slides (`image_1` intro, "
-        "`image_2` summary, `image_3` top chain, `image_4` outro) as "
-        "self-contained animated SVG "
-        "(`image/svg+xml`) with live spending, "
-        "discount, and top visited store chain queried from PostgreSQL "
-        "`orders`, returning all images encoded as base64 JSON. If the "
-        "customer has no order in `SUMMARY_YEAR`, returns `has_orders: "
-        "false`, no images and the `NO_ORDERS_MESSAGE` text in `message`."
+        "Render the 5 animated MWG recap slides (`image_1` intro, "
+        "`image_2` 3 stat cards, `image_3` 7-chain journey road, "
+        "`image_4` top chain bento grid, `image_5` New Year outro) as "
+        "self-contained animated SVG (`image/svg+xml`) with live spending, "
+        "discount, visited chains, top chain, and purchased categories "
+        "queried from PostgreSQL, returning all 5 images encoded as base64 "
+        "JSON. If the customer has no order in `SUMMARY_YEAR`, returns "
+        "`has_orders: false`, no images and the `NO_ORDERS_MESSAGE` text "
+        "in `message`."
     ),
     responses=ERROR_RESPONSES,
 )
@@ -122,7 +123,7 @@ def generate_image(
     response_class=Response,
     summary="Generate the recap as one animated GIF",
     description=(
-        "Same 4 slides as `/recap/{customerId}`, played one after another "
+        "Same 5 slides as `/recap/{customerId}`, played one after another "
         "in a single looping GIF (per-slide `GIF_SLIDE_SECONDS`, size "
         "`GIF_SIZE`, `GIF_FPS` frames per second from `.env`). Returns the "
         "GIF bytes directly (`image/gif`). Takes several seconds. If the "
@@ -134,7 +135,7 @@ def generate_image(
             "model": IntroRecapResponse,
             "content": {"image/gif": {}},
             "description": (
-                "Animated GIF of the 4 recap slides, or JSON with "
+                "Animated GIF of the 5 recap slides, or JSON with "
                 "`has_orders: false` when the customer has no order "
                 "in the year"
             ),
