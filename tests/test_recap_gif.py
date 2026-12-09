@@ -15,21 +15,17 @@ from PIL import Image, ImageChops, ImageDraw
 
 import _env  # noqa: F401  (must run before app/src read Settings)
 from app import app
-from src.core.paths import (
-    BRANDS_DIR,
-    TITLE_FONT_PATH,
-    SUBTITLE_FONT_PATH,
-    INTRO_BACKGROUND_PATH,
-    INTRO_ICONS_DIR,
-)
+from src.core.paths import INTRO_ICONS_DIR
 from src.db.orders_repository import (
     CustomerNotFoundError,
     CustomerOrderStats,
     PostgresOrdersRepository,
 )
 from src.imaging.gif_render import (
-    GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif, plan_chunks,
+    _SEEK_JS, GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif,
+    plan_chunks,
 )
+from src.imaging.tet_slides import PosterText
 from src.services.intro_recap_service import (
     GIF_SLIDE_SPEED, GifRecapResult, IntroRecapService, NoOrdersInYearError,
 )
@@ -202,6 +198,13 @@ class GifRendererTests(unittest.TestCase):
             {"format": "png", "optimizeForSpeed": True},
         )
         page.screenshot.assert_not_awaited()
+        # every frame seeks, then waits for a painted frame before the
+        # compositor capture (otherwise transform/opacity layers lag)
+        seeks = [c for c in page.evaluate.await_args_list
+                 if c.args[0] == _SEEK_JS]
+        self.assertEqual([c.args[1] for c in seeks],
+                         [0.0, 1000 / renderer.fps, 2000 / renderer.fps])
+        self.assertEqual(_SEEK_JS.count("requestAnimationFrame"), 2)
 
     def test_fast_screenshot_failure_falls_back_to_page_screenshot(self):
         renderer = self._renderer()
@@ -242,24 +245,22 @@ class GifRendererTests(unittest.TestCase):
 class GifServiceTests(unittest.TestCase):
     def _service(self, tmp, repo, renderer, **kwargs):
         return IntroRecapService(
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
+            icons_dir=INTRO_ICONS_DIR,
             output_dir=Path(tmp), orders_repo=repo, gif_renderer=renderer,
             **kwargs,
         )
 
-    def _repo(self, spend="26963000"):
+    def _repo(self, spend="26963000", orders=5):
         repo = MagicMock(spec=PostgresOrdersRepository)
         repo.get_customer_spending.return_value = CustomerOrderStats(
-            customer_id=1053047337, order_count=5,
+            customer_id=1053047337, order_count=orders,
             total_spend=Decimal(spend), total_discount=Decimal("1000"),
             top_chain_name="Thế Giới Di Động", top_chain_visits=5,
+            visited_chains=("Thế Giới Di Động",),
         )
         return repo
 
-    def test_repeat_call_is_served_from_cache_until_data_changes(self):
+    def test_gif_is_cached_per_order_numbers_and_text(self):
         renderer = MagicMock(spec=SvgGifRenderer)
         renderer.render.return_value = b"GIF89a-1"
         with tempfile.TemporaryDirectory() as tmp:
@@ -269,16 +270,33 @@ class GifServiceTests(unittest.TestCase):
             self.assertEqual(renderer.render.call_count, 1)
             self.assertEqual(a.output_path, b.output_path)
             self.assertEqual(b.gif, b"GIF89a-1")
-            # new DB numbers -> different SVG -> new render
-            renderer.render.return_value = b"GIF89a-2"
-            changed = self._service(tmp, self._repo("99000"), renderer)
-            c = changed.generate_gif("1053047337")
+            # another customer with the same numbers -> cached
+            self.assertEqual(first.generate_gif("42").output_path,
+                             a.output_path)
+            self.assertEqual(renderer.render.call_count, 1)
+            # the spend is on the receipt (image_3) -> new render
+            other = self._service(tmp, self._repo("99000"), renderer)
+            self.assertNotEqual(other.generate_gif("42").output_path,
+                                a.output_path)
             self.assertEqual(renderer.render.call_count, 2)
+            # another order count is on image_2/3 -> new render
+            more = self._service(tmp, self._repo(orders=9), renderer)
+            self.assertNotEqual(more.generate_gif("42").output_path,
+                                a.output_path)
+            self.assertEqual(renderer.render.call_count, 3)
+            # new .env copy -> different SVG -> new render
+            renderer.render.return_value = b"GIF89a-2"
+            changed = self._service(
+                tmp, self._repo(), renderer,
+                poster_text=PosterText(wish="Vạn sự như ý"),
+            )
+            c = changed.generate_gif("1053047337")
+            self.assertEqual(renderer.render.call_count, 4)
             self.assertNotEqual(c.output_path, a.output_path)
             # cache off -> always render
             off = self._service(tmp, self._repo(), renderer, gif_cache=False)
             off.generate_gif("1053047337")
-            self.assertEqual(renderer.render.call_count, 3)
+            self.assertEqual(renderer.render.call_count, 5)
 
     def test_no_orders_in_year_gives_message_and_renders_nothing(self):
         repo = MagicMock(spec=PostgresOrdersRepository)
@@ -303,37 +321,31 @@ class GifServiceTests(unittest.TestCase):
             self.assertTrue(service._capacity.acquire(blocking=False))
         renderer.render.assert_not_called()
 
-    def test_generate_gif_sends_four_slides_and_speeds_up_outro(self):
-        repo = MagicMock(spec=PostgresOrdersRepository)
-        repo.get_customer_spending.return_value = CustomerOrderStats(
-            customer_id=1053047337, order_count=5,
-            total_spend=Decimal("26963000"), total_discount=Decimal("1000"),
-            top_chain_name="Thế Giới Di Động", top_chain_visits=5,
-        )
+    def test_generate_gif_reuses_only_the_static_slides(self):
+        repo = self._repo()
         renderer = MagicMock(spec=SvgGifRenderer)
         renderer.render.return_value = b"GIF89a-fake"
         with tempfile.TemporaryDirectory() as tmp:
-            service = IntroRecapService(
-                background_path=INTRO_BACKGROUND_PATH,
-                icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-                title_font_path=TITLE_FONT_PATH,
-                subtitle_font_path=SUBTITLE_FONT_PATH,
-                output_dir=Path(tmp), orders_repo=repo,
-                gif_renderer=renderer,
-            )
+            service = self._service(tmp, repo, renderer)
             result = service.generate_gif("1053047337")
             self.assertEqual(result.output_path.read_bytes(), b"GIF89a-fake")
         self.assertEqual(result.gif, b"GIF89a-fake")
         slides = renderer.render.call_args.args[0]
-        self.assertEqual(len(slides), 4)
+        self.assertEqual(len(slides), 5)
         self.assertTrue(all(isinstance(s, GifSlide) for s in slides))
-        self.assertEqual([s.speed for s in slides],
-                         [1.0, 1.0, 1.0, GIF_SLIDE_SPEED["image_4"]])
-        self.assertEqual([s.seconds for s in slides], [3.0, 8.0, 8.0, 5.0])
+        self.assertEqual(GIF_SLIDE_SPEED, {})
+        self.assertEqual([s.speed for s in slides], [1.0] * 5)
+        self.assertEqual([s.seconds for s in slides],
+                         [3.0, 8.0, 6.0, 8.0, 5.0])
+        # image_1 and image_5 are the same for every customer: captured
+        # once, then reused; image_2-4 carry the customer's data
         self.assertEqual([s.reuse for s in slides],
-                         [True, False, False, True])
-        self.assertIn("26.963.000", slides[1].svg)
-        self.assertIn("mega-done", slides[3].svg)  # black-box fix present
+                         [True, False, False, False, True])
+        self.assertIn(">CỦA BẠN<", slides[0].svg)
+        self.assertIn(">26.963.000đ<", slides[1].svg)
+        self.assertIn(">1/7 chuỗi<", slides[2].svg)
+        self.assertIn(">Đơn hàng:<", slides[3].svg)
+        self.assertIn(">Chúc mừng năm mới 2027<", slides[4].svg)
         repo.get_customer_spending.assert_called_once_with(
             "1053047337", year=2026,
         )
@@ -344,9 +356,15 @@ class GifSettingsTests(unittest.TestCase):
         from src.core.config import Settings
         defaults = Settings(_env_file=None)
         self.assertEqual(defaults.GIF_SIZE, "1080x1920")
-        self.assertEqual(defaults.gif_slide_seconds(), (3.0, 8.0, 8.0, 5.0))
-        custom = Settings(_env_file=None, GIF_SLIDE_SECONDS="2, 4.5,4,3")
-        self.assertEqual(custom.gif_slide_seconds(), (2.0, 4.5, 4.0, 3.0))
+        self.assertEqual(defaults.gif_slide_seconds(),
+                         (3.0, 8.0, 6.0, 8.0, 5.0))
+        custom = Settings(_env_file=None, GIF_SLIDE_SECONDS="2, 4.5,7,4,3")
+        self.assertEqual(custom.gif_slide_seconds(),
+                         (2.0, 4.5, 7.0, 4.0, 3.0))
+        # the 4-value form from before the receipt slide still works
+        legacy = Settings(_env_file=None, GIF_SLIDE_SECONDS="3,8,5,5")
+        self.assertEqual(legacy.gif_slide_seconds(),
+                         (3.0, 8.0, 6.0, 5.0, 5.0))
         with self.assertRaises(ValueError):
             Settings(_env_file=None, GIF_SLIDE_SECONDS="3,6,6")
         with self.assertRaises(ValueError):

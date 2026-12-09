@@ -47,6 +47,17 @@ def _sized_svg_markup(svg: str, width: int, height: int) -> str:
     )
 
 
+# Seek every animation to t ms and resolve once a frame with that state has
+# been produced: a rAF callback runs *before* its frame is painted, so the
+# second one proves the first frame after the seek was committed.
+_SEEK_JS = """(t) => {
+  document.getAnimations().forEach(a => { a.currentTime = t; });
+  return new Promise(resolve => requestAnimationFrame(
+    () => requestAnimationFrame(() => resolve()),
+  ));
+}"""
+
+
 async def _fast_png_screenshot(cdp) -> bytes:
     """Viewport PNG straight from Chromium with its fast encoder.
 
@@ -276,11 +287,12 @@ class SvgGifRenderer:
             fast = True
             shots = []
             for index in range(start, stop):
-                await page.evaluate(
-                    "(t) => document.getAnimations()"
-                    ".forEach(a => { a.currentTime = t; })",
-                    index * 1000 / self.fps * slide.speed,
-                )
+                # Wait for a painted frame after the seek: captureScreenshot
+                # grabs the compositor's last frame, and layers animated on
+                # the compositor (transform/opacity) would otherwise still
+                # show their pre-seek state.
+                await page.evaluate(_SEEK_JS, index * 1000 / self.fps
+                                    * slide.speed)
                 if fast:
                     try:
                         shots.append(await _fast_png_screenshot(cdp))
