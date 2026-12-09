@@ -30,7 +30,7 @@ from src.db.orders_repository import (
     resolve_brand_asset,
 )
 from src.imaging.gif_render import GifSlide, SvgGifRenderer
-from src.imaging.minimal_slides import (
+from src.imaging.wrapped_slides import (
     CHAINS,
     SLIDE_ICONS,
     PosterFonts,
@@ -74,7 +74,7 @@ GIF_SLIDE_SPEED: dict[str, float] = {}
 # Slides built only from .env text (no customer data): identical for every
 # customer, so the GIF renderer captures them once and reuses the frames.
 GIF_STATIC_SLIDES = frozenset({"image_1", "image_5"})
-_GIF_CACHE_VERSION = "minimal-recap-v1"
+_GIF_CACHE_VERSION = "wrapped-recap-v1"
 
 
 @dataclass(frozen=True)
@@ -83,7 +83,7 @@ class CustomerSlideData:
     spending: SpendingData  # image_2
     # CHAINS keys the customer bought at, by first visit (image_3)
     visited_chains: tuple[str, ...]
-    top_chain: str  # a key of minimal_slides.CHAINS (image_4)
+    top_chain: str  # a key of wrapped_slides.CHAINS (image_4)
     top_chain_label: str  # its display name
     top_chain_visits: int
 

@@ -25,7 +25,7 @@ from src.imaging.gif_render import (
     _SEEK_JS, GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif,
     plan_chunks,
 )
-from src.imaging.minimal_slides import SlideText
+from src.imaging.wrapped_slides import SlideText
 from src.services.intro_recap_service import (
     GIF_SLIDE_SPEED, GifRecapResult, IntroRecapService, NoOrdersInYearError,
 )
