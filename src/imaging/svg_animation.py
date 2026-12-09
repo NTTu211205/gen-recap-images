@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import base64
 import html as html_lib
+import io
+import random
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -116,6 +118,22 @@ def _cached_data_uri(path_str: str, mime: str) -> str:
 
 def _png_uri(path: Path) -> str:
     return _cached_data_uri(str(path), "image/png")
+
+
+@lru_cache(maxsize=16)
+def _small_png_uri(path_str: str, max_px: int) -> str:
+    """PNG data URI downscaled to max_px wide, for small repeated icons."""
+    with Image.open(path_str) as img:
+        if img.width <= max_px:
+            return _cached_data_uri(path_str, "image/png")
+        img = img.convert("RGBA").resize(
+            (max_px, round(img.height * max_px / img.width)),
+            Image.LANCZOS,
+        )
+        buffer = io.BytesIO()
+        img.save(buffer, format="PNG", optimize=True)
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
 
 
 @lru_cache(maxsize=64)
@@ -344,6 +362,91 @@ def _sparkle(
         "    </g>\n"
         "  </g>"
     )
+
+
+# image_3 rain: (icon, width) for coins and stars falling out of the lamp;
+# "star" is a vector 4-point sparkle (no image to decode, nothing to embed).
+FALLING_ITEMS: tuple[tuple[str, float], ...] = (
+    ("coin_mwg_logo.png", 54),
+    ("star", 34),
+    ("coin_mwg_text.png", 48),
+    ("star", 24),
+    ("coin_mwg_logo.png", 40),
+    ("star", 40),
+    ("coin_mwg_text.png", 58),
+    ("star", 28),
+)
+STAR_COLOR = "#fde295"
+
+
+def _star_path(width: float) -> str:
+    """4-point sparkle centred on (0, 0), `width` across."""
+    r = width / 2
+    k = r * 0.16
+    return (
+        f'<path d="M0 {-r:.1f} Q{k:.1f} {-k:.1f} {r:.1f} 0 '
+        f'Q{k:.1f} {k:.1f} 0 {r:.1f} Q{-k:.1f} {k:.1f} {-r:.1f} 0 '
+        f'Q{-k:.1f} {-k:.1f} 0 {-r:.1f} Z" fill="{STAR_COLOR}" />'
+    )
+
+
+FALLING_COUNT = 24
+
+
+def _falling_rain(
+    icons_dir: Path, *, count: int = FALLING_COUNT, start: float = 1.1,
+    seed: int = 7,
+) -> tuple[str, str]:
+    """Coins and stars dropping from the lamp (top of the beam) and
+    fanning out inside the cone, fading on the floor; loops forever.
+    Coins are embedded as ~120px copies so many drops stay light.
+    Returns (css, markup)."""
+    rng = random.Random(seed)
+    css: list[str] = []
+    markup = ['  <g class="falling-rain">']
+    for index in range(count):
+        icon, size = FALLING_ITEMS[index % len(FALLING_ITEMS)]
+        if icon == "star":
+            shape = _star_path(size)
+        else:
+            path = icons_dir / icon
+            height = size * _cached_image_ratio(str(path))
+            shape = (
+                f'<image href="{_small_png_uri(str(path), 120)}" '
+                f'x="{-size / 2:.1f}" y="{-height / 2:.1f}" '
+                f'width="{size:.1f}" height="{height:.1f}" />'
+            )
+        x0 = 450 + rng.uniform(-38, 38)
+        y_end = rng.uniform(1060, 1190)
+        # stay inside the cone: half width at y is ~48 + 0.2 * y
+        x_end = 450 + rng.uniform(-0.8, 0.8) * (48 + 0.2 * y_end)
+        spin = rng.choice((-1, 1)) * rng.uniform(140, 420)
+        if icon == "star":
+            spin *= 0.5
+        duration = rng.uniform(2.3, 3.4)
+        delay = start + index * (2.9 / count) + rng.uniform(0, 0.1)
+        name = f"st-fall-{index}"
+        css.append(
+            f"  @keyframes {name} {{\n"
+            "    0% { opacity: 0; transform: translate(0, 0) "
+            "rotate(0deg); }\n"
+            "    8% { opacity: 1; }\n"
+            "    82% { opacity: 1; }\n"
+            f"    100% {{ opacity: 0; transform: translate("
+            f"{x_end - x0:.0f}px, {y_end + 60:.0f}px) "
+            f"rotate({spin:.0f}deg); }}\n"
+            "  }"
+        )
+        markup.append(
+            f'    <g transform="translate({x0:.1f} -60)">\n'
+            f'      <g class="in" style="animation: {name} {duration:.2f}s '
+            f'cubic-bezier(.35,.05,.7,.85) {delay:.2f}s infinite both;">\n'
+            f"        {shape}\n"
+            "      </g>\n"
+            "    </g>"
+        )
+    markup.append("  </g>")
+    return "\n".join(css), "\n".join(markup)
 
 
 _BASE_CSS = """
@@ -752,8 +855,8 @@ def build_top_brand_svg(
     visit_count: int,
     include_decor: bool = True,
 ) -> str:
-    """Slide 3: a spotlight switches on, the chain's logo card drops into
-    it, then "N đơn hàng" counts up."""
+    """Slide 3: a spotlight switches on and rains coins and stars, the
+    chain's logo card drops into it, then "N đơn hàng" counts up."""
     esc = html_lib.escape
     defs = (
         '    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">\n'
@@ -830,6 +933,11 @@ def build_top_brand_svg(
     if include_decor:
         body.append(_sparkle(icons_dir, 155, 795, 58, 1.4, 1.7))
         body.append(_sparkle(icons_dir, 753, 745, 40, 1.55, 2.1))
+        # the lamp rains coins and stars once it is on; they pass behind
+        # the text and the card and fade on the lit floor
+        rain_css, rain = _falling_rain(icons_dir)
+        css += rain_css + "\n"
+        body.insert(1, rain)  # under the beam glow and the text
 
     caption = text.fill(text.top_caption)
     caption_px = _fit_size(caption, fonts.bold, 36, 820)

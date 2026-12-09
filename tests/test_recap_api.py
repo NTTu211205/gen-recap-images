@@ -488,6 +488,23 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn('id="visits-val"', svg3)
         self.assertIn(">8 đơn hàng</text>", svg3)
         self.assertIn('id="beam"', svg3)
+        # the lamp rains coins (small embedded copies) and vector stars,
+        # looping forever, drawn under the text and the logo card
+        self.assertEqual(svg3.count("@keyframes st-fall-"), 24)
+        self.assertEqual(svg3.count("infinite both"), 24)
+        self.assertLess(svg3.index("falling-rain"),
+                        svg3.index('data-brand="'))
+        self.assertLess(svg3.index("falling-rain"),
+                        svg3.index("VÀ NGÔI SAO"))
+        self.assertLess(len(svg3), 1_400_000)
+        no_rain = build_top_brand_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR,
+            brands_dir=BRANDS_DIR, fonts=fonts,
+            brand_filename="store_thegioididong.png",
+            brand_label="Thế Giới Di Động", visit_count=8,
+            include_decor=False,
+        )
+        self.assertNotIn("falling-rain", no_rain)
         self.assertNotIn("VNĐ", svg3)
 
         svg4 = build_outro_svg(

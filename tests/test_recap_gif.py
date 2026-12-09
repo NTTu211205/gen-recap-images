@@ -25,7 +25,8 @@ from src.db.orders_repository import (
     PostgresOrdersRepository,
 )
 from src.imaging.gif_render import (
-    GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif, plan_chunks,
+    _SEEK_JS, GifSlide, SvgGifRenderer, _sized_svg_markup, encode_gif,
+    plan_chunks,
 )
 from src.services.intro_recap_service import (
     GIF_SLIDE_SPEED, GifRecapResult, IntroRecapService, NoOrdersInYearError,
@@ -199,6 +200,13 @@ class GifRendererTests(unittest.TestCase):
             {"format": "png", "optimizeForSpeed": True},
         )
         page.screenshot.assert_not_awaited()
+        # every frame seeks, then waits for a painted frame before the
+        # compositor capture (otherwise transform/opacity layers lag)
+        seeks = [c for c in page.evaluate.await_args_list
+                 if c.args[0] == _SEEK_JS]
+        self.assertEqual([c.args[1] for c in seeks],
+                         [0.0, 1000 / renderer.fps, 2000 / renderer.fps])
+        self.assertEqual(_SEEK_JS.count("requestAnimationFrame"), 2)
 
     def test_fast_screenshot_failure_falls_back_to_page_screenshot(self):
         renderer = self._renderer()
