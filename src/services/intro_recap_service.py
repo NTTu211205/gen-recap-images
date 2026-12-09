@@ -1,5 +1,5 @@
-# Render the 4 animated MWG recap slides as self-contained SVG.
-# Text comes from .env; spend, savings and top chain come from PostgreSQL.
+# Render the 5 animated MWG recap slides as self-contained SVG.
+# Text comes from .env; spend, savings, chains & customer name come from DB.
 
 import base64
 import hashlib
@@ -23,12 +23,14 @@ from src.db.orders_repository import (
     DatabaseConnectionError,
     PostgresOrdersRepository,
     format_vnd,
-    resolve_brand_asset,
+    resolve_brand_logo,
+    resolve_chain_key,
 )
 from src.imaging.gif_render import GifSlide, SvgGifRenderer
 from src.imaging.svg_animation import (
     SUMMARY_BRAND_LAYOUT,
     build_intro_svg,
+    build_journey_svg,
     build_outro_svg,
     build_summary_svg,
     build_top_brand_svg,
@@ -50,33 +52,33 @@ class NoOrdersInYearError(LookupError):
         self.message = message
 
 
-DEFAULT_INTRO_TITLE = "Cùng MWG"
-DEFAULT_INTRO_SUBTITLE_LINE1 = "nhìn lại năm qua bạn"
-DEFAULT_INTRO_SUBTITLE_LINE2 = "đã mua những gì"
+DEFAULT_INTRO_TITLE = "365 NGÀY ĐÃ TRÔI QUA"
+DEFAULT_INTRO_SUBTITLE_LINE1 = "Cùng nhìn lại"
+DEFAULT_INTRO_SUBTITLE_LINE2 = "năm {year} nhé"
+DEFAULT_INTRO_CTA_TEXT = "Chạm để bắt đầu →"
 DEFAULT_INTRO_SIZE = "720x1280"
 DEFAULT_SUMMARY_YEAR = "2026"
 DEFAULT_SUMMARY_TRANSACTIONS = "30"
 DEFAULT_SUMMARY_TOTAL_SPEND = "20.000.000"
-DEFAULT_SUMMARY_TOTAL_SAVINGS = "20000"
+DEFAULT_SUMMARY_TOTAL_SAVINGS = "20.000"
 DEFAULT_NO_ORDERS_MESSAGE = "Bạn không có đơn hàng nào trong năm {year}"
+DEFAULT_JOURNEY_TITLE_LINE1 = "Bản đồ hành trình"
+DEFAULT_JOURNEY_TITLE_LINE2 = "{year} của bạn"
 DEFAULT_TOP_BRAND_TITLE_LINE1 = "Chuỗi cửa hàng được bạn"
 DEFAULT_TOP_BRAND_TITLE_LINE2 = "mua nhiều nhất"
 DEFAULT_TOP_BRAND_CHAIN = "Điện Máy Xanh"
 DEFAULT_TOP_BRAND_VISITS = 12
-DEFAULT_OUTRO_TITLE_LINE1 = "Chúc mừng năm mới"
+DEFAULT_OUTRO_TITLE_LINE1 = "Chúc mừng"
+DEFAULT_OUTRO_TITLE_LINE2 = "năm mới {year}"
 DEFAULT_OUTRO_YEAR = "2027"
-DEFAULT_OUTRO_THANKS_LINE1 = "Cảm ơn bạn đã đồng"
-DEFAULT_OUTRO_THANKS_LINE2 = "hành cùng MWG"
-DEFAULT_OUTRO_FOOTER_LINE1 = "Cùng MWG tạo ra những trải nghiệm"
-DEFAULT_OUTRO_FOOTER_LINE2 = "mua sắm đáng nhớ nhé !"
+DEFAULT_OUTRO_THANKS_LINE1 = "Cùng MWG đón một năm an khang, thịnh vượng"
+DEFAULT_OUTRO_THANKS_LINE2 = ""
+DEFAULT_OUTRO_FOOTER_LINE1 = "Lì xì"
+DEFAULT_OUTRO_FOOTER_LINE2 = "đang chờ bạn"
 
-# The outro intro (fireworks + typed lines) lasts ~5.3s; play slightly faster
-# so the whole reveal finishes with a brief hold inside the 5s GIF slot.
-GIF_SLIDE_SPEED = {"image_4": 1.25}
-# Slides built only from .env text (no customer data): identical for every
-# customer, so the GIF renderer captures them once and reuses the frames.
-GIF_STATIC_SLIDES = frozenset({"image_1", "image_4"})
-_GIF_CACHE_VERSION = "fastoctree-fs-v3"
+GIF_SLIDE_SPEED: dict[str, float] = {}
+GIF_STATIC_SLIDES = frozenset({"image_1", "image_5"})
+_GIF_CACHE_VERSION = "fastoctree-fs-v5-holo"
 
 REQUIRED_ICONS = (
     "mwg_logo.png",
@@ -148,7 +150,7 @@ def _safe_filename_segment(value: str) -> str:
 
 
 class IntroRecapService:
-    """Render the 4 recap slides (SVG) from .env text and DB metrics."""
+    """Render the 5 recap slides (SVG) from .env text and DB metrics."""
 
     def __init__(
         self,
@@ -162,6 +164,7 @@ class IntroRecapService:
         title: str = DEFAULT_INTRO_TITLE,
         subtitle_line1: str = DEFAULT_INTRO_SUBTITLE_LINE1,
         subtitle_line2: str = DEFAULT_INTRO_SUBTITLE_LINE2,
+        cta_text: str = DEFAULT_INTRO_CTA_TEXT,
         size: str = DEFAULT_INTRO_SIZE,
         include_stars: bool = True,
         include_cart: bool = True,
@@ -170,11 +173,14 @@ class IntroRecapService:
         summary_total_spend: str = DEFAULT_SUMMARY_TOTAL_SPEND,
         summary_total_savings: str = DEFAULT_SUMMARY_TOTAL_SAVINGS,
         no_orders_message: str = DEFAULT_NO_ORDERS_MESSAGE,
+        journey_title_line1: str = DEFAULT_JOURNEY_TITLE_LINE1,
+        journey_title_line2: str = DEFAULT_JOURNEY_TITLE_LINE2,
         top_brand_title_line1: str = DEFAULT_TOP_BRAND_TITLE_LINE1,
         top_brand_title_line2: str = DEFAULT_TOP_BRAND_TITLE_LINE2,
         top_brand_default_chain: str = DEFAULT_TOP_BRAND_CHAIN,
         top_brand_default_visits: int = DEFAULT_TOP_BRAND_VISITS,
         outro_title_line1: str = DEFAULT_OUTRO_TITLE_LINE1,
+        outro_title_line2: str = DEFAULT_OUTRO_TITLE_LINE2,
         outro_year: str = DEFAULT_OUTRO_YEAR,
         outro_thanks_line1: str = DEFAULT_OUTRO_THANKS_LINE1,
         outro_thanks_line2: str = DEFAULT_OUTRO_THANKS_LINE2,
@@ -183,7 +189,7 @@ class IntroRecapService:
         orders_repo: PostgresOrdersRepository | None = None,
         gif_size: str = "1080x1920",
         gif_fps: int = 12,
-        gif_slide_seconds: tuple[float, ...] = (3.0, 8.0, 8.0, 5.0),
+        gif_slide_seconds: tuple[float, ...] = (3.0, 5.0, 5.0, 5.0, 4.0),
         gif_workers: int = 4,
         gif_cache: bool = True,
         gif_renderer: SvgGifRenderer | None = None,
@@ -197,6 +203,7 @@ class IntroRecapService:
         self.title = title
         self.subtitle_line1 = subtitle_line1
         self.subtitle_line2 = subtitle_line2
+        self.cta_text = cta_text
         self.size = size
         self.include_stars = include_stars
         self.include_cart = include_cart
@@ -205,11 +212,14 @@ class IntroRecapService:
         self.summary_total_spend = summary_total_spend
         self.summary_total_savings = summary_total_savings
         self.no_orders_message = no_orders_message
+        self.journey_title_line1 = journey_title_line1
+        self.journey_title_line2 = journey_title_line2
         self.top_brand_title_line1 = top_brand_title_line1
         self.top_brand_title_line2 = top_brand_title_line2
         self.top_brand_default_chain = top_brand_default_chain
         self.top_brand_default_visits = top_brand_default_visits
         self.outro_title_line1 = outro_title_line1
+        self.outro_title_line2 = outro_title_line2
         self.outro_year = outro_year
         self.outro_thanks_line1 = outro_thanks_line1
         self.outro_thanks_line2 = outro_thanks_line2
@@ -259,6 +269,7 @@ class IntroRecapService:
             title=settings.INTRO_TITLE,
             subtitle_line1=settings.INTRO_SUBTITLE_LINE1,
             subtitle_line2=settings.INTRO_SUBTITLE_LINE2,
+            cta_text=settings.INTRO_CTA_TEXT,
             size=settings.INTRO_IMAGE_SIZE,
             include_stars=settings.INTRO_INCLUDE_STARS,
             include_cart=settings.INTRO_INCLUDE_CART,
@@ -267,11 +278,14 @@ class IntroRecapService:
             summary_total_spend=settings.SUMMARY_TOTAL_SPEND,
             summary_total_savings=settings.SUMMARY_TOTAL_SAVINGS,
             no_orders_message=settings.NO_ORDERS_MESSAGE,
+            journey_title_line1=settings.JOURNEY_TITLE_LINE1,
+            journey_title_line2=settings.JOURNEY_TITLE_LINE2,
             top_brand_title_line1=settings.TOP_BRAND_TITLE_LINE1,
             top_brand_title_line2=settings.TOP_BRAND_TITLE_LINE2,
             top_brand_default_chain=settings.TOP_BRAND_DEFAULT_CHAIN,
             top_brand_default_visits=settings.TOP_BRAND_DEFAULT_VISITS,
             outro_title_line1=settings.OUTRO_TITLE_LINE1,
+            outro_title_line2=settings.OUTRO_TITLE_LINE2,
             outro_year=settings.OUTRO_YEAR,
             outro_thanks_line1=settings.OUTRO_THANKS_LINE1,
             outro_thanks_line2=settings.OUTRO_THANKS_LINE2,
@@ -322,7 +336,7 @@ class IntroRecapService:
 
     def _gif_slides(self, svgs: list[tuple[str, str]]) -> list[GifSlide]:
         seconds = dict(zip(
-            ("image_1", "image_2", "image_3", "image_4"),
+            ("image_1", "image_2", "image_3", "image_4", "image_5"),
             self.gif_slide_seconds,
         ))
         return [
@@ -376,13 +390,19 @@ class IntroRecapService:
         )
 
     def _build_svgs(self, customer_id: str) -> list[tuple[str, str]]:
-        """Query the DB once and build the 4 slides as SVG markup."""
+        """Query the DB once and build the 5 slides as SVG markup."""
         width, height = _parse_size(self.size)
         total_spend = self.summary_total_spend
         total_savings = self.summary_total_savings
         top_chain_name: str | None = self.top_brand_default_chain
         top_chain_visits = self.top_brand_default_visits
         transaction_count = self.summary_transactions
+        customer_name = "Khách hàng MWG"
+        default_key = resolve_chain_key(top_chain_name)
+        visited_chains: tuple[str, ...] = (
+            (default_key,) if default_key else ()
+        )
+
         if self._orders_repo is not None:
             stats = self._orders_repo.get_customer_spending(
                 customer_id, year=_parse_year(self.summary_year),
@@ -399,8 +419,17 @@ class IntroRecapService:
             total_savings = format_vnd(stats.total_discount)
             top_chain_name = stats.top_chain_name
             top_chain_visits = stats.top_chain_visits
+            if stats.customer_name:
+                customer_name = stats.customer_name
+            if stats.visited_chains:
+                visited_chains = stats.visited_chains
+            elif top_chain_name:
+                key = resolve_chain_key(top_chain_name)
+                visited_chains = (key,) if key else ()
+            else:
+                visited_chains = ()
 
-        brand_filename, brand_label = resolve_brand_asset(top_chain_name)
+        brand_logo_filename, brand_label = resolve_brand_logo(top_chain_name)
 
         svg_2 = build_summary_svg(
             width=width,
@@ -414,9 +443,24 @@ class IntroRecapService:
             transaction_count=transaction_count,
             total_spend=total_spend,
             total_savings=total_savings,
+            customer_name=customer_name,
+            top_chain_label=brand_label,
+            customer_id=customer_id,
             include_stars=self.include_stars,
         )
-        svg_3 = build_top_brand_svg(
+        svg_3 = build_journey_svg(
+            width=width,
+            height=height,
+            icons_dir=self.icons_dir,
+            title_font_path=self.title_font_path,
+            subtitle_font_path=self.subtitle_font_path,
+            visited_chains=visited_chains,
+            year=self.summary_year,
+            transaction_count=transaction_count,
+            title_line1=self.journey_title_line1,
+            title_line2=self.journey_title_line2,
+        )
+        svg_4 = build_top_brand_svg(
             width=width,
             height=height,
             background_path=self.background_path,
@@ -424,21 +468,24 @@ class IntroRecapService:
             brands_dir=self.brands_dir,
             title_font_path=self.title_font_path,
             subtitle_font_path=self.subtitle_font_path,
-            brand_filename=brand_filename,
+            brand_filename=brand_logo_filename,
             brand_label=brand_label,
             visit_count=top_chain_visits,
             title_line1=self.top_brand_title_line1,
             title_line2=self.top_brand_title_line2,
             include_stars=self.include_stars,
         )
-        svg_1, svg_4 = (svg for _, svg in self._build_static_svgs())
+        svg_1, svg_5 = (svg for _, svg in self._build_static_svgs())
         return [
-            ("image_1", svg_1), ("image_2", svg_2),
-            ("image_3", svg_3), ("image_4", svg_4),
+            ("image_1", svg_1),
+            ("image_2", svg_2),
+            ("image_3", svg_3),
+            ("image_4", svg_4),
+            ("image_5", svg_5),
         ]
 
     def _build_static_svgs(self) -> list[tuple[str, str]]:
-        """image_1 and image_4: built from .env text only."""
+        """image_1 and image_5: built from .env text only."""
         width, height = _parse_size(self.size)
         svg_1 = build_intro_svg(
             width=width,
@@ -450,10 +497,12 @@ class IntroRecapService:
             title=self.title,
             subtitle_line1=self.subtitle_line1,
             subtitle_line2=self.subtitle_line2,
+            year=self.summary_year,
+            cta_text=self.cta_text,
             include_stars=self.include_stars,
             include_cart=self.include_cart,
         )
-        svg_4 = build_outro_svg(
+        svg_5 = build_outro_svg(
             width=width,
             height=height,
             background_path=self.background_path,
@@ -461,6 +510,7 @@ class IntroRecapService:
             title_font_path=self.title_font_path,
             subtitle_font_path=self.subtitle_font_path,
             title_line1=self.outro_title_line1,
+            title_line2=self.outro_title_line2,
             year=self.outro_year,
             thanks_line1=self.outro_thanks_line1,
             thanks_line2=self.outro_thanks_line2,
@@ -468,7 +518,7 @@ class IntroRecapService:
             footer_line2=self.outro_footer_line2,
             include_stars=self.include_stars,
         )
-        return [("image_1", svg_1), ("image_4", svg_4)]
+        return [("image_1", svg_1), ("image_5", svg_5)]
 
     def _generate(self, customer_id: str) -> IntroRecapResult:
         started = perf_counter()

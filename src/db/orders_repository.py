@@ -1,4 +1,5 @@
-# Query customer spending, savings, and top visited chain from PostgreSQL.
+# Query customer spending, savings, visited chains, top chain, and name
+# from PostgreSQL.
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -32,6 +33,12 @@ top_chain AS (
     ORDER BY visit_count DESC, COALESCE(SUM(total_amount), 0) DESC,
              chain_name ASC
     LIMIT 1
+),
+visited_chains AS (
+    SELECT ARRAY_AGG(DISTINCT chain_name ORDER BY chain_name) AS chains
+    FROM customer_orders
+    WHERE chain_name IS NOT NULL
+      AND chain_name <> ''
 )
 SELECT
     EXISTS (
@@ -41,18 +48,44 @@ SELECT
     COALESCE(SUM(total_amount), 0) AS total_spend,
     COALESCE(SUM(savings_amount), 0) AS total_discount,
     (SELECT chain_name FROM top_chain) AS top_chain_name,
-    COALESCE((SELECT visit_count FROM top_chain), 0) AS top_chain_visits
+    COALESCE((SELECT visit_count FROM top_chain), 0) AS top_chain_visits,
+    COALESCE(
+        (SELECT chains FROM visited_chains), ARRAY[]::text[]
+    ) AS visited_chains,
+    (SELECT full_name FROM customers WHERE customer_id = %(cid)s) AS full_name
 FROM customer_orders
 """
 
-_CHAIN_BRAND_RULES: tuple[tuple[tuple[str, ...], str, str], ...] = (
-    (("dienmayxanh", "dmx"), "store_dienmayxanh.png", "Điện máy XANH"),
-    (("thegioididong", "tgdd"), "store_thegioididong.png", "Thế Giới Di Động"),
-    (("bachhoaxanh", "bhx"), "store_bachhoaxanh.png", "Bách hóa XANH"),
-    (("topzone",), "store_topzone.png", "TopZone"),
-    (("avakids",), "store_avakids.png", "AVAKids"),
-    (("ankhang",), "store_ankhang.png", "Nhà thuốc An Khang"),
-    (("erablue",), "store_erablue.png", "EraBlue"),
+# (tokens, canonical_key, store_icon_png, brand_logo_png, display_label)
+_CHAIN_BRAND_RULES: tuple[tuple[tuple[str, ...], str, str, str, str], ...] = (
+    (
+        ("dienmayxanh", "dmx"), "dienmayxanh",
+        "store_dienmayxanh.png", "dienmayxanh.png", "Điện máy XANH",
+    ),
+    (
+        ("thegioididong", "tgdd"), "thegioididong",
+        "store_thegioididong.png", "thegioididong.png", "Thế Giới Di Động",
+    ),
+    (
+        ("bachhoaxanh", "bhx"), "bachhoaxanh",
+        "store_bachhoaxanh.png", "bachhoaxanh.png", "Bách hóa XANH",
+    ),
+    (
+        ("topzone",), "topzone",
+        "store_topzone.png", "topzone.png", "TopZone",
+    ),
+    (
+        ("avakids",), "avakids",
+        "store_avakids.png", "avakids.png", "AVAKids",
+    ),
+    (
+        ("ankhang",), "ankhang",
+        "store_ankhang.png", "ankhang.png", "Nhà thuốc An Khang",
+    ),
+    (
+        ("erablue",), "erablue",
+        "store_erablue.png", "erablue.png", "EraBlue",
+    ),
 )
 
 
@@ -72,6 +105,8 @@ class CustomerOrderStats:
     total_discount: Decimal
     top_chain_name: str | None = None
     top_chain_visits: int = 0
+    visited_chains: tuple[str, ...] = ()
+    customer_name: str | None = None
 
 
 def format_vnd(amount: Decimal | int | float) -> str:
@@ -97,15 +132,37 @@ def _normalize_chain_key(chain_name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", ascii_only.lower())
 
 
+def resolve_chain_key(chain_name: str | None) -> str | None:
+    """Map an MWG chain_name from DB to its canonical key, or None."""
+    cleaned = (chain_name or "").strip()
+    if cleaned:
+        key = _normalize_chain_key(cleaned)
+        for tokens, canonical, *_ in _CHAIN_BRAND_RULES:
+            if any(token in key for token in tokens):
+                return canonical
+    return None
+
+
 def resolve_brand_asset(chain_name: str | None) -> tuple[str, str]:
     """Map an MWG chain_name from DB to (store_png_filename, display_name)."""
     cleaned = (chain_name or "").strip()
     if cleaned:
         key = _normalize_chain_key(cleaned)
-        for tokens, filename, label in _CHAIN_BRAND_RULES:
+        for tokens, _canonical, store_png, _brand, label in _CHAIN_BRAND_RULES:
             if any(token in key for token in tokens):
-                return filename, label
+                return store_png, label
     return "store_dienmayxanh.png", cleaned or "Điện máy XANH"
+
+
+def resolve_brand_logo(chain_name: str | None) -> tuple[str, str]:
+    """Map an MWG chain_name from DB to (brand_logo_png, display_name)."""
+    cleaned = (chain_name or "").strip()
+    if cleaned:
+        key = _normalize_chain_key(cleaned)
+        for tokens, _canonical, _store, brand_png, label in _CHAIN_BRAND_RULES:
+            if any(token in key for token in tokens):
+                return brand_png, label
+    return "dienmayxanh.png", cleaned or "Điện máy XANH"
 
 
 class PostgresOrdersRepository:
@@ -164,10 +221,24 @@ class PostgresOrdersRepository:
             total_discount,
             top_chain_name,
             top_chain_visits,
+            *extra,
         ) = row
+        raw_visited = extra[0] if len(extra) > 0 else ()
+        raw_name = extra[1] if len(extra) > 1 else None
+
         count_val = int(order_count or 0)
         if not customer_exists and count_val == 0:
             raise CustomerNotFoundError(f"Customer {cid} not found")
+
+        visited_keys: list[str] = []
+        for raw_chain in raw_visited or ():
+            key = resolve_chain_key(str(raw_chain))
+            if key and key not in visited_keys:
+                visited_keys.append(key)
+        if not visited_keys and top_chain_name:
+            fallback_key = resolve_chain_key(str(top_chain_name))
+            if fallback_key:
+                visited_keys.append(fallback_key)
 
         return CustomerOrderStats(
             customer_id=cid,
@@ -178,4 +249,8 @@ class PostgresOrdersRepository:
                 str(top_chain_name).strip() if top_chain_name else None
             ),
             top_chain_visits=int(top_chain_visits or 0),
+            visited_chains=tuple(visited_keys),
+            customer_name=(
+                str(raw_name).strip() if raw_name else None
+            ),
         )
