@@ -1,9 +1,9 @@
-# The 5 recap slides in a geometric low-poly style: every background is a
-# deterministic jittered triangle mesh whose facets vary subtly around one
-# hue (indigo, teal, magenta, amber, crimson), giving a flat, gem-like
-# texture (2D triangles only, no 3D art). Content sits on clean white or
-# dark rounded cards with sharp polygon accents: faceted hexagon "gems"
-# framing the big numbers, diamond badges, triangle arrows.
+# The 5 recap slides in a luminous geometric low-poly style: every
+# background is a deterministic jittered triangle mesh whose facets vary
+# subtly around one hue (indigo, teal, magenta, amber, crimson), giving a
+# faceted crystal texture with sweeping light sheens and floating prism
+# glints. Content sits on clean white or dark rounded cards with sharp
+# polygon accents: faceted hexagon "gems", diamond badges, prism bursts.
 #   image_1  cover: "Cùng MWG nhìn lại", the year in a faceted gem, start
 #            pill
 #   image_2  the order count in a gem, savings and total spend cards
@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import colorsys
 import hashlib
+import math
 import random
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from src.imaging.recap_slides import (
     CANVAS_H,
@@ -76,8 +77,12 @@ MESH_BANDS = 8
 
 _EXTRA_CSS = """
   @keyframes lp-sheen {
-    from { transform: translateX(-400px); }
-    to { transform: translateX(1500px); }
+    from { transform: translateX(-420px); }
+    to { transform: translateX(1520px); }
+  }
+  @keyframes lp-sheen-rev {
+    from { transform: translateX(1480px); }
+    to { transform: translateX(-420px); }
   }
   @keyframes lp-spin-in {
     from { opacity: 0; transform: rotate(-90deg) scale(0.4); }
@@ -90,6 +95,28 @@ _EXTRA_CSS = """
   @keyframes lp-drift {
     0%, 100% { transform: translateY(0) rotate(0deg); }
     50% { transform: translateY(-14px) rotate(12deg); }
+  }
+  @keyframes lp-glint {
+    0%, 100% { transform: scale(0.45) rotate(0deg); opacity: 0.28; }
+    50% { transform: scale(1.25) rotate(45deg); opacity: 1; }
+  }
+  @keyframes lp-burst {
+    0%, 100% { transform: scale(0.94) rotate(0deg); opacity: 0.45; }
+    50% { transform: scale(1.06) rotate(8deg); opacity: 0.85; }
+  }
+  @keyframes lp-facet-flash {
+    0% { transform: scale(0.92); opacity: 0; }
+    45% { transform: scale(1.06); opacity: 0.9; }
+    100% { transform: scale(1.12); opacity: 0; }
+  }
+  @keyframes lp-step {
+    0% { opacity: 0; }
+    1% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes lp-step-last {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
   }
 """
 
@@ -159,12 +186,16 @@ def _mesh(slide: str) -> list[str]:
 
 
 def _sheen() -> str:
-    """A soft white band sweeping across the facets (loop)."""
+    """Dual luminous crystal light bands sweeping across the facets."""
+    ray_pts = f"0,-200 120,-200 120,{CANVAS_H + 200} 0,{CANVAS_H + 200}"
     return (
         '  <g transform="skewX(-20)">'
-        f'<g{_loop("lp-sheen", 5.5, 1.2, "ease-in-out")}>'
+        f'<g{_loop("lp-sheen", 5.2, 1.0, "ease-in-out")}>'
         f'<rect x="0" y="-200" width="260" height="{CANVAS_H + 400}" '
-        'fill="url(#sheen)" /></g></g>'
+        'fill="url(#sheen)" /></g></g>\n'
+        '  <g transform="skewX(-26)">'
+        f'<g{_loop("lp-sheen-rev", 7.4, 2.6, "ease-in-out")}>'
+        f'<polygon points="{ray_pts}" fill="url(#prism-ray)" /></g></g>'
     )
 
 
@@ -172,24 +203,34 @@ _SHEEN_DEFS = (
     '    <linearGradient id="sheen" gradientUnits="userSpaceOnUse" '
     'x1="0" y1="0" x2="260" y2="0">'
     '<stop offset="0" stop-color="#ffffff" stop-opacity="0" />'
-    '<stop offset="0.5" stop-color="#ffffff" stop-opacity="0.16" />'
+    '<stop offset="0.5" stop-color="#ffffff" stop-opacity="0.22" />'
     '<stop offset="1" stop-color="#ffffff" stop-opacity="0" />'
-    "</linearGradient>"
+    "</linearGradient>\n"
+    '    <linearGradient id="prism-ray" gradientUnits="userSpaceOnUse" '
+    'x1="0" y1="0" x2="120" y2="0">'
+    '<stop offset="0" stop-color="#a5f3fc" stop-opacity="0" />'
+    '<stop offset="0.5" stop-color="#fde68a" stop-opacity="0.18" />'
+    '<stop offset="1" stop-color="#f9a8d4" stop-opacity="0" />'
+    "</linearGradient>\n"
+    '    <radialGradient id="lp-aura" cx="50%" cy="50%" r="50%">'
+    '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.45" />'
+    '<stop offset="55%" stop-color="#ffd166" stop-opacity="0.16" />'
+    '<stop offset="100%" stop-color="#ffffff" stop-opacity="0" />'
+    "</radialGradient>"
 )
 
 
 def _gem(cx: float, cy: float, w: float, h: float,
-         colors: tuple[str, str], edge: str = "rgba(255,255,255,0.55)"
+         colors: tuple[str, str], edge: str = "rgba(255,255,255,0.65)"
          ) -> str:
     """Faceted flat hexagon: 6 triangles from the centre, alternating two
-    tones, thin light edges."""
+    tones, crisp luminous edges."""
     tip = min(h * 0.42, w * 0.2)
     verts = (
         (cx - w / 2, cy), (cx - w / 2 + tip, cy - h / 2),
         (cx + w / 2 - tip, cy - h / 2), (cx + w / 2, cy),
         (cx + w / 2 - tip, cy + h / 2), (cx - w / 2 + tip, cy + h / 2),
     )
-    # the facet centre sits a bit high, like a cut stone
     fx, fy = cx, cy - h * 0.08
     parts = []
     for k in range(6):
@@ -217,14 +258,115 @@ def _diamond(cx: float, cy: float, r: float,
     return "".join(parts)
 
 
-def _check_badge(cx: float, cy: float, r: float = 30) -> str:
+def _glint(cx: float, cy: float, r: float, delay: float,
+           color: str = WHITE) -> str:
+    """Luminous 4-point prism glint that pulses and rotates."""
+    pts = (
+        f"0,{-r:.1f} {r * 0.24:.1f},{-r * 0.24:.1f} {r:.1f},0 "
+        f"{r * 0.24:.1f},{r * 0.24:.1f} 0,{r:.1f} "
+        f"{-r * 0.24:.1f},{r * 0.24:.1f} {-r:.1f},0 "
+        f"{-r * 0.24:.1f},{-r * 0.24:.1f}"
+    )
     return (
-        _diamond(cx, cy, r, MINT)
+        f'  <g transform="translate({cx:.1f} {cy:.1f})">'
+        f'<g class="in"{_loop("lp-glint", 2.8 + (cx % 1.5), delay)}>'
+        f'<polygon points="{pts}" fill="{color}" opacity="0.92" /></g></g>'
+    )
+
+
+def _prism_burst(cx: float, cy: float, r_inner: float, r_outer: float,
+                 rays: int, delay: float) -> str:
+    """Radiating crystalline prism burst behind a hero gem."""
+    tris = []
+    for k in range(rays):
+        a0 = math.radians(k * 360 / rays)
+        a1 = math.radians(k * 360 / rays + 14)
+        a2 = math.radians(k * 360 / rays - 14)
+        x0, y0 = cx + r_outer * math.cos(a0), cy + r_outer * math.sin(a0)
+        x1, y1 = cx + r_inner * math.cos(a1), cy + r_inner * math.sin(a1)
+        x2, y2 = cx + r_inner * math.cos(a2), cy + r_inner * math.sin(a2)
+        op = "0.24" if k % 2 == 0 else "0.14"
+        fill = "#ffe29a" if k % 2 == 0 else WHITE
+        tris.append(
+            f'<polygon points="{x0:.1f},{y0:.1f} {x1:.1f},{y1:.1f} '
+            f'{x2:.1f},{y2:.1f}" fill="{fill}" opacity="{op}" />'
+        )
+    return (
+        f'  <g class="in"{_anim("rc-fade", 0.7, delay, "linear")}>'
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_outer * 0.92:.1f}" '
+        'fill="url(#lp-aura)" />'
+        f'<g class="in"{_loop("lp-burst", 4.8, delay + 0.3)}>'
+        + "".join(tris) + "</g></g>"
+    )
+
+
+def _check_badge(cx: float, cy: float, r: float = 30,
+                 delay: float = 0.0) -> str:
+    """Faceted mint diamond with a drawn white checkmark."""
+    draw_attr = (
+        f' stroke-dasharray="44" stroke-dashoffset="44"'
+        f'{_anim("rc-draw", 0.38, delay + 0.14, "ease-out")}'
+    )
+    return (
+        f'<g class="in"{_anim("lp-spin-in", 0.45, delay)}>'
+        + _diamond(cx, cy, r, MINT)
         + f'<path d="M{cx - r * 0.36:.1f} {cy + r * 0.02:.1f} '
         f'l{r * 0.24:.1f} {r * 0.24:.1f} l{r * 0.46:.1f} {-r * 0.48:.1f}" '
-        f'fill="none" stroke="{WHITE}" stroke-width="{r * 0.17:.1f}" '
-        'stroke-linecap="round" stroke-linejoin="round" />'
+        f'fill="none" stroke="{WHITE}" stroke-width="{r * 0.17:.1f}"'
+        f'{draw_attr} stroke-linecap="round" stroke-linejoin="round" />'
+        "</g>"
     )
+
+
+def _count_frames(target: int, formatter: Callable[[int], str],
+                  steps: int = 8) -> list[str]:
+    """Ease-out progression ending on the exact formatted target."""
+    if target <= 0:
+        return [formatter(0)]
+    out: list[str] = []
+    for k in range(steps):
+        t = k / (steps - 1)
+        val = (
+            target if k == steps - 1
+            else round(target * (1 - (1 - t) ** 2.4))
+        )
+        s = formatter(val)
+        if not out or out[-1] != s:
+            out.append(s)
+    if out[-1] != formatter(target):
+        out[-1] = formatter(target)
+    return out
+
+
+def _count_up_text(
+    x: float, y: float, target: int, formatter: Callable[[int], str],
+    size: float, fill: str, start: float, duration: float,
+    anchor: str = "middle", extra: str = "", steps: int = 8,
+) -> str:
+    """Pure-CSS ease-out count-up using steps(1, end); final frame holds."""
+    frames = _count_frames(target, formatter, steps)
+    if len(frames) == 1:
+        return _text(x, y, frames[0], size, fill, anchor=anchor, extra=extra)
+    slot = duration / (len(frames) - 1)
+    layers = []
+    for i, label in enumerate(frames):
+        t0 = start + i * slot
+        if i < len(frames) - 1:
+            anim = (
+                f' style="animation: lp-step {slot:.2f}s steps(1, end) '
+                f'{t0:.2f}s 1 both;"'
+            )
+        else:
+            anim = (
+                f' style="animation: lp-step-last 0.01s steps(1, end) '
+                f'{t0:.2f}s 1 both;"'
+            )
+        layers.append(
+            f'<g{anim}>'
+            + _text(x, y, label, size, fill, anchor=anchor, extra=extra)
+            + "</g>"
+        )
+    return "".join(layers)
 
 
 def _header(icons_dir: Path, text: SlideText, fonts: PosterFonts) -> str:
@@ -237,7 +379,8 @@ def _header(icons_dir: Path, text: SlideText, fonts: PosterFonts) -> str:
     return (
         f'  <g class="in"{_anim("rc-drop", 0.5, 0.2)}>'
         f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" '
-        f'rx="{h / 2}" fill="rgba(10,8,30,0.42)" />'
+        f'rx="{h / 2}" fill="rgba(10,8,30,0.42)" '
+        'stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />'
         + _image_centered(icons_dir / "mwg_logo.png", x + 28 + logo_w / 2,
                           y + h / 2, logo_w)
         + _text(x + 28 + logo_w + 16, y + h / 2 + 9, label, 26, WHITE, 600)
@@ -299,8 +442,8 @@ def build_cover_svg(
     fonts: PosterFonts,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 1: indigo facets, the title, the year in a white gem and the
-    start pill."""
+    """Slide 1: indigo crystal facets, luminous sheen sweeps, the year in a
+    white gem with floating prism glints and the start pill."""
     ink, tint = PALETTES["cover"][3], PALETTES["cover"][4]
     body = _mesh("cover")
     body += [_sheen(), _header(icons_dir, text, fonts)]
@@ -311,6 +454,7 @@ def build_cover_svg(
     year = text.fill(text.year)
     gw, gh, gcy = 780, 340, 880
     year_px = _fit(year, fonts.black, 250, gw - 260, -0.03)
+    body.append(_prism_burst(450, gcy, 150, 340, 8, 0.75))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.75, 0.9)}>'
         + _gem(450, gcy, gw, gh, (WHITE, tint))
@@ -326,6 +470,10 @@ def build_cover_svg(
         + _diamond(790, 1080, 26, CORAL) + "</g>",
         _shard(760, 300, 30, "rgba(255,255,255,0.5)", 14, 0.5),
         _shard(140, 1110, 22, "rgba(255,255,255,0.4)", -20, 1.2),
+        _glint(165, 340, 18, 0.8, "#ffe29a"),
+        _glint(775, 675, 22, 1.4, WHITE),
+        _glint(120, 1010, 16, 2.0, "#a5f3fc"),
+        _glint(740, 1210, 15, 1.1, "#ffe29a"),
     ]
 
     # Start pill with a triangle arrow
@@ -355,10 +503,12 @@ def build_cover_svg(
 
 
 def _stat_card(cy: float, colors: tuple[str, str], glyph: str, label: str,
-               value: str, value_color: str, ink: str, fonts: PosterFonts,
+               amount: int, value_color: str, ink: str, fonts: PosterFonts,
                delay: float) -> str:
     x, w, h = 70, 760, 184
+    value = format_money(amount)
     value_px = _fit(value, fonts.black, 70, w - 230, -0.02)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g class="in"{_anim("rc-rise", 0.55, delay)}>'
         f'<rect x="{x}" y="{cy - h / 2}" width="{w}" height="{h}" rx="36" '
@@ -367,8 +517,10 @@ def _stat_card(cy: float, colors: tuple[str, str], glyph: str, label: str,
         + _text(x + 96, cy + 16, glyph, 44, WHITE, anchor="middle")
         + _text(x + 186, cy - 26, label, 25, ink, 600,
                 extra=' letter-spacing="2" opacity="0.6"')
-        + _text(x + 182, cy + 50, value, value_px, value_color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _count_up_text(
+            x + 182, cy + 50, amount, format_money, value_px, value_color,
+            delay + 0.15, 0.75, anchor="start", extra=extra, steps=7,
+        )
         + "</g>"
     )
 
@@ -382,11 +534,11 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: teal facets, the order count in a gem, savings and total
-    spend cards with diamond badges."""
+    """Slide 2: teal crystal facets with sheen sweeps, ease-out count-up
+    in a faceted gem, savings and total spend cards with diamond badges."""
     ink, tint = PALETTES["spending"][3], PALETTES["spending"][4]
     body = _mesh("spending")
-    body.append(_header(icons_dir, text, fonts))
+    body += [_sheen(), _header(icons_dir, text, fonts)]
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
     body += _centered([title], 300,
@@ -395,33 +547,78 @@ def build_spending_svg(
     count = format_count(data.order_count)
     gw, gh, gcy = 780, 300, 530
     count_px = _fit(count, fonts.black, 230, gw - 250, -0.03)
+    count_extra = f' letter-spacing="{-0.03 * count_px:.2f}"'
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.7)}>'
         + _gem(450, gcy, gw, gh, (WHITE, tint))
-        + _text(450, gcy + 0.36 * count_px, count, count_px, ink,
-                anchor="middle",
-                extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        + _count_up_text(
+            450, gcy + 0.36 * count_px, data.order_count, format_count,
+            count_px, ink, 0.72, 0.95, anchor="middle", extra=count_extra,
+            steps=9,
+        )
         + "</g>"
     )
     body += _centered([subtitle], 780,
                       _fit(subtitle, fonts.black, 56, TEXT_W), WHITE, 0.95)
     body.append(_stat_card(
         1010, MINT, "%", text.fill(text.savings_label),
-        format_money(data.savings), "#0f9d6b", ink, fonts, 1.15,
+        data.savings, "#0f9d6b", ink, fonts, 1.15,
     ))
     body.append(_stat_card(
         1250, CORAL, "đ", text.fill(text.spend_label),
-        format_money(data.total_spend), ink, ink, fonts, 1.35,
+        data.total_spend, ink, ink, fonts, 1.35,
     ))
     body += [
         _shard(110, 360, 26, "rgba(255,255,255,0.45)", 10, 0.6),
         _shard(800, 1380, 30, "rgba(255,255,255,0.35)", -16, 1.4),
+        _glint(775, 360, 18, 0.9, "#7be8c4"),
+        _glint(120, 740, 16, 1.6, WHITE),
+        _glint(800, 880, 15, 2.2, "#ffe29a"),
         _markers(1),
     ]
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _SHEEN_DEFS, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_3
+
+
+def _stepped_gem_counter(
+    total: int, visited_delays: list[float], ink: str,
+) -> str:
+    """Pure-CSS stepped counter 0/6 -> 1/6 -> ... -> n/6 inside the gem."""
+    n = len(visited_delays)
+    if n == 0:
+        return _text(450, 524, f"0/{total}", 96, ink, anchor="middle",
+                     extra=' letter-spacing="-2"')
+    layers = []
+    t_first = visited_delays[0]
+    layers.append(
+        f'<g style="animation: lp-step {t_first:.2f}s steps(1, end) '
+        '0.00s 1 both;">'
+        + _text(450, 524, f"0/{total}", 96, ink, anchor="middle",
+                extra=' letter-spacing="-2"')
+        + "</g>"
+    )
+    for k, delay in enumerate(visited_delays, start=1):
+        label = f"{k}/{total}"
+        if k < n:
+            dur = max(0.08, visited_delays[k] - delay)
+            anim = (
+                f' style="animation: lp-step {dur:.2f}s steps(1, end) '
+                f'{delay:.2f}s 1 both;"'
+            )
+        else:
+            anim = (
+                f' style="animation: lp-step-last 0.01s steps(1, end) '
+                f'{delay:.2f}s 1 both;"'
+            )
+        layers.append(
+            f'<g{anim}>'
+            + _text(450, 524, label, 96, ink, anchor="middle",
+                    extra=' letter-spacing="-2"')
+            + "</g>"
+        )
+    return "".join(layers)
 
 
 def build_network_svg(
@@ -434,20 +631,27 @@ def build_network_svg(
     visited: Sequence[str],
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 3: magenta facets, "n/6" in a gem, the 6 chain cards; the
-    visited ones white with a diamond check, the rest dark and dashed."""
+    """Slide 3: magenta facets, stepped 0/6 -> n/6 in a gem, sequential
+    crystal-facet illumination and drawn diamond checks on visited cards."""
     unknown = set(visited) - set(CHAINS)
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
     visited_set = set(visited)
     ink, tint = PALETTES["network"][3], PALETTES["network"][4]
     body = _mesh("network")
-    body.append(_header(icons_dir, text, fonts))
+    body += [_sheen(), _header(icons_dir, text, fonts)]
     lines = text.lines(text.network_title)[:2]
     size = min(_fit(line, fonts.black, 64, TEXT_W) for line in lines)
     body += _centered(lines, 250, size, WHITE, 0.5)
 
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    illum_delays: dict[str, float] = {}
+    visited_order: list[float] = []
+    for chain in CHAINS:
+        if chain in visited_set:
+            t_lit = 1.1 + len(visited_order) * 0.28
+            illum_delays[chain] = t_lit
+            visited_order.append(t_lit)
+
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
@@ -455,8 +659,7 @@ def build_network_svg(
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.75)}>'
         + _gem(450, 490, 400, 170, (WHITE, tint))
-        + _text(450, 524, count, 96, ink, anchor="middle",
-                extra=' letter-spacing="-2"')
+        + _stepped_gem_counter(len(CHAINS), visited_order, ink)
         + "</g>"
     )
     if unit:
@@ -473,12 +676,18 @@ def build_network_svg(
         logo_w = min(cw - 90, 76 / ratio)
         state = "lit" if lit else "dim"
         if lit:
+            t_lit = illum_delays[chain]
             card = (
+                f'<g class="in"{_anim("lp-facet-flash", 0.7, t_lit)}>'
+                f'<rect x="{x - 7}" y="{y - 7}" width="{cw + 14}" '
+                f'height="{ch + 14}" rx="36" fill="none" '
+                f'stroke="{MINT[1]}" stroke-width="5" /></g>'
                 f'<rect x="{x}" y="{y}" width="{cw}" height="{ch}" rx="30" '
                 f'fill="{WHITE}" />'
                 + _image_centered(logo, x + cw / 2, y + ch / 2, logo_w)
-                + _check_badge(x + cw - 8, y + 8, 26)
+                + _check_badge(x + cw - 8, y + 8, 26, t_lit + 0.06)
             )
+            card_delay = 0.85 + i * 0.08
         else:
             card = (
                 f'<rect x="{x + 1.5}" y="{y + 1.5}" width="{cw - 3}" '
@@ -488,16 +697,20 @@ def build_network_svg(
                 + _image_centered(logo, x + cw / 2, y + ch / 2, logo_w,
                                   ' filter="url(#grey)" opacity="0.4"')
             )
+            card_delay = 1.0 + i * 0.1
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-rise", 0.5, 1.0 + i * 0.1)}>{card}</g>'
+            f'{_anim("rc-rise", 0.5, card_delay)}>{card}</g>'
         )
     body += [
         _shard(120, 470, 24, "rgba(255,255,255,0.45)", 12, 0.8),
         _shard(790, 520, 20, "rgba(255,255,255,0.35)", -18, 1.6),
+        _glint(165, 585, 16, 1.0, "#ffe29a"),
+        _glint(745, 430, 18, 1.7, WHITE),
         _markers(2),
     ]
     defs = (
+        _SHEEN_DEFS + "\n"
         '    <filter id="grey"><feColorMatrix type="matrix" values="'
         '.2 .5 .1 0 0  .2 .5 .1 0 0  .2 .5 .1 0 0  0 0 0 1 0" />'
         "</filter>"
@@ -520,9 +733,8 @@ def build_top_chain_svg(
     orders: int,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 4: amber facets with a sweeping sheen, the logo on a white
-    card behind a faceted hexagon frame, the "#1" diamond, name and
-    order count."""
+    """Slide 4: amber crystal facets with sweeping sheen and glowing prism
+    burst behind the faceted hexagon frame, "#1" diamond, name and orders."""
     if chain not in CHAINS:
         raise ValueError(f"Unknown chain: {chain!r}")
     ink, tint = PALETTES["top"][3], PALETTES["top"][4]
@@ -532,17 +744,18 @@ def build_top_chain_svg(
                   TEXT_W)[:2]
     body += _centered(lines, 250, 56, WHITE, 0.5, step=1.2)
 
-    # faceted frame + white card with the logo
+    # glowing prism burst + faceted frame + white card with the logo
     cy = 790
     w, h = 580, 270
     logo = brands_dir / f"{chain}.png"
     ratio = _image_ratio(str(logo))
     logo_w = min(w - 120, (h - 110) / ratio)
+    body.append(_prism_burst(450, cy, 175, 410, 10, 0.65))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.8)}>'
         + _gem(450, cy, 820, 420,
-               ("rgba(255,255,255,0.22)", "rgba(255,255,255,0.1)"),
-               "rgba(255,255,255,0.35)")
+               ("rgba(255,255,255,0.26)", "rgba(255,255,255,0.12)"),
+               "rgba(255,255,255,0.45)")
         + f'<rect x="{450 - w / 2}" y="{cy - h / 2}" width="{w}" '
         f'height="{h}" rx="40" fill="{WHITE}" />'
         + _image_centered(logo, 450, cy, logo_w)
@@ -570,7 +783,8 @@ def build_top_chain_svg(
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 1.65)}>'
         f'<rect x="{450 - pill_w / 2:.1f}" y="1180" width="{pill_w:.1f}" '
-        f'height="{pill_h}" rx="{pill_h / 2}" fill="{ink}" />'
+        f'height="{pill_h}" rx="{pill_h / 2}" fill="{ink}" '
+        'stroke="rgba(255,226,154,0.45)" stroke-width="2" />'
         + _text(450, 1180 + pill_h / 2 + 16, label, pill_px, tint,
                 anchor="middle")
         + "</g>"
@@ -578,6 +792,10 @@ def build_top_chain_svg(
     body += [
         _shard(110, 560, 28, "rgba(255,255,255,0.5)", 8, 0.7),
         _shard(800, 1090, 24, "rgba(255,255,255,0.4)", -14, 1.5),
+        _glint(140, 480, 20, 0.9, "#ffe29a"),
+        _glint(785, 560, 22, 1.4, WHITE),
+        _glint(145, 1020, 16, 2.0, WHITE),
+        _glint(770, 995, 18, 1.1, "#ffe29a"),
         _markers(3),
     ]
     return _svg(width, height, body, _SHEEN_DEFS, _css(fonts, (600, 900)))
@@ -594,8 +812,8 @@ def build_outro_svg(
     fonts: PosterFonts,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 5: crimson facets, floating gold diamonds and shards, the
-    greeting and the new year in a gold gem."""
+    """Slide 5: crimson facets, glowing prism burst, floating gold diamonds
+    and glints, the greeting and the new year in a gold gem."""
     ink = PALETTES["outro"][3]
     body = _mesh("outro")
     body += [_sheen(), _header(icons_dir, text, fonts)]
@@ -611,6 +829,11 @@ def build_outro_svg(
     body += [
         _shard(110, 760, 26, "rgba(255,255,255,0.45)", 18, 0.9),
         _shard(800, 820, 22, "rgba(255,255,255,0.35)", -10, 1.7),
+        _glint(240, 440, 20, 0.8, "#ffe29a"),
+        _glint(675, 470, 18, 1.5, WHITE),
+        _glint(135, 1080, 18, 2.0, "#ffe29a"),
+        _glint(775, 1065, 22, 1.2, WHITE),
+        _glint(450, 420, 15, 2.5, "#ffe29a"),
     ]
     title = text.fill(text.outro_title)
     year = text.fill(text.next_year)
@@ -620,6 +843,7 @@ def build_outro_svg(
 
     gw, gh, gcy = 780, 340, 870
     year_px = _fit(year, fonts.black, 250, gw - 260, -0.03)
+    body.append(_prism_burst(450, gcy, 165, 420, 12, 0.8))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.8, 0.95)}>'
         + _gem(450, gcy, gw, gh, GOLD)
