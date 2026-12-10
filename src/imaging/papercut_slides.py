@@ -66,12 +66,21 @@ ROSE = ("#fff1f1", ("#fecaca", "#fca5a5", "#f87171", "#dc2626", "#991b1b"),
         "#7f1d1d", "#dc2626")
 
 _PAPER_DEFS = (
-    '    <filter id="paper" x="-10%" y="-20%" width="120%" height="140%">'
-    '<feDropShadow dx="0" dy="-6" stdDeviation="9" flood-color="#000" '
-    'flood-opacity="0.2" /></filter>\n'
+    '    <filter id="paper" x="-10%" y="-22%" width="120%" height="145%">'
+    '<feDropShadow dx="0" dy="-8" stdDeviation="11" flood-color="#0f172a" '
+    'flood-opacity="0.22" />'
+    '<feDropShadow dx="0" dy="-2" stdDeviation="3" flood-color="#0f172a" '
+    'flood-opacity="0.14" /></filter>\n'
     '    <filter id="card" x="-15%" y="-20%" width="130%" height="150%">'
-    '<feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" '
-    'flood-opacity="0.16" /></filter>'
+    '<feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#0f172a" '
+    'flood-opacity="0.18" />'
+    '<feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" '
+    'flood-opacity="0.1" /></filter>\n'
+    '    <linearGradient id="pc-sheen" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0%" stop-color="#ffffff" stop-opacity="0" />'
+    '<stop offset="48%" stop-color="#fffdf5" stop-opacity="0.34" />'
+    '<stop offset="100%" stop-color="#ffffff" stop-opacity="0" />'
+    "</linearGradient>"
 )
 
 _EXTRA_CSS = """
@@ -83,6 +92,10 @@ _EXTRA_CSS = """
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-7px); }
   }
+  @keyframes pc-drift {
+    0%, 100% { transform: translateX(-10px); }
+    50% { transform: translateX(10px); }
+  }
   @keyframes pc-sway {
     0%, 100% { transform: rotate(-3deg); }
     50% { transform: rotate(3deg); }
@@ -90,6 +103,22 @@ _EXTRA_CSS = """
   @keyframes pc-nudge {
     0%, 100% { transform: translateX(0); }
     50% { transform: translateX(7px); }
+  }
+  @keyframes pc-sheen-sweep {
+    0% { transform: translateX(-950px); }
+    100% { transform: translateX(950px); }
+  }
+  @keyframes pc-twinkle {
+    0%, 100% { opacity: 0.45; transform: scale(0.82); }
+    50% { opacity: 1; transform: scale(1.12); }
+  }
+  @keyframes pc-step-on {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes pc-step-hold {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 """
 
@@ -123,19 +152,72 @@ def _wave_path(base: float, amp: float, waves: float, phase: float,
 def _layers(colors: Sequence[str], bases: Sequence[float],
             amps: Sequence[float], delay: float = 0.0,
             bob_front: bool = True) -> list[str]:
-    """Paper layers back to front, each rising in after the previous;
+    """Paper layers back to front, each rising in with parallax drift;
     the front one bobs gently."""
     out = []
     for i, (color, base, amp) in enumerate(zip(colors, bases, amps)):
         path = _wave_path(base, amp, 1.2 + (i % 3) * 0.35, i * 1.7)
-        inner = f'<path d="{path}" fill="{color}" />'
+        inner = (
+            f'<path d="{path}" fill="{color}" '
+            'stroke="rgba(255,255,255,0.45)" stroke-width="2.5" />'
+        )
         if bob_front and i == len(colors) - 1:
             inner = f'<g{_loop("pc-bob", 4.0, 1.6)}>{inner}</g>'
+        else:
+            dur = 7.5 - i * 0.7
+            inner = f'<g{_loop("pc-drift", dur, 0.4 * i)}>{inner}</g>'
         out.append(
             f'  <g filter="url(#paper)"><g'
             f'{_anim("pc-rise", 0.8, delay + i * 0.12)}>{inner}</g></g>'
         )
     return out
+
+
+def _sheen_overlay(delay: float = 1.2) -> str:
+    """Warm soft light sheen gliding across cut-paper tiers."""
+    return (
+        f'  <g{_loop("pc-sheen-sweep", 6.5, delay, "ease-in-out")}>'
+        '<polygon points="-260,0 120,0 -180,1600 -560,1600" '
+        'fill="url(#pc-sheen)" /></g>'
+    )
+
+
+def _countup_values(target: int, steps: int = 8) -> list[int]:
+    """Ease-out integer progression ending at target."""
+    if target <= 0:
+        return [0]
+    vals: list[int] = [0]
+    for i in range(1, steps):
+        frac = 1 - (1 - i / steps) ** 2
+        v = int(round(target * frac))
+        if v > vals[-1] and v < target:
+            vals.append(v)
+    vals.append(target)
+    return vals
+
+
+def _stepped_frames(
+    frames: Sequence[str], start: float, dur: float,
+) -> str:
+    """Pure-CSS steps(1, end) sequence holding the final frame."""
+    if len(frames) <= 1:
+        return frames[0] if frames else ""
+    slot = dur / (len(frames) - 1)
+    parts = []
+    for i, content in enumerate(frames[:-1]):
+        t = start + i * slot
+        style = (
+            f' style="opacity:0;animation:pc-step-on {slot:.3f}s '
+            f'steps(1, end) {t:.3f}s 1;"'
+        )
+        parts.append(f"<g{style}>{content}</g>")
+    t_end = start + (len(frames) - 1) * slot
+    end_style = (
+        f' style="opacity:0;animation:pc-step-hold 0.01s '
+        f'steps(1, end) {t_end:.3f}s 1 forwards;"'
+    )
+    parts.append(f"<g{end_style}>{frames[-1]}</g>")
+    return "".join(parts)
 
 
 def _cloud(cx: float, cy: float, s: float, fill: str = WHITE) -> str:
@@ -252,6 +334,7 @@ def build_cover_svg(
     )
     body += _layers(layers, (1120, 1220, 1320, 1420, 1505),
                     (26, 34, 22, 30, 18), 0.5)
+    body.append(_sheen_overlay(1.4))
     # Start pill on the front hills
     label = text.fill(text.cover_ribbon)
     label_w = _text_width(label, fonts.black, 34, 3)
@@ -272,9 +355,12 @@ def build_cover_svg(
         "</g>"
     )
     body += [
-        f'  <g{_anim("rc-pop", 0.5, 1.6)}>'
-        + _star(130, 1040, 18, WHITE) + _star(780, 1000, 13, WHITE)
-        + "</g>",
+        f'  <g class="in"{_anim("rc-pop", 0.5, 1.6)}>'
+        f'<g class="in"{_loop("pc-twinkle", 2.8, 1.6)}>'
+        + _star(130, 1040, 18, WHITE) + "</g></g>",
+        f'  <g class="in"{_anim("rc-pop", 0.5, 1.8)}>'
+        f'<g class="in"{_loop("pc-twinkle", 3.2, 2.0)}>'
+        + _star(780, 1000, 13, WHITE) + "</g></g>",
     ]
     return _svg(width, height, body, _PAPER_DEFS, _css(fonts, (600, 900)))
 
@@ -283,10 +369,17 @@ def build_cover_svg(
 
 
 def _stat_card(cy: float, rotation: float, tint: str, glyph: str,
-               glyph_color: str, label: str, value: str, value_color: str,
+               glyph_color: str, label: str, amount: int, value_color: str,
                deep: str, fonts: PosterFonts, delay: float) -> str:
     w, h = 740, 188
-    value_px = _fit(value, fonts.black, 72, w - 240, -0.02)
+    final = format_money(amount)
+    value_px = _fit(final, fonts.black, 72, w - 240, -0.02)
+    vals = _countup_values(max(0, int(amount)), steps=6)
+    frames = [
+        _text(-w / 2 + 182, 50, format_money(v), value_px, value_color,
+              extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        for v in vals
+    ]
     return (
         f'  <g transform="translate(450 {cy}) rotate({rotation})">'
         f'<g class="in"{_anim("rc-drop", 0.6, delay)}>'
@@ -295,8 +388,7 @@ def _stat_card(cy: float, rotation: float, tint: str, glyph: str,
         + _text(-w / 2 + 100, 18, glyph, 50, glyph_color, anchor="middle")
         + _text(-w / 2 + 186, -26, label, 26, deep, 600,
                 extra=' letter-spacing="2" opacity="0.7"')
-        + _text(-w / 2 + 182, 50, value, value_px, value_color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _stepped_frames(frames, delay + 0.25, 0.7)
         + "</g></g>"
     )
 
@@ -322,10 +414,16 @@ def build_spending_svg(
     body.append(_center_text(290, title,
                              _fit(title, fonts.semibold, 46, TEXT_W), deep,
                              0.25, 600, 0))
+    count_vals = _countup_values(max(0, int(data.order_count)), steps=8)
+    count_frames = [
+        _text(450, count_base, format_count(v), count_px, accent,
+              anchor="middle",
+              extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
+        for v in count_vals
+    ]
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.45)}>'
-        + _text(450, count_base, count, count_px, accent, anchor="middle",
-                extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
+        + _stepped_frames(count_frames, 0.65, 0.9)
         + "</g>"
     )
     body.append(_center_text(count_base + 82, subtitle,
@@ -335,16 +433,17 @@ def build_spending_svg(
                     (24, 30, 26, 32, 18), 0.6)
     body.append(_stat_card(
         1040, -2, "#d9f7ea", "%", "#15803d", text.fill(text.savings_label),
-        format_money(data.savings), "#15803d", deep, fonts, 1.3,
+        data.savings, "#15803d", deep, fonts, 1.3,
     ))
     body.append(_stat_card(
         1270, 2, "#ffe1d6", "đ", accent, text.fill(text.spend_label),
-        format_money(data.total_spend), deep, deep, fonts, 1.5,
+        data.total_spend, deep, deep, fonts, 1.5,
     ))
     body.append(
-        f'  <g{_anim("rc-pop", 0.5, 1.8)}>'
+        f'  <g class="in"{_anim("rc-pop", 0.5, 1.8)}>'
+        f'<g class="in"{_loop("pc-twinkle", 3.0, 1.8)}>'
         + _star(110, 700, 16, accent) + _star(800, 560, 12, accent)
-        + "</g>"
+        + "</g></g>"
     )
     return _svg(width, height, body, _PAPER_DEFS, _css(fonts, (600, 900)))
 
@@ -357,12 +456,15 @@ TAG_X = (70, 470)
 TAG_TOP = 580
 
 
-def _check(cx: float, cy: float, fill: str) -> str:
+def _check(cx: float, cy: float, fill: str, delay: float = 0.0) -> str:
     return (
+        f'<g class="in"{_anim("rc-pop", 0.42, delay)}>'
         f'<circle cx="{cx}" cy="{cy}" r="26" fill="{fill}" />'
         f'<path d="M{cx - 11} {cy + 1} l7 7 l15 -15" fill="none" '
         f'stroke="{WHITE}" stroke-width="5.5" stroke-linecap="round" '
-        'stroke-linejoin="round" />'
+        'stroke-linejoin="round" pathLength="100" stroke-dasharray="100" '
+        'stroke-dashoffset="100"'
+        f'{_anim("rc-draw", 0.36, delay + 0.12, "ease-out")} /></g>'
     )
 
 
@@ -394,7 +496,8 @@ def build_network_svg(
         body.append(_center_text(250 + i * size * 1.1, line, size, deep,
                                  0.25 + i * 0.1))
 
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    lit_count = len(visited_set)
+    count = f"{lit_count}/{len(CHAINS)}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
@@ -403,15 +506,24 @@ def build_network_svg(
     count_w = _text_width(count, fonts.black, count_px, -3)
     unit_w = _text_width(unit, fonts.semibold, unit_px) if unit else 0
     left = 450 - (count_w + (20 + unit_w if unit else 0)) / 2
+    count_frames = [
+        _text(left, 510, f"{k}/{len(CHAINS)}", count_px, accent,
+              extra=' letter-spacing="-3"')
+        for k in range(lit_count + 1)
+    ]
+    count_svg = (
+        _stepped_frames(count_frames, 0.85, max(0.35, lit_count * 0.22))
+        if lit_count > 0 else count_frames[0]
+    )
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.5)}>'
-        + _text(left, 510, count, count_px, accent,
-                extra=' letter-spacing="-3"')
+        + count_svg
         + (_text(left + count_w + 20, 502, unit, unit_px, deep, 600)
            if unit else "")
         + "</g>"
     )
 
+    lit_idx = 0
     for i, chain in enumerate(CHAINS):
         lit = chain in visited_set
         x = TAG_X[i % 2]
@@ -423,13 +535,16 @@ def build_network_svg(
         cx, cy = x + TAG_W / 2, y + TAG_H / 2
         state = "lit" if lit else "dim"
         if lit:
+            delay = 0.85 + lit_idx * 0.22
+            lit_idx += 1
             tag = (
                 _card(x, y, TAG_W, TAG_H, 22)
                 + f'<circle cx="{x + 26}" cy="{y + 26}" r="8" fill="{bg}" />'
                 + _image_centered(logo, cx + 6, cy + 4, logo_w)
-                + _check(x + TAG_W - 30, y + 30, accent)
+                + _check(x + TAG_W - 30, y + 30, accent, delay=delay + 0.14)
             )
         else:
+            delay = 0.72 + i * 0.06
             tag = (
                 f'<rect x="{x + 1.5}" y="{y + 1.5}" width="{TAG_W - 3}" '
                 f'height="{TAG_H - 3}" rx="21" '
@@ -443,12 +558,13 @@ def build_network_svg(
         body.append(
             f'  <g transform="rotate({rot} {cx} {cy})">'
             f'<g class="in station {state}-{chain}"'
-            f'{_anim("rc-drop", 0.55, 0.8 + i * 0.12)}>{tag}</g></g>'
+            f'{_anim("rc-drop", 0.55, delay)}>{tag}</g></g>'
         )
     body.append(
-        f'  <g{_anim("rc-pop", 0.5, 1.6)}>'
+        f'  <g class="in"{_anim("rc-pop", 0.5, 1.6)}>'
+        f'<g class="in"{_loop("pc-twinkle", 3.0, 1.6)}>'
         + _star(100, 440, 15, accent) + _star(810, 420, 11, accent)
-        + "</g>"
+        + "</g></g>"
     )
     defs = _PAPER_DEFS + (
         '\n    <filter id="grey"><feColorMatrix type="matrix" values="'
@@ -498,6 +614,7 @@ def build_top_chain_svg(
             + _arch(450, top, w, color) + "</g></g>"
         )
     body += _layers(layers[3:], (1340, 1470), (26, 18), 0.6)
+    body.append(_sheen_overlay(1.5))
     body.append(_header(icons_dir, text, 3, deep, fonts))
     lines = _wrap(text.fill(text.top_chain_title), fonts.black, 54,
                   TEXT_W)[:2]
@@ -542,10 +659,11 @@ def build_top_chain_svg(
         + "</g>"
     )
     body.append(
-        f'  <g{_anim("rc-pop", 0.5, 1.9)}>'
+        f'  <g class="in"{_anim("rc-pop", 0.5, 1.9)}>'
+        f'<g class="in"{_loop("pc-twinkle", 2.8, 1.9)}>'
         + _star(150, 640, 20, WHITE) + _star(770, 980, 14, WHITE)
         + _star(130, 1010, 11, accent)
-        + "</g>"
+        + "</g></g>"
     )
     defs = _PAPER_DEFS + (
         '\n    <filter id="deep" x="-15%" y="-25%" width="130%" '
@@ -610,6 +728,7 @@ def build_outro_svg(
     body.append(_center_text(year_y + 90, wish, wish_px, deep, 1.1, 600, 0))
     body += _layers(layers, (1120, 1230, 1330, 1430, 1515),
                     (28, 22, 32, 24, 16), 0.6)
+    body.append(_sheen_overlay(1.6))
     pw, ph = 250, 90
     body.append(
         f'  <g class="in"{_anim("rc-drop", 0.6, 1.5)}>'
