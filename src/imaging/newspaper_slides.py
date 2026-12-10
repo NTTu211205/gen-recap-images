@@ -66,18 +66,33 @@ AD_Y = (650, 862, 1074)
 
 _EXTRA_CSS = """
   @keyframes np-slam {
-    0% { opacity: 0; transform: scale(1.35); }
-    70% { opacity: 1; transform: scale(0.98); }
-    100% { opacity: 1; transform: scale(1); }
+    0% { opacity: 0; transform: scale(1.38) translateY(-12px); }
+    64% { opacity: 1; transform: scale(0.97) translateY(2px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
   }
   @keyframes np-stamp {
-    0% { opacity: 0; transform: scale(2.2); }
-    60% { opacity: 1; transform: scale(0.92); }
-    100% { opacity: 0.92; transform: scale(1); }
+    0% { opacity: 0; transform: scale(2.35) rotate(-14deg); }
+    58% { opacity: 1; transform: scale(0.92) rotate(3deg); }
+    100% { opacity: 0.94; transform: scale(1) rotate(0deg); }
+  }
+  @keyframes np-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+  }
+  @keyframes np-slot {
+    0%, 100% { opacity: 0; }
+    0.5%, 99.5% { opacity: 1; }
+  }
+  @keyframes np-hold {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
   }
 """
 
 _HALFTONE = (
+    '    <radialGradient id="np-paper" cx="50%" cy="40%" r="75%">'
+    '<stop offset="0%" stop-color="#f7f4ec" />'
+    '<stop offset="100%" stop-color="#e8e2d5" /></radialGradient>\n'
     '    <pattern id="ht" width="12" height="12" '
     'patternUnits="userSpaceOnUse">'
     f'<circle cx="6" cy="6" r="2.6" fill="{INK}" /></pattern>'
@@ -153,6 +168,51 @@ def _kicker(x: float, y: float, label: str, fonts: PosterFonts,
     )
 
 
+def _ease_out_values(target: int, steps: int = 8) -> list[int]:
+    if target <= 0:
+        return [0]
+    vals: list[int] = []
+    for i in range(steps):
+        p = i / (steps - 1)
+        v = target if i == steps - 1 else round(target * (1 - (1 - p) ** 2))
+        if not vals or v > vals[-1]:
+            vals.append(v)
+    if vals[-1] != target:
+        vals.append(target)
+    return vals
+
+
+def _step_css(name: str, dur: float, delay: float) -> str:
+    return (
+        f' style="animation: {name} {dur:.2f}s steps(1, end) '
+        f'{delay:.2f}s 1 both;"'
+    )
+
+
+def _count_up(x: float, y: float, target: int, fmt, size: float, color: str,
+              delay: float, duration: float = 0.85, anchor: str = "start",
+              extra: str = "") -> str:
+    """Pure-CSS ease-out count-up via steps(1, end)."""
+    vals = _ease_out_values(target, 8)
+    if len(vals) <= 1:
+        return _text(x, y, fmt(target), size, color, 900, anchor, extra)
+    parts: list[str] = []
+    m = len(vals)
+    times = [delay + duration * ((i / (m - 1)) ** 1.35) for i in range(m)]
+    for i, val in enumerate(vals):
+        node = _text(x, y, fmt(val), size, color, 900, anchor, extra)
+        if i < m - 1:
+            dur = max(0.04, times[i + 1] - times[i])
+            parts.append(
+                f'<g{_step_css("np-slot", dur, times[i])}>{node}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("np-hold", 0.01, times[i])}>{node}</g>'
+            )
+    return "".join(parts)
+
+
 def _masthead(icons_dir: Path, index: int, text: SlideText,
               fonts: PosterFonts, edition: str) -> list[str]:
     """Top of every page: edition / page row, the "MWG RECAP" nameplate,
@@ -162,7 +222,8 @@ def _masthead(icons_dir: Path, index: int, text: SlideText,
     name_px = _fit(nameplate, fonts.black, 112, WIDTH - 200, -0.02)
     page = f"TRANG {index + 1:02d}/{SLIDE_COUNT:02d}"
     return [
-        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{PAPER}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#np-paper)" />',
         _fade(
             _text(LEFT, 70, f"SỐ ĐẶC BIỆT · {year}", 20, INK, 600,
                   extra=' letter-spacing="3"')
@@ -278,7 +339,10 @@ def build_cover_svg(
             0.45 + i * 0.15,
         ))
     top = 460 + size * 1.0 + 50
-    body.append(_wipe(_rule(LEFT, RIGHT, top, 3), 0.8))
+    body.append(_wipe(
+        _rule(LEFT, LEFT + 180, top - 8, 6, RED)
+        + _rule(LEFT, RIGHT, top, 3), 0.8,
+    ))
 
     # Picture box with the year, caption; side column
     bx, bw, bh = LEFT, 520, 440
@@ -328,17 +392,19 @@ def build_cover_svg(
 # ------------------------------------------------------------- image_2
 
 
-def _table_row(y: float, label: str, value: str, color: str,
-               fonts: PosterFonts) -> str:
+def _table_row(y: float, label: str, raw_val: int, color: str,
+               fonts: PosterFonts, delay: float) -> str:
     x0, x1 = LEFT + 30, RIGHT - 30
     label_w = _text_width(label, fonts.black, 26, 3)
+    value = format_money(raw_val)
     value_px = _fit(value, fonts.black, 70, x1 - x0, -0.02)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         _text(x0, y, label, 26, INK, extra=' letter-spacing="3"')
         + f'<path d="M{x0 + label_w + 14:.1f} {y - 7} H{x1}" stroke="{INK}" '
         'stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" />'
-        + _text(x1, y + 82, value, value_px, color, anchor="end",
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _count_up(x1, y + 82, raw_val, format_money, value_px, color,
+                    delay, 0.75, anchor="end", extra=extra)
     )
 
 
@@ -363,12 +429,13 @@ def build_spending_svg(
     body += [
         _slam(_text(LEFT, 420, title, _fit(title, fonts.black, 70, WIDTH),
                     INK, extra=' letter-spacing="-1"'), 0.45),
-        _slam(_text(LEFT - 8, count_base, count, count_px, INK,
-                    extra=f' letter-spacing="{-0.04 * count_px:.2f}"'),
+        _slam(_count_up(LEFT - 8, count_base, data.order_count, format_count,
+                        count_px, INK, 0.6, 0.85,
+                        extra=f' letter-spacing="{-0.04 * count_px:.2f}"'),
               0.6),
         _slam(_text(LEFT, count_base + 80, subtitle,
                     _fit(subtitle, fonts.black, 62, WIDTH), RED,
-                    extra=' letter-spacing="-1"'), 0.8),
+                    extra=' letter-spacing="-1"'), 0.85),
     ]
 
     # Boxed table
@@ -378,6 +445,7 @@ def build_spending_svg(
     table = (
         f'<rect x="{LEFT + 1}" y="{ty + 1}" width="{WIDTH - 2}" '
         f'height="{th - 2}" fill="none" stroke="{INK}" stroke-width="3" />'
+        f'<rect x="{LEFT}" y="{ty}" width="8" height="{th}" fill="{RED}" />'
         f'<rect x="{LEFT}" y="{ty}" width="{WIDTH}" height="56" '
         f'fill="{INK}" />'
         + _text(LEFT + 30, ty + 38, head, 24, PAPER,
@@ -385,10 +453,10 @@ def build_spending_svg(
         + _text(RIGHT - 30, ty + 38, "ĐƠN VỊ: ĐỒNG", 20, PAPER, 600, "end",
                 ' letter-spacing="3"')
         + _table_row(ty + 120, text.fill(text.savings_label),
-                     format_money(data.savings), RED, fonts)
+                     data.savings, RED, fonts, 1.1)
         + _rule(LEFT + 30, RIGHT - 30, ty + 255, 2)
         + _table_row(ty + 320, text.fill(text.spend_label),
-                     format_money(data.total_spend), INK, fonts)
+                     data.total_spend, INK, fonts, 1.35)
     )
     body.append(_wipe(table, 1.0, 0.8))
     cy = ty + th + 34
@@ -442,12 +510,36 @@ def build_network_svg(
     )
     bx, bw = 600, RIGHT - 600
     count_px = _fit(count, fonts.black, 120, bw - 30, -0.03)
+    hit_times = [
+        1.55 + i * 0.14 for i, c in enumerate(CHAINS) if c in visited_set
+    ]
+    if not hit_times:
+        ratio_svg = _text(bx + bw / 2, 292 + 40 + 0.72 * count_px,
+                          f"0/{len(CHAINS)}", count_px, PAPER,
+                          anchor="middle",
+                          extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+    else:
+        times = [0.6] + hit_times
+        rparts: list[str] = []
+        for k in range(len(hit_times) + 1):
+            node = _text(bx + bw / 2, 292 + 40 + 0.72 * count_px,
+                         f"{k}/{len(CHAINS)}", count_px, PAPER,
+                         anchor="middle",
+                         extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+            if k < len(hit_times):
+                dur = max(0.05, times[k + 1] - times[k])
+                rparts.append(
+                    f'<g{_step_css("np-slot", dur, times[k])}>{node}</g>'
+                )
+            else:
+                rparts.append(
+                    f'<g{_step_css("np-hold", 0.01, times[k])}>{node}</g>'
+                )
+        ratio_svg = "".join(rparts)
     body.append(_slam(
         f'<rect x="{bx}" y="292" width="{bw}" height="{230 if unit else 190}"'
         f' fill="{RED}" />'
-        + _text(bx + bw / 2, 292 + 40 + 0.72 * count_px, count, count_px,
-                PAPER, anchor="middle",
-                extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        + ratio_svg
         + (_text(bx + bw / 2, 292 + 200, unit,
                  _fit(unit, fonts.black, 34, bw - 30), PAPER,
                  anchor="middle") if unit else ""),
@@ -475,6 +567,8 @@ def build_network_svg(
                 f'<rect x="{x + 1.5}" y="{y + 1.5}" width="{AD_W - 3}" '
                 f'height="{AD_H - 3}" fill="none" stroke="{INK}" '
                 'stroke-width="3" />'
+                f'<rect x="{x + 1.5}" y="{y + 1.5}" width="7" '
+                f'height="{AD_H - 3}" fill="{RED}" />'
                 + number
                 + _image_centered(logo, x + AD_W / 2, y + AD_H / 2 + 16,
                                   logo_w)
@@ -491,11 +585,11 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-fade", 0.4, 1.0 + i * 0.1, "linear")}>{ad}</g>'
+            f'{_anim("rc-fade", 0.4, 1.0 + i * 0.12, "linear")}>{ad}</g>'
         )
         if lit:
             body.append(_round_stamp(x + AD_W - 46, y + 44, 34, "✓",
-                                     1.6 + i * 0.12))
+                                     1.5 + i * 0.14))
     cy = AD_Y[-1] + AD_H + 40
     lines_n = int((1490 - cy) // 22)
     if lines_n > 0:
@@ -551,6 +645,9 @@ def build_top_chain_svg(
     logo_w = min(cw - 100, (ch - 80) / ratio)
     body.append(_fade(
         _halftone_box(LEFT, py, WIDTH, ph, opacity=0.3)
+        + f'<path d="M{LEFT} {py + 36} V{py} H{LEFT + 36} '
+        f'M{RIGHT - 36} {py + ph} H{RIGHT} V{py + ph - 36}" fill="none" '
+        f'stroke="{RED}" stroke-width="6" />'
         + f'<rect x="{450 - cw / 2 + 12}" y="{py + ph / 2 - ch / 2 + 12}" '
         f'width="{cw}" height="{ch}" fill="{INK}" />'
         f'<rect x="{450 - cw / 2}" y="{py + ph / 2 - ch / 2}" width="{cw}" '
@@ -569,6 +666,7 @@ def build_top_chain_svg(
               extra=f' letter-spacing="{-0.03 * name_px:.2f}"'),
         1.5,
     ))
+    body.append(_wipe(_rule(LEFT, LEFT + 220, ny + 18, 6, RED), 1.65))
     label = text.fill(text.top_chain_orders, orders=orders)
     label_px = _fit(label, fonts.black, 52, WIDTH - 60)
     lw = _text_width(label, fonts.black, label_px) + 60
@@ -595,7 +693,8 @@ def build_top_chain_svg(
 # ------------------------------------------------------------- image_5
 
 
-def _firework(cx: float, cy: float, r: float, color: str) -> str:
+def _firework(cx: float, cy: float, r: float, color: str,
+              delay: float = 1.2) -> str:
     rays = []
     for k in range(16):
         a = math.radians(k * 22.5)
@@ -605,7 +704,9 @@ def _firework(cx: float, cy: float, r: float, color: str) -> str:
             f'<path d="M{cx + math.cos(a) * r0:.1f} '
             f'{cy + math.sin(a) * r0:.1f} L{cx + math.cos(a) * r1:.1f} '
             f'{cy + math.sin(a) * r1:.1f}" stroke="{color}" '
-            'stroke-width="6" stroke-linecap="round" />'
+            'stroke-width="6" stroke-linecap="round" pathLength="100" '
+            'stroke-dasharray="100" stroke-dashoffset="100"'
+            f'{_anim("rc-draw", 0.55, delay + (k % 4) * 0.05)} />'
         )
     return "".join(rays)
 
@@ -640,9 +741,9 @@ def build_outro_svg(
     wish = text.fill(text.outro_wish)
     wish_px = _fit(wish, fonts.semibold, 36, WIDTH, min_size=24)
     body.append(_wipe(
-        _rule(LEFT, RIGHT, yb + 44, 3)
+        _rule(LEFT, RIGHT, yb + 44, 4, RED)
         + _text(450, yb + 102, wish, wish_px, INK, 600, "middle")
-        + _rule(LEFT, RIGHT, yb + 136, 3),
+        + _rule(LEFT, RIGHT, yb + 136, 4, RED),
         1.0,
     ))
     # picture box with fireworks, side column with the logo
@@ -651,11 +752,15 @@ def build_outro_svg(
     bw = 520
     body.append(_fade(
         _halftone_box(LEFT, py, bw, ph, opacity=0.22)
-        + _firework(LEFT + 170, py + ph * 0.42, min(130, ph * 0.36), RED)
-        + _firework(LEFT + 380, py + ph * 0.62, min(90, ph * 0.26), INK)
+        + f'<path d="M{LEFT} {py + 30} V{py} H{LEFT + 30} '
+        f'M{LEFT + bw - 30} {py + ph} H{LEFT + bw} V{py + ph - 30}" '
+        f'fill="none" stroke="{RED}" stroke-width="5" />'
+        + _firework(LEFT + 170, py + ph * 0.42, min(130, ph * 0.36), RED, 1.2)
+        + _firework(LEFT + 380, py + ph * 0.62, min(90, ph * 0.26), INK, 1.45)
+        + _firework(LEFT + 370, py + ph * 0.26, min(58, ph * 0.18), RED, 1.65)
         + _caption(LEFT, py + ph + 32, f"Ảnh: pháo hoa đón năm {year}.",
                    bw, fonts),
-        1.2,
+        1.15,
     ))
     cx = LEFT + bw + 30
     cw = RIGHT - cx
