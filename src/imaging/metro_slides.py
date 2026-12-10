@@ -99,13 +99,29 @@ _EXTRA_CSS = """
     from { transform: translateX(0); }
     to { transform: translateX(var(--run)); }
   }
+  @keyframes mt-glide {
+    from { stroke-dashoffset: 100; }
+    to { stroke-dashoffset: 0; }
+  }
   @keyframes mt-nudge {
     0%, 100% { transform: translateX(0); }
     50% { transform: translateX(8px); }
   }
   @keyframes mt-pulse {
-    0%, 100% { opacity: 0.25; transform: scale(1); }
-    50% { opacity: 0; transform: scale(1.5); }
+    0%, 100% { opacity: 0.3; transform: scale(1); }
+    50% { opacity: 0; transform: scale(1.48); }
+  }
+  @keyframes mt-sheen {
+    0% { transform: translateX(-860px); }
+    100% { transform: translateX(860px); }
+  }
+  @keyframes mt-step-on {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes mt-step-hold {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 """
 
@@ -127,6 +143,64 @@ def _line(d: str, color: str, delay: float, duration: float = 0.9,
         'stroke-dashoffset="100"'
         f'{_anim("rc-draw", duration, delay, "ease-in-out")} />'
     )
+
+
+def _pulse_line(d: str, color: str, delay: float, duration: float = 3.2,
+                width: float = 6) -> str:
+    """Glowing energy pulse gliding continuously along a metro line."""
+    return (
+        f'  <path d="{d}" fill="none" stroke="{color}" '
+        f'stroke-width="{width:g}" stroke-linecap="round" opacity="0.88" '
+        'pathLength="100" stroke-dasharray="12 88" stroke-dashoffset="100"'
+        f'{_loop("mt-glide", duration, delay, "linear")} />'
+    )
+
+
+def _countup_values(target: int, steps: int = 8) -> list[int]:
+    """Ease-out integer progression ending at target."""
+    if target <= 0:
+        return [0]
+    vals: list[int] = [0]
+    for i in range(1, steps):
+        frac = 1 - (1 - i / steps) ** 2
+        v = int(round(target * frac))
+        if v > vals[-1] and v < target:
+            vals.append(v)
+    vals.append(target)
+    return vals
+
+
+def _stepped_frames(
+    frames: Sequence[str], start: float, dur: float,
+) -> str:
+    """Pure-CSS steps(1, end) sequence holding the final frame."""
+    if len(frames) <= 1:
+        return frames[0] if frames else ""
+    slot = dur / (len(frames) - 1)
+    parts = []
+    for i, content in enumerate(frames[:-1]):
+        t = start + i * slot
+        style = (
+            f' style="opacity:0;animation:mt-step-on {slot:.3f}s '
+            f'steps(1, end) {t:.3f}s 1;"'
+        )
+        parts.append(f"<g{style}>{content}</g>")
+    t_end = start + (len(frames) - 1) * slot
+    end_style = (
+        f' style="opacity:0;animation:mt-step-hold 0.01s '
+        f'steps(1, end) {t_end:.3f}s 1 forwards;"'
+    )
+    parts.append(f"<g{end_style}>{frames[-1]}</g>")
+    return "".join(parts)
+
+
+_SHEEN_DEF = (
+    '    <linearGradient id="mt-sheen-grad" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0%" stop-color="#ffffff" stop-opacity="0" />'
+    '<stop offset="50%" stop-color="#ffffff" stop-opacity="0.34" />'
+    '<stop offset="100%" stop-color="#ffffff" stop-opacity="0" />'
+    "</linearGradient>"
+)
 
 
 def _station(cx: float, cy: float, delay: float, r: float = 14,
@@ -233,14 +307,17 @@ def _arrow(cx: float, cy: float, color: str) -> str:
     )
 
 
-def _check(cx: float, cy: float, r: float = 22) -> str:
+def _check(cx: float, cy: float, r: float = 22, delay: float = 0.0) -> str:
     return (
+        f'<g class="in"{_anim("rc-pop", 0.4, delay)}>'
         f'<circle cx="{cx:g}" cy="{cy:g}" r="{r + 4:g}" fill="{WHITE}" />'
         f'<circle cx="{cx:g}" cy="{cy:g}" r="{r:g}" fill="{GREEN}" />'
         f'<path d="M{cx - r * 0.42:.1f} {cy + r * 0.02:.1f} '
         f'l{r * 0.3:.1f} {r * 0.3:.1f} l{r * 0.56:.1f} {-r * 0.6:.1f}" '
         f'fill="none" stroke="{WHITE}" stroke-width="{r * 0.24:.1f}" '
-        'stroke-linecap="round" stroke-linejoin="round" />'
+        'stroke-linecap="round" stroke-linejoin="round" '
+        'pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"'
+        f'{_anim("rc-draw", 0.35, delay + 0.12, "ease-out")} /></g>'
     )
 
 
@@ -283,6 +360,9 @@ def build_cover_svg(
         _line("M450 450 V1210", GREEN, 0.55),
         _line("M-20 560 H180 L720 1100 H920", BLUE, 0.7, 1.1),
         _line("M920 560 H720 L180 1100 H-20", ORANGE, 0.85, 1.1),
+        _pulse_line("M-20 560 H180 L720 1100 H920", WHITE, 1.8, 3.6, 5),
+        _pulse_line("M920 560 H720 L180 1100 H-20", YELLOW, 2.2, 4.0, 5),
+        _pulse_line("M450 450 V1210", WHITE, 1.6, 3.0, 5),
     ]
     body.append(_train(830, 60, 780, RED, 5.5, 1.4))
     for i, (x, y) in enumerate((
@@ -294,6 +374,11 @@ def build_cover_svg(
     # Year badge at the hub
     year = text.fill(text.year)
     year_px = _fit(year, fonts.black, 170, 320, -0.04)
+    body.append(
+        f'  <g class="in"{_loop("mt-pulse", 2.8, 1.6)}>'
+        f'<circle cx="{hx}" cy="{hy}" r="218" fill="none" '
+        f'stroke="{YELLOW}" stroke-width="6" /></g>'
+    )
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.9)}>'
         f'<circle cx="{hx}" cy="{hy}" r="212" fill="{WHITE}" '
@@ -329,17 +414,23 @@ def build_cover_svg(
 # ------------------------------------------------------------- image_2
 
 
-def _board_row(y: float, color: str, glyph: str, label: str, value: str,
+def _board_row(y: float, color: str, glyph: str, label: str, amount: int,
                value_color: str, fonts: PosterFonts, delay: float) -> str:
     x0, x1 = MARGIN + 40, CANVAS_W - MARGIN - 40
-    value_px = _fit(value, fonts.black, 66, x1 - x0 - 110, -0.01)
+    final = format_money(amount)
+    value_px = _fit(final, fonts.black, 66, x1 - x0 - 110, -0.01)
+    vals = _countup_values(max(0, int(amount)), steps=6)
+    frames = [
+        _text(x0 + 94, y + 46, format_money(v), value_px, value_color,
+              extra=f' letter-spacing="{-0.01 * value_px:.2f}"')
+        for v in vals
+    ]
     return (
         f'  <g class="in"{_anim("rc-rise", 0.5, delay)}>'
         + _badge(x0 + 34, y, 34, color, glyph, 36)
         + _text(x0 + 96, y - 22, label, 24, "rgba(255,255,255,0.65)", 600,
                 extra=' letter-spacing="3"')
-        + _text(x0 + 94, y + 46, value, value_px, value_color,
-                extra=f' letter-spacing="{-0.01 * value_px:.2f}"')
+        + _stepped_frames(frames, delay + 0.25, 0.7)
         + "</g>"
     )
 
@@ -364,14 +455,19 @@ def build_spending_svg(
     count_px = _fit(count, fonts.black, 250, CANVAS_W - 2 * MARGIN - 20,
                     -0.04)
     count_base = 280 + 0.76 * count_px
+    count_vals = _countup_values(max(0, int(data.order_count)), steps=8)
+    count_frames = [
+        _text(MARGIN - 4, count_base, format_count(v), count_px, BLUE,
+              extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
+        for v in count_vals
+    ]
     body += [
         f'  <g class="in"{_anim("rc-rise", 0.5, 0.2)}>'
         + _text(MARGIN + 6, 250, title, _fit(title, fonts.semibold, 44, 780),
                 DARK, 600)
         + "</g>",
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.4)}>'
-        + _text(MARGIN - 4, count_base, count, count_px, BLUE,
-                extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
+        + _stepped_frames(count_frames, 0.6, 0.85)
         + "</g>",
         f'  <g class="in"{_anim("rc-rise", 0.5, 0.6)}>'
         + _text(MARGIN + 6, count_base + 76, subtitle,
@@ -384,6 +480,7 @@ def build_spending_svg(
     ry = count_base + 190
     x0, x1 = MARGIN + 40, CANVAS_W - MARGIN - 40
     body.append(_line(f"M{x0} {ry} H{x1}", BLUE, 0.8, 1.0))
+    body.append(_pulse_line(f"M{x0} {ry} H{x1}", WHITE, 1.8, 3.0, 5))
     body.append(_train(ry, x0 + 30, x1 - x0 - 60, BLUE, 4.5, 1.8))
     for i in range(5):
         cx = x0 + i * (x1 - x0) / 4
@@ -413,8 +510,7 @@ def build_spending_svg(
     row1 = by + 84 + (bh - 84) * 0.28
     row2 = by + 84 + (bh - 84) * 0.72
     body.append(_board_row(row1, GREEN, "%", text.fill(text.savings_label),
-                           format_money(data.savings), "#3ddc84", fonts,
-                           1.45))
+                           data.savings, "#3ddc84", fonts, 1.45))
     body.append(
         f'  <path d="M{MARGIN + 40} {(row1 + row2) / 2:.0f} '
         f'H{CANVAS_W - MARGIN - 40}" stroke="rgba(255,255,255,0.14)" '
@@ -422,8 +518,7 @@ def build_spending_svg(
         f'{_anim("rc-fade", 0.4, 1.6, "linear")} />'
     )
     body.append(_board_row(row2, RED, "đ", text.fill(text.spend_label),
-                           format_money(data.total_spend), YELLOW, fonts,
-                           1.7))
+                           data.total_spend, YELLOW, fonts, 1.7))
     body.append(_route(1, False))
     return _svg(width, height, body, css=_css(fonts, (600, 900)))
 
@@ -460,16 +555,25 @@ def build_network_svg(
                     extra=f' letter-spacing="{-0.015 * size:.2f}"')
             + "</g>"
         )
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    lit_count = len(visited_set)
+    count = f"{lit_count}/{len(CHAINS)}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
     )
     count_w = _text_width(count, fonts.black, 104, -2)
+    count_frames = [
+        _text(MARGIN + 2, 480, f"{k}/{len(CHAINS)}", 104, YELLOW,
+              extra=' letter-spacing="-2"')
+        for k in range(lit_count + 1)
+    ]
+    count_svg = (
+        _stepped_frames(count_frames, 1.0, max(0.35, lit_count * 0.22))
+        if lit_count > 0 else count_frames[0]
+    )
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.45)}>'
-        + _text(MARGIN + 2, 480, count, 104, YELLOW,
-                extra=' letter-spacing="-2"')
+        + count_svg
         + (_text(MARGIN + 2 + count_w + 20, 472, unit,
                  _fit(unit, fonts.semibold, 40, 760 - count_w), WHITE, 600)
            if unit else "")
@@ -477,13 +581,17 @@ def build_network_svg(
     )
 
     paths, signs = [], []
+    lit_idx = 0
     for i, (chain, (sx, sy), d) in enumerate(NETWORK_STATIONS):
         lit = chain in visited_set
         color, code = CHAIN_LINES[chain]
-        delay = 0.7 + i * 0.15
         if lit:
-            paths.append(_line(d, color, delay, 0.6))
+            delay = 0.72 + lit_idx * 0.22
+            lit_idx += 1
+            paths.append(_line(d, color, delay, 0.55))
+            paths.append(_pulse_line(d, WHITE, delay + 0.65, 2.8, 5))
         else:
+            delay = 0.65 + i * 0.08
             paths.append(
                 f'  <path d="{d}" fill="none" '
                 'stroke="rgba(255,255,255,0.28)" stroke-width="10" '
@@ -497,11 +605,15 @@ def build_network_svg(
         state = "lit" if lit else "dim"
         if lit:
             sign = (
+                f'<g class="in"{_loop("mt-pulse", 2.8, delay + 0.7)}>'
+                f'<rect x="{x - 6}" y="{y - 6}" width="{SIGN_W + 12}" '
+                f'height="{SIGN_H + 12}" rx="24" fill="none" '
+                f'stroke="{color}" stroke-width="4" /></g>'
                 f'<rect x="{x}" y="{y}" width="{SIGN_W}" height="{SIGN_H}" '
                 f'rx="20" fill="{WHITE}" stroke="{color}" '
                 'stroke-width="6" />'
                 + _image_centered(logo, sx, sy, logo_w)
-                + _check(x + SIGN_W - 6, y + 6)
+                + _check(x + SIGN_W - 6, y + 6, delay=delay + 0.45)
             )
         else:
             sign = (
@@ -521,7 +633,7 @@ def build_network_svg(
         )
         signs.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-pop", 0.45, delay + 0.45)}>{sign}</g>'
+            f'{_anim("rc-pop", 0.45, delay + 0.32)}>{sign}</g>'
         )
     body += paths
 
@@ -594,6 +706,11 @@ def build_top_chain_svg(
         f'{sx + 28} {sy + 3} H{sx + sw - 28} Q{sx + sw - 3} {sy + 3} '
         f'{sx + sw - 3} {sy + 28} V{sy + 50} Z" fill="{color}" />'
         + _image_centered(logo, 450, sy + 50 + (sh - 50) / 2, logo_w)
+        + '<g clip-path="url(#mt-sign-clip)">'
+        f'<g{_loop("mt-sheen", 5.0, 1.4, "ease-in-out")}>'
+        f'<polygon points="{sx - 180},{sy} {sx},{sy} '
+        f'{sx - 140},{sy + sh} {sx - 320},{sy + sh}" '
+        'fill="url(#mt-sheen-grad)" /></g></g>'
         + "</g>"
     )
     # Platform bar with the name and the #1 badge
@@ -617,6 +734,7 @@ def build_top_chain_svg(
     # The chain's line, the terminal and the order count
     ly = 1150
     body.append(_line(f"M-20 {ly} H920", color, 1.2, 1.0, 18))
+    body.append(_pulse_line(f"M-20 {ly} H920", WHITE, 2.2, 3.2, 5))
     body.append(_train(ly, 40, 820, color, 6.0, 2.2))
     for i, x in enumerate((110, 260, 640, 790)):
         body.append(_station(x, ly, 1.5 + i * 0.08))
@@ -634,7 +752,12 @@ def build_top_chain_svg(
         + "</g>"
     )
     body.append(_route(3, False))
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    defs = (
+        _SHEEN_DEF
+        + f'\n    <clipPath id="mt-sign-clip"><rect x="{sx}" y="{sy}" '
+        f'width="{sw}" height="{sh}" rx="28" /></clipPath>'
+    )
+    return _svg(width, height, body, defs, css=_css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_5
@@ -688,18 +811,24 @@ def build_outro_svg(
                 extra=f' letter-spacing="{-0.02 * title_px:.2f}"')
         + "</g>"
     )
-    # Year on a yellow platform sign
+    # Year on a yellow platform sign with crisp enamel sheen
     year_px = _fit(year, fonts.black, 230, 580, -0.04)
     sw, sh = 680, 290
+    sx = 450 - sw / 2
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.55)}>'
-        f'<rect x="{450 - sw / 2}" y="580" width="{sw}" height="{sh}" '
+        f'<rect x="{sx}" y="580" width="{sw}" height="{sh}" '
         f'rx="36" fill="{WHITE}" />'
-        f'<rect x="{450 - sw / 2 + 12}" y="592" width="{sw - 24}" '
+        f'<rect x="{sx + 12}" y="592" width="{sw - 24}" '
         f'height="{sh - 24}" rx="28" fill="{YELLOW}" />'
         + _text(450, 580 + sh / 2 + 0.36 * year_px, year, year_px, DARK,
                 anchor="middle",
                 extra=f' letter-spacing="{-0.04 * year_px:.2f}"')
+        + '<g clip-path="url(#mt-year-clip)">'
+        f'<g{_loop("mt-sheen", 4.8, 1.4, "ease-in-out")}>'
+        f'<polygon points="{sx - 180},580 {sx},580 '
+        f'{sx - 120},{580 + sh} {sx - 300},{580 + sh}" '
+        'fill="url(#mt-sheen-grad)" /></g></g>'
         + "</g>"
     )
     wish_px = _fit(wish, fonts.semibold, 36, 800, min_size=26)
@@ -714,6 +843,8 @@ def build_outro_svg(
         d = (f"M-20 {1180 + off} H{380 + off * 0.41:.0f} "
              f"L{500 + off * 0.41:.0f} {1060 + off} H920")
         body.append(_line(d, c, 1.0 + i * 0.1, 1.2, 14))
+        if i % 2 == 0:
+            body.append(_pulse_line(d, WHITE, 2.2 + i * 0.35, 3.0, 5))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.5, 1.9)}>'
         f'<rect x="680" y="1042" width="64" height="156" rx="32" '
@@ -730,4 +861,9 @@ def build_outro_svg(
         + "</g>"
     )
     body.append(_route(4, True))
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    defs = (
+        _SHEEN_DEF
+        + f'\n    <clipPath id="mt-year-clip"><rect x="{sx + 12}" y="592" '
+        f'width="{sw - 24}" height="{sh - 24}" rx="28" /></clipPath>'
+    )
+    return _svg(width, height, body, defs, css=_css(fonts, (600, 900)))
