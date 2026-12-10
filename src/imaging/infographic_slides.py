@@ -1,17 +1,18 @@
-# The 5 recap slides as a clean data infographic: a light cool-grey graph
-# paper background, white dashboard cards with hairline borders and tiny
-# shadows, a crisp blue / teal / amber / coral palette and real charts
-# drawn from the customer's numbers. No 3D artwork.
+# The 5 recap slides as a polished data-viz dashboard: a cool-grey graph
+# paper background with subtle ambient mesh, elevated white cards with
+# glossy highlight sweeps, a crisp blue / teal / amber / coral palette,
+# live animated sparklines & node graphs, and pure-CSS count-ups drawn
+# from the customer's numbers. No 3D artwork.
 #   image_1  cover: "Cùng MWG nhìn lại", the year in blue, a 12-month
-#            timeline card and a "BẮT ĐẦU NÀO" button
-#   image_2  KPI card with the order count, savings and total spend tiles
-#            and a stacked bar of what was paid vs saved
-#   image_3  "n/6 chuỗi MWG" with a 6-segment meter and a tile chart, one
-#            tile per chain, visited ones outlined in blue and checked
-#   image_4  a podium chart: the #1 column carries the chain's logo, then
-#            its name and the order count
-#   image_5  the greeting card with chart-shape confetti and a rising bar
-#            chart
+#            timeline card with drawn trendline and a "BẮT ĐẦU NÀO" button
+#   image_2  pure-CSS count-up KPI card with live sparkline, savings and
+#            total spend tiles with mini sparklines, and a stacked bar
+#   image_3  stepped "0/6 -> n/6 chuỗi MWG" with a 6-segment meter,
+#            animated node connections and sequential badge checkmarks
+#   image_4  elevated podium chart with glossy sweep: the #1 column
+#            carries the chain's logo, name and order count
+#   image_5  elevated greeting card with glossy sweep, chart-shape
+#            confetti, rising bar chart and pulsing trendline peak
 # Every slide has the MWG logo card, a "Recap <year>" chip and a 5-step
 # progress footer. Same data, copy (SlideText) and builder signatures as
 # wrapped_slides; recap_slides provides the shared helpers.
@@ -19,7 +20,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from src.imaging.recap_slides import (
     CANVAS_H,
@@ -77,8 +78,11 @@ TILE_Y = (660, 660 + 226 + 26, 660 + 2 * (226 + 26))
 MONTH_SHAPE = (0.42, 0.55, 0.38, 0.62, 0.5, 0.7, 0.58, 0.66, 0.52, 0.74,
                0.8, 1.0)
 
+_EASE_STEPS = (0.0, 0.24, 0.48, 0.68, 0.83, 0.93, 1.0)
+
 _EXTRA_CSS = """
   .bottom { transform-box: fill-box; transform-origin: center bottom; }
+  .cu { opacity: 0; }
   @keyframes ig-grow { from { transform: scaleX(0); } to { transform: none; } }
   @keyframes ig-bar { from { transform: scaleY(0); } to { transform: none; } }
   @keyframes ig-nudge {
@@ -89,17 +93,59 @@ _EXTRA_CSS = """
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
   }
+  @keyframes ig-gloss {
+    0% { transform: translateX(-420px) skewX(-20deg); opacity: 0; }
+    24% { opacity: 0.55; }
+    76% { opacity: 0.55; }
+    100% { transform: translateX(960px) skewX(-20deg); opacity: 0; }
+  }
+  @keyframes ig-pulse {
+    0%, 100% { transform: scale(1); opacity: 0.55; }
+    50% { transform: scale(1.28); opacity: 0.15; }
+  }
+  @keyframes ig-flow {
+    to { stroke-dashoffset: -36; }
+  }
+  @keyframes ig-check {
+    from { stroke-dashoffset: 38; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes ig-tick {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes ig-hold {
+    0% { opacity: 1; }
+    100% { opacity: 1; }
+  }
 """
 
-_DEFS = (
+_DEFS = "\n".join((
     '    <pattern id="grid" width="40" height="40" '
     'patternUnits="userSpaceOnUse" x="4" y="0">'
     f'<path d="M40 0 H0 V40" fill="none" stroke="{GRID}" '
-    'stroke-width="1.5" /></pattern>\n'
+    'stroke-width="1.5" /></pattern>',
     '    <filter id="card" x="-10%" y="-10%" width="120%" height="130%">'
-    '<feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0f172a" '
-    'flood-opacity="0.07" /></filter>'
-)
+    '<feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0f172a" '
+    'flood-opacity="0.09" /></filter>',
+    '    <linearGradient id="ig-gloss-g" x1="0%" y1="0%" x2="100%" y2="0%">'
+    '<stop offset="0%" stop-color="#ffffff" stop-opacity="0" />'
+    '<stop offset="50%" stop-color="#ffffff" stop-opacity="0.72" />'
+    '<stop offset="100%" stop-color="#ffffff" stop-opacity="0" />'
+    "</linearGradient>",
+    '    <radialGradient id="ig-mesh" cx="50%" cy="50%" r="50%">'
+    '<stop offset="0%" stop-color="#1d4ed8" stop-opacity="0.09" />'
+    '<stop offset="100%" stop-color="#1d4ed8" stop-opacity="0" />'
+    "</radialGradient>",
+    '    <linearGradient id="ig-blue-grad" x1="0%" y1="0%" x2="0%" y2="100%">'
+    '<stop offset="0%" stop-color="#2563eb" />'
+    '<stop offset="100%" stop-color="#1d4ed8" /></linearGradient>',
+    '    <linearGradient id="ig-spark-fill" x1="0%" y1="0%" x2="0%" '
+    'y2="100%">'
+    '<stop offset="0%" stop-color="#14b8a6" stop-opacity="0.25" />'
+    '<stop offset="100%" stop-color="#14b8a6" stop-opacity="0" />'
+    "</linearGradient>",
+))
 
 
 # ------------------------------------------------------------------ helpers
@@ -115,7 +161,64 @@ def _card(x: float, y: float, w: float, h: float, rx: float = 28,
         f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" '
         f'rx="{rx:g}" fill="{fill}" stroke="{BORDER}" stroke-width="1.5" '
         f'filter="url(#card)"{extra} />'
+        f'<path d="M{x + rx:g} {y + 1.5:g} H{x + w - rx:g}" '
+        'stroke="rgba(255,255,255,0.9)" stroke-width="1.5" />'
     )
+
+
+def _gloss_sweep(x: float, y: float, w: float, h: float, rx: float,
+                 clip_id: str, delay: float) -> list[str]:
+    return [
+        f'  <clipPath id="{clip_id}"><rect x="{x:g}" y="{y:g}" '
+        f'width="{w:g}" height="{h:g}" rx="{rx:g}" /></clipPath>',
+        f'  <g clip-path="url(#{clip_id})">'
+        f'<rect x="{x:g}" y="{y - 20:g}" width="190" height="{h + 40:g}" '
+        'fill="url(#ig-gloss-g)"'
+        f'{_loop("ig-gloss", 3.8, delay, "ease-in-out")} /></g>',
+    ]
+
+
+def _count_up_values(target: int) -> list[int]:
+    if target <= 0:
+        return [0]
+    vals: list[int] = []
+    for frac in _EASE_STEPS:
+        v = int(round(target * frac))
+        if not vals or v != vals[-1]:
+            vals.append(v)
+    if vals[-1] != target:
+        vals[-1] = target
+    return vals
+
+
+def _step_layers(
+    labels: Sequence[str],
+    render: Callable[[str], str],
+    start: float,
+    total_dur: float,
+) -> list[str]:
+    if len(labels) <= 1:
+        return [f'  <g class="in"{_anim("rc-pop", 0.6, start)}>'
+                + render(labels[0]) + "</g>"]
+    n_mid = len(labels) - 1
+    weights = [1.0 + 0.35 * i for i in range(n_mid)]
+    w_sum = sum(weights)
+    t = start
+    out: list[str] = []
+    for i, lbl in enumerate(labels[:-1]):
+        dt = total_dur * weights[i] / w_sum
+        out.append(
+            f'  <g class="cu" style="animation:ig-tick {dt:.2f}s '
+            f'steps(1,end) {t:.2f}s 1 forwards">'
+            + render(lbl) + "</g>"
+        )
+        t += dt
+    out.append(
+        f'  <g class="cu" style="animation:ig-hold 0.10s '
+        f'steps(1,end) {t:.2f}s 1 forwards">'
+        + render(labels[-1]) + "</g>"
+    )
+    return out
 
 
 def _label(x: float, y: float, value: str, color: str = MUTED,
@@ -127,8 +230,8 @@ def _label(x: float, y: float, value: str, color: str = MUTED,
 
 def _background(icons_dir: Path, text: SlideText, index: int,
                 fonts: PosterFonts) -> list[str]:
-    """Graph paper, the MWG logo card, the "Recap <year>" chip and the
-    5-step progress footer."""
+    """Graph paper, subtle ambient mesh, MWG logo card, "Recap <year>" chip
+    and 5-step progress footer."""
     chip = f"Recap {text.fill(text.year)}"
     chip_w = _text_width(chip, fonts.semibold, 24) + 74
     chip_h = 56
@@ -144,6 +247,7 @@ def _background(icons_dir: Path, text: SlideText, index: int,
     return [
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{BG}" />',
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="url(#grid)" />',
+        '  <circle cx="760" cy="240" r="360" fill="url(#ig-mesh)" />',
         f'  <g class="in"{_anim("rc-drop", 0.5, 0.05)}>'
         + _card(LEFT, 60, 196, 76, 20)
         + _image_centered(icons_dir / "mwg_logo.png", LEFT + 98, 98, 132)
@@ -175,14 +279,46 @@ def _percent(part: int, total: int) -> str:
     return f"{value:.1f}%".replace(".", ",")
 
 
-def _check(cx: float, cy: float, r: float = 22) -> str:
+def _check(cx: float, cy: float, r: float = 22, delay: float = 1.0) -> str:
     return (
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="{r + 6:g}" fill="none" '
+        f'stroke="{BLUE}" stroke-width="2" opacity="0.45"'
+        f'{_loop("ig-pulse", 2.8, delay + 0.3)} />'
         f'<circle cx="{cx:g}" cy="{cy:g}" r="{r:g}" fill="{BLUE}" />'
         f'<path d="M{cx - r * 0.42:.1f} {cy + r * 0.02:.1f} '
         f'l{r * 0.3:.1f} {r * 0.3:.1f} l{r * 0.56:.1f} {-r * 0.6:.1f}" '
         f'fill="none" stroke="{WHITE}" stroke-width="{r * 0.24:.1f}" '
-        'stroke-linecap="round" stroke-linejoin="round" />'
+        'stroke-linecap="round" stroke-linejoin="round" '
+        'stroke-dasharray="38" stroke-dashoffset="38"'
+        f'{_anim("ig-check", 0.36, delay + 0.15, "ease-out")} />'
     )
+
+
+def _sparkline(x: float, y: float, w: float, h: float, pts: Sequence[float],
+               color: str, delay: float) -> list[str]:
+    """Compact live sparkline drawing itself with an animated end dot."""
+    step = w / (len(pts) - 1)
+    coords = [(x + i * step, y + h * (1.0 - v)) for i, v in enumerate(pts)]
+    poly = " ".join(f"{px:.1f},{py:.1f}" for px, py in coords)
+    area = (
+        f"M{coords[0][0]:.1f} {y + h:.1f} "
+        + " ".join(f"L{px:.1f} {py:.1f}" for px, py in coords)
+        + f" L{coords[-1][0]:.1f} {y + h:.1f} Z"
+    )
+    lx, ly = coords[-1]
+    return [
+        f'  <path d="{area}" fill="url(#ig-spark-fill)"'
+        f'{_anim("rc-fade", 0.6, delay + 0.35, "linear")} />',
+        f'  <polyline points="{poly}" fill="none" stroke="{color}" '
+        'stroke-width="4" stroke-linecap="round" stroke-linejoin="round" '
+        'pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"'
+        f'{_anim("rc-draw", 0.85, delay, "ease-out")} />',
+        f'  <g class="in"{_anim("rc-pop", 0.35, delay + 0.75)}>'
+        f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="9" fill="none" '
+        f'stroke="{color}" stroke-width="2"'
+        f'{_loop("ig-pulse", 2.4, delay + 1.0)} />'
+        f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="5.5" fill="{color}" /></g>',
+    ]
 
 
 # ------------------------------------------------------------- image_1
@@ -196,8 +332,8 @@ def build_cover_svg(
     fonts: PosterFonts,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 1: the title, the year in blue, a 12-month timeline card and
-    the start button."""
+    """Slide 1: the title, the year in blue, an elevated 12-month timeline
+    card with trendline and the glossy start button."""
     body = _background(icons_dir, text, 0, fonts)
     year = text.fill(text.year)
 
@@ -217,7 +353,7 @@ def build_cover_svg(
         + "</g>"
     )
 
-    # Timeline card: 12 month bars over the year
+    # Timeline card: 12 month bars over the year + drawn trendline
     top, h = year_base + 70, 380
     chart_top, chart_bottom = top + 110, top + h - 70
     span = chart_bottom - chart_top
@@ -243,6 +379,7 @@ def build_cover_svg(
         f'  <g class="in"{_anim("rc-rise", 0.55, 0.8)}>'
         + "".join(parts) + "</g>"
     )
+    trend_pts = []
     for i, k in enumerate(MONTH_SHAPE):
         x = LEFT + 40 + step * i + (step - bar_w) / 2
         bh = span * k
@@ -258,8 +395,23 @@ def build_cover_svg(
                     600, "middle")
             + "</g>"
         )
+        trend_pts.append((x + bar_w / 2, chart_bottom - bh - 12))
+    poly = " ".join(f"{px:.1f},{py:.1f}" for px, py in trend_pts)
+    lx, ly = trend_pts[-1]
+    body += [
+        f'  <polyline points="{poly}" fill="none" stroke="{TEAL}" '
+        'stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" '
+        'pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"'
+        f'{_anim("rc-draw", 0.9, 1.45, "ease-out")} />',
+        f'  <g class="in"{_anim("rc-pop", 0.35, 2.25)}>'
+        f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="11" fill="none" '
+        f'stroke="{AMBER}" stroke-width="2.5"'
+        f'{_loop("ig-pulse", 2.4, 2.4)} />'
+        f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="6" fill="{AMBER}" /></g>',
+        *_gloss_sweep(LEFT, top, INNER_W, h, 28, "ig-cov-card", 1.8),
+    ]
 
-    # Start button
+    # Start button with glossy highlight sweep
     label = text.fill(text.cover_ribbon)
     label_w = _text_width(label, fonts.black, 32, 2)
     bh = 96
@@ -269,7 +421,7 @@ def build_cover_svg(
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 1.8)}>'
         f'<rect x="{LEFT}" y="{by:.1f}" width="{bw:.1f}" height="{bh}" '
-        f'rx="{bh / 2}" fill="{BLUE}" />'
+        f'rx="{bh / 2}" fill="url(#ig-blue-grad)" filter="url(#card)" />'
         + _text(LEFT + 44, by + bh / 2 + 11, label, 32, WHITE,
                 extra=' letter-spacing="2"')
         + f'<g{_loop("ig-nudge", 1.4, 2.4)}>'
@@ -280,23 +432,38 @@ def build_cover_svg(
         'stroke-linecap="round" stroke-linejoin="round" /></g>'
         "</g>"
     )
+    body += _gloss_sweep(LEFT, by, bw, bh, bh / 2, "ig-cov-btn", 2.2)
     return _svg(width, height, body, _DEFS, _css(fonts))
 
 
 # ------------------------------------------------------------- image_2
 
 
-def _kpi_tile(y: float, dot: str, label: str, value: str, color: str,
-              fonts: PosterFonts, delay: float) -> str:
+def _kpi_tile(y: float, dot: str, label: str, amount: int, color: str,
+              fonts: PosterFonts, delay: float, spark: Sequence[float],
+              clip_id: str) -> list[str]:
     h = 190
-    value_px = _fit(value, fonts.black, 66, INNER_W - 80, -0.02)
-    return _rise(delay, (
-        _card(LEFT, y, INNER_W, h, 24)
-        + f'<circle cx="{LEFT + 48}" cy="{y + 50}" r="9" fill="{dot}" />'
-        + _label(LEFT + 70, y + 58, label)
-        + _text(LEFT + 38, y + 146, value, value_px, color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
-    ))
+    final_str = format_money(amount)
+    value_px = _fit(final_str, fonts.black, 66, INNER_W - 220, -0.02)
+    steps = [format_money(v) for v in _count_up_values(amount)]
+    return [
+        _rise(delay, (
+            _card(LEFT, y, INNER_W, h, 24)
+            + f'<circle cx="{LEFT + 48}" cy="{y + 50}" r="9" fill="{dot}" />'
+            + _label(LEFT + 70, y + 58, label)
+        )),
+        *_step_layers(
+            steps,
+            lambda s: _text(
+                LEFT + 38, y + 146, s, value_px, color,
+                extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
+            ),
+            delay + 0.12,
+            0.78,
+        ),
+        *_sparkline(RIGHT - 180, y + 48, 136, 94, spark, dot, delay + 0.35),
+        *_gloss_sweep(LEFT, y, INNER_W, h, 24, clip_id, delay + 1.0),
+    ]
 
 
 def build_spending_svg(
@@ -308,8 +475,8 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: the order count KPI, savings and total spend tiles and a
-    stacked bar of paid vs saved."""
+    """Slide 2: pure-CSS count-up order count KPI with live sparkline,
+    savings and total spend tiles, and a stacked bar of paid vs saved."""
     body = _background(icons_dir, text, 1, fonts)
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
@@ -321,26 +488,35 @@ def build_spending_svg(
         LEFT, 250, title, _fit(title, fonts.black, 60, INNER_W), SLATE,
         extra=' letter-spacing="-1"',
     )))
-    # Order count KPI
+    # Order count KPI with pure-CSS ease-out count-up and live sparkline
     top, h = 290, 360
     count_px = _fit(count, fonts.black, 220, INNER_W - 80, -0.04)
+    count_steps = [format_count(v) for v in _count_up_values(data.order_count)]
     body.append(_rise(0.35, _card(LEFT, top, INNER_W, h)))
-    body.append(
-        f'  <g class="in"{_anim("rc-pop", 0.6, 0.5)}>'
-        + _text(LEFT + 34, top + 40 + 0.74 * count_px, count, count_px,
-                BLUE, extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
-        + "</g>"
+    body += _sparkline(RIGHT - 210, top + 42, 164, 72,
+                       (0.2, 0.45, 0.38, 0.68, 0.62, 0.85, 1.0), TEAL, 0.55)
+    body += _step_layers(
+        count_steps,
+        lambda s: _text(
+            LEFT + 34, top + 40 + 0.74 * count_px, s, count_px, BLUE,
+            extra=f' letter-spacing="{-0.04 * count_px:.2f}"',
+        ),
+        0.45,
+        0.85,
     )
     body.append(_rise(0.7, _text(
         LEFT + 40, top + h - 44, subtitle,
         _fit(subtitle, fonts.semibold, 38, INNER_W - 80), MUTED, 600,
     )))
 
-    body.append(_kpi_tile(top + h + 30, TEAL, savings_label,
-                          format_money(data.savings), TEAL, fonts, 0.9))
-    body.append(_kpi_tile(top + h + 30 + 190 + 28, BLUE, spend_label,
-                          format_money(data.total_spend), SLATE, fonts,
-                          1.05))
+    body += _kpi_tile(
+        top + h + 30, TEAL, savings_label, data.savings, TEAL, fonts, 0.9,
+        (0.25, 0.5, 0.42, 0.72, 0.88, 1.0), "ig-sav-gl",
+    )
+    body += _kpi_tile(
+        top + h + 30 + 190 + 28, BLUE, spend_label, data.total_spend, SLATE,
+        fonts, 1.05, (0.3, 0.48, 0.64, 0.58, 0.82, 1.0), "ig-spd-gl",
+    )
 
     # Stacked bar: paid (blue) vs saved (teal) out of the full value
     ctop, ch = top + h + 30 + 2 * (190 + 28), 290
@@ -398,6 +574,38 @@ def build_spending_svg(
 # ------------------------------------------------------------- image_3
 
 
+def _network_counter(
+    visited_indices: list[int],
+    total: int,
+    top: float,
+) -> list[str]:
+    def render(s: str) -> str:
+        return _text(LEFT + 36, top + 122, s, 120, BLUE,
+                     extra=' letter-spacing="-3"')
+
+    if not visited_indices:
+        return [f'  <g class="in"{_anim("rc-pop", 0.55, 0.45)}>'
+                + render(f"0/{total}") + "</g>"]
+    frames = [(f"0/{total}", 0.45)]
+    for k, idx in enumerate(visited_indices, start=1):
+        frames.append((f"{k}/{total}", 0.92 + idx * 0.14))
+    out: list[str] = []
+    for j, (lbl, t0) in enumerate(frames[:-1]):
+        dt = max(0.08, frames[j + 1][1] - t0)
+        out.append(
+            f'  <g class="cu" style="animation:ig-tick {dt:.2f}s '
+            f'steps(1,end) {t0:.2f}s 1 forwards">'
+            + render(lbl) + "</g>"
+        )
+    last_lbl, last_t = frames[-1]
+    out.append(
+        f'  <g class="cu" style="animation:ig-hold 0.10s '
+        f'steps(1,end) {last_t:.2f}s 1 forwards">'
+        + render(last_lbl) + "</g>"
+    )
+    return out
+
+
 def build_network_svg(
     *,
     width: int,
@@ -408,12 +616,13 @@ def build_network_svg(
     visited: Sequence[str],
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 3: "n/6 chuỗi MWG" with a 6-segment meter, then a tile per
-    chain: visited ones white, outlined in blue and checked."""
+    """Slide 3: stepped "0/6 -> n/6 chuỗi MWG" with a 6-segment meter,
+    animated node connections and sequential badge checkmarks."""
     unknown = set(visited) - set(CHAINS)
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
     visited_set = set(visited)
+    visited_indices = [i for i, c in enumerate(CHAINS) if c in visited_set]
     body = _background(icons_dir, text, 2, fonts)
     lines = text.lines(text.network_title)[:2]
     size = min(_fit(line, fonts.black, 64, INNER_W) for line in lines)
@@ -423,7 +632,7 @@ def build_network_svg(
             extra=' letter-spacing="-1"',
         )))
 
-    # KPI with meter
+    # KPI with meter and stepped 0/6 -> n/6
     top, h = 370, 220
     count = f"{len(visited_set)}/{len(CHAINS)}"
     unit = " ".join(
@@ -436,12 +645,11 @@ def build_network_svg(
     seg_w = (meter_w - seg_gap * (len(CHAINS) - 1)) / len(CHAINS)
     body.append(_rise(0.4, (
         _card(LEFT, top, INNER_W, h)
-        + _text(LEFT + 36, top + 122, count, 120, BLUE,
-                extra=' letter-spacing="-3"')
         + (_text(LEFT + 36 + count_w + 20, top + 116, unit,
                  _fit(unit, fonts.semibold, 38, INNER_W - count_w - 120),
                  MUTED, 600) if unit else "")
     )))
+    body += _network_counter(visited_indices, len(CHAINS), top)
     for i in range(len(CHAINS)):
         filled = i < len(visited_set)
         body.append(
@@ -451,11 +659,33 @@ def build_network_svg(
             f'{_anim("ig-grow", 0.35, 0.7 + i * 0.1, "ease-out")} />'
         )
 
-    # Tile chart
+    # Tile chart with animated node connections between tiles
     body.append(_rise(0.6, _card(LEFT, 630, INNER_W, 790)))
+    centers = [
+        (TILE_X[i % 2] + TILE_W / 2, TILE_Y[i // 2] + TILE_H / 2)
+        for i in range(len(CHAINS))
+    ]
+    for a, b in ((0, 1), (2, 3), (4, 5), (0, 2), (1, 3), (2, 4), (3, 5)):
+        both = CHAINS[a] in visited_set and CHAINS[b] in visited_set
+        x1, y1 = centers[a]
+        x2, y2 = centers[b]
+        if both:
+            body.append(
+                f'  <path d="M{x1:g} {y1:g} L{x2:g} {y2:g}" fill="none" '
+                f'stroke="{BLUE}" stroke-width="3" stroke-dasharray="10 8" '
+                'opacity="0.45"'
+                f'{_loop("ig-flow", 1.8, 1.0 + a * 0.1, "linear")} />'
+            )
+        else:
+            body.append(
+                f'  <path d="M{x1:g} {y1:g} L{x2:g} {y2:g}" fill="none" '
+                f'stroke="{TRACK}" stroke-width="2" />'
+            )
+
     for i, chain in enumerate(CHAINS):
         lit = chain in visited_set
         x, y = TILE_X[i % 2], TILE_Y[i // 2]
+        tile_t = 0.9 + i * 0.14
         logo = brands_dir / f"{chain}.png"
         ratio = _image_ratio(str(logo))
         logo_w = min(TILE_W - 80, 76 / ratio)
@@ -467,7 +697,7 @@ def build_network_svg(
                 'stroke-width="3" />'
                 + _image_centered(logo, x + TILE_W / 2, y + TILE_H / 2 + 6,
                                   logo_w)
-                + _check(x + TILE_W - 34, y + 34)
+                + _check(x + TILE_W - 34, y + 34, delay=tile_t)
             )
         else:
             tile = (
@@ -482,7 +712,7 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-pop", 0.45, 0.9 + i * 0.12)}>{tile}</g>'
+            f'{_anim("rc-pop", 0.45, tile_t)}>{tile}</g>'
         )
     defs = _DEFS + (
         '\n    <filter id="grey"><feColorMatrix type="matrix" values="'
@@ -507,8 +737,8 @@ def build_top_chain_svg(
     orders: int,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 4: a podium chart; the tall #1 column carries the chain's
-    logo, then its name and the order count."""
+    """Slide 4: an elevated podium chart with glossy highlight sweep;
+    the #1 column carries the chain's logo, name and order count."""
     if chain not in CHAINS:
         raise ValueError(f"Unknown chain: {chain!r}")
     body = _background(icons_dir, text, 3, fonts)
@@ -520,17 +750,23 @@ def build_top_chain_svg(
             extra=' letter-spacing="-0.8"',
         )))
 
-    # Podium card
+    # Podium card with subtle horizontal guide lines
     top, h = 370, 820
     base = top + h - 80
+    guides = "".join(
+        f'<path d="M{LEFT + 40} {base - gy} H{RIGHT - 40}" stroke="{TRACK}" '
+        'stroke-width="1.5" stroke-dasharray="6 8" />'
+        for gy in (170, 250, 390)
+    )
     body.append(_rise(0.4, (
         _card(LEFT, top, INNER_W, h)
+        + guides
         + f'<path d="M{LEFT + 40} {base} H{RIGHT - 40}" stroke="{BORDER}" '
         'stroke-width="3" />'
     )))
     col_w = 200
     columns = (  # (centre x, height, fill, rank, delay)
-        (450, 390, BLUE, "#1", 0.7),
+        (450, 390, "url(#ig-blue-grad)", "#1", 0.7),
         (230, 250, TRACK, "2", 0.55),
         (670, 170, TRACK, "3", 0.6),
     )
@@ -548,7 +784,7 @@ def build_top_chain_svg(
                     rank_color, anchor="middle")
             + "</g>"
         )
-    # Logo card on top of the #1 column
+    # Logo card on top of the #1 column with glossy highlight sweep
     logo = brands_dir / f"{chain}.png"
     ratio = _image_ratio(str(logo))
     lw, lh = 360, 150
@@ -562,6 +798,7 @@ def build_top_chain_svg(
         + f'<path d="M440 {ly + lh} l10 14 l10 -14" fill="{CARD}" />'
         + "</g></g>"
     )
+    body += _gloss_sweep(LEFT, top, INNER_W, h, 28, "ig-pod-gl", 1.7)
     # small markers on the runner-up columns
     body.append(
         f'  <g{_anim("rc-fade", 0.4, 1.5, "linear")}>'
@@ -587,6 +824,8 @@ def build_top_chain_svg(
         + _text(LEFT + pill_w / 2, py + pill_h / 2 + 15, label, pill_px,
                 BLUE, anchor="middle")
     )))
+    body += _gloss_sweep(LEFT, py, pill_w, pill_h, pill_h / 2,
+                         "ig-ord-gl", 2.2)
     return _svg(width, height, body, _DEFS, _css(fonts))
 
 
@@ -626,8 +865,8 @@ def build_outro_svg(
     fonts: PosterFonts,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 5: the greeting card with chart-shape confetti, the new year
-    in blue and a rising bar chart."""
+    """Slide 5: the elevated greeting card with glossy sweep, chart-shape
+    confetti, the new year in blue and a rising bar chart."""
     body = _background(icons_dir, text, 4, fonts)
     top, h = 250, 1150
     body.append(_rise(0.15, _card(LEFT, top, INNER_W, h, 36)))
@@ -658,7 +897,7 @@ def build_outro_svg(
     body.append(_rise(1.2, _text(450, year_base + 80, wish, wish_px, MUTED,
                                  600, "middle")))
 
-    # Rising bar chart with a trend line
+    # Rising bar chart with a trend line and pulsing peak
     chart_bottom = top + h - 70
     chart_left, n, bw = LEFT + 90, 7, 56
     step = (INNER_W - 180 - bw) / (n - 1)
@@ -689,10 +928,12 @@ def build_outro_svg(
     )
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.4, 2.8)}>'
-        f'<circle cx="{tx:.1f}" cy="{ty:.1f}" r="13" fill="{CORAL}" />'
-        f'<circle cx="{tx:.1f}" cy="{ty:.1f}" r="22" fill="none" '
-        f'stroke="{CORAL}" stroke-width="3" opacity="0.4" /></g>'
+        f'<circle cx="{tx:.1f}" cy="{ty:.1f}" r="24" fill="none" '
+        f'stroke="{CORAL}" stroke-width="3" opacity="0.45"'
+        f'{_loop("ig-pulse", 2.2, 2.9)} />'
+        f'<circle cx="{tx:.1f}" cy="{ty:.1f}" r="13" fill="{CORAL}" /></g>'
     )
+    body += _gloss_sweep(LEFT, top, INNER_W, h, 36, "ig-out-gl", 1.8)
     # Closing logo card
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 2.2)}>'
