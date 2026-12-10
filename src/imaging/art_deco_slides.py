@@ -65,6 +65,23 @@ CART_W, CART_H = 360, 150
 CART_X = (75, 465)
 CART_Y = (690, 870, 1050)
 
+_DECO_DEFS = (
+    '    <linearGradient id="dk-gold" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0%" stop-color="#faebc2" />'
+    '<stop offset="35%" stop-color="#d4af6a" />'
+    '<stop offset="70%" stop-color="#a87e38" />'
+    '<stop offset="100%" stop-color="#f6e2ad" /></linearGradient>\n'
+    '    <linearGradient id="dk-foil" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0%" stop-color="#fff4d2" stop-opacity="0" />'
+    '<stop offset="50%" stop-color="#fff4d2" stop-opacity="0.22" />'
+    '<stop offset="100%" stop-color="#fff4d2" stop-opacity="0" />'
+    "</linearGradient>\n"
+    '    <radialGradient id="dk-glow" cx="50%" cy="46%" r="58%">'
+    '<stop offset="0%" stop-color="#d4af6a" stop-opacity="0.2" />'
+    '<stop offset="100%" stop-color="#d4af6a" stop-opacity="0" />'
+    "</radialGradient>"
+)
+
 _EXTRA_CSS = """
   .fan { transform-box: fill-box; transform-origin: center bottom; }
   @keyframes dk-fan {
@@ -76,6 +93,22 @@ _EXTRA_CSS = """
     50% { opacity: 0.72; }
   }
   @keyframes dk-spin { to { transform: rotate(360deg); } }
+  @keyframes dk-sweep {
+    0% { transform: translateX(-960px); }
+    100% { transform: translateX(960px); }
+  }
+  @keyframes dk-twinkle {
+    0%, 100% { opacity: 0.35; transform: scale(0.75); }
+    50% { opacity: 1; transform: scale(1.15); }
+  }
+  @keyframes dk-step-on {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes dk-step-hold {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
 """
 
 
@@ -236,8 +269,74 @@ def _frame(index: int, icons_dir: Path, text: SlideText) -> list[str]:
 
 
 def _background(color: str) -> list[str]:
-    return [f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
-            f'fill="{color}" />']
+    return [
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{color}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#dk-glow)" />',
+    ]
+
+
+def _foil_sweep(delay: float = 1.4) -> str:
+    """Diagonal metallic champagne foil sheen sweeping across the slide."""
+    return (
+        f'  <g{_loop("dk-sweep", 6.2, delay, "ease-in-out")}>'
+        '<polygon points="-240,0 120,0 -220,1600 -580,1600" '
+        'fill="url(#dk-foil)" /></g>'
+    )
+
+
+def _starburst(cx: float, cy: float, r: float, delay: float = 0.0) -> str:
+    """Radiant 8-point Art Deco diamond starburst."""
+    pts = []
+    for i in range(16):
+        rad = r if i % 4 == 0 else (r * 0.52 if i % 2 == 0 else r * 0.16)
+        a = math.radians(-90 + i * 22.5)
+        pts.append(
+            f"{cx + rad * math.cos(a):.1f} {cy + rad * math.sin(a):.1f}"
+        )
+    return (
+        f'  <g class="in"{_anim("rc-pop", 0.5, delay)}>'
+        f'<g class="in"{_loop("dk-twinkle", 2.8, delay, "ease-in-out")}>'
+        f'<polygon points="{" ".join(pts)}" fill="url(#dk-gold)" /></g></g>'
+    )
+
+
+def _countup_values(target: int, steps: int = 8) -> list[int]:
+    """Ease-out integer progression ending at target."""
+    if target <= 0:
+        return [0]
+    vals: list[int] = [0]
+    for i in range(1, steps):
+        frac = 1 - (1 - i / steps) ** 2
+        v = int(round(target * frac))
+        if v > vals[-1] and v < target:
+            vals.append(v)
+    vals.append(target)
+    return vals
+
+
+def _stepped_frames(
+    frames: Sequence[str], start: float, dur: float,
+) -> str:
+    """Pure-CSS steps(1, end) sequence holding the final frame."""
+    if len(frames) <= 1:
+        return frames[0] if frames else ""
+    slot = dur / (len(frames) - 1)
+    parts = []
+    for i, content in enumerate(frames[:-1]):
+        t = start + i * slot
+        style = (
+            f' style="opacity:0;animation:dk-step-on {slot:.3f}s '
+            f'steps(1, end) {t:.3f}s 1;"'
+        )
+        parts.append(f"<g{style}>{content}</g>")
+    t_end = start + (len(frames) - 1) * slot
+    end_style = (
+        f' style="opacity:0;animation:dk-step-hold 0.01s '
+        f'steps(1, end) {t_end:.3f}s 1 forwards;"'
+    )
+    parts.append(f"<g{end_style}>{frames[-1]}</g>")
+    return "".join(parts)
 
 
 def _centered(lines: Sequence[str], top: float, size: float, color: str,
@@ -286,10 +385,15 @@ def build_cover_svg(
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.7, 1.0)}>'
         f'<g{_loop("dk-shimmer", 3.2, 2.0)}>'
-        + _text(450, base - 26, year, year_px, GOLD, anchor="middle",
+        + _text(450, base - 26, year, year_px, "url(#dk-gold)",
+                anchor="middle",
                 extra=f' letter-spacing="{-0.02 * year_px:.2f}"')
         + "</g></g>"
     )
+    body += [
+        _starburst(148, 560, 26, 1.1),
+        _starburst(752, 560, 26, 1.3),
+    ]
     body.append(_double_rule(130, 770, base + 10, 1.2))
     body.append(_chevrons(450, base + 90, 7, GOLD, 1.5))
 
@@ -300,7 +404,7 @@ def build_cover_svg(
     cy = 1250
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.6, 1.7)}>'
-        + _plaque(450, cy, w, 104, 12, "none", GOLD, 3)
+        + _plaque(450, cy, w, 104, 12, "none", "url(#dk-gold)", 3)
         + _plaque(450, cy, w - 24, 80, 8, "none", GOLD_DIM, 1.5)
         + _text(450 - 22, cy + 12, label, 34, GOLD, 600, "middle",
                 ' letter-spacing="5"')
@@ -309,27 +413,34 @@ def build_cover_svg(
         f'fill="none" stroke="{GOLD}" stroke-width="3" />'
         + "</g>"
     )
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    body.append(_foil_sweep(1.8))
+    return _svg(width, height, body, _DECO_DEFS, css=_css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_2
 
 
-def _cartouche(cy: float, label: str, value: str, value_color: str,
+def _cartouche(cy: float, label: str, amount: int, value_color: str,
                fonts: PosterFonts, delay: float) -> str:
-    """Cream stepped plaque with a small label and a big amount."""
+    """Cream stepped plaque with a small label and ease-out count-up."""
     w, h = 720, 180
-    value_px = _fit(value, fonts.black, 70, w - 140, -0.01)
+    final = format_money(amount)
+    value_px = _fit(final, fonts.black, 70, w - 140, -0.01)
+    vals = _countup_values(max(0, int(amount)), steps=6)
+    frames = [
+        _text(450, cy + 48, format_money(v), value_px, value_color,
+              anchor="middle",
+              extra=f' letter-spacing="{-0.01 * value_px:.2f}"')
+        for v in vals
+    ]
     return (
         f'  <g class="in"{_anim("rc-rise", 0.6, delay)}>'
-        + _plaque(450, cy, w, h, 16, CREAM, GOLD, 4)
+        + _plaque(450, cy, w, h, 16, CREAM, "url(#dk-gold)", 4)
         + _plaque(450, cy, w - 28, h - 28, 10, "none", TEAL, 1.5)
         + _diamond(450 - w / 2, cy, 12) + _diamond(450 + w / 2, cy, 12)
         + _text(450, cy - 26, label, 24, TEAL, 600, "middle",
                 ' letter-spacing="6"')
-        + _text(450, cy + 48, value, value_px, value_color,
-                anchor="middle",
-                extra=f' letter-spacing="{-0.01 * value_px:.2f}"')
+        + _stepped_frames(frames, delay + 0.25, 0.7)
         + "</g>"
     )
 
@@ -355,40 +466,49 @@ def build_spending_svg(
                       CREAM, 0.3, weight=600, tracking=0.02)
     count_px = _fit(count, fonts.black, 210, 560, -0.02)
     pcy = 480
+    count_vals = _countup_values(max(0, int(data.order_count)), steps=8)
+    count_frames = [
+        _text(450, pcy + 0.36 * count_px, format_count(v), count_px, GOLD,
+              anchor="middle",
+              extra=f' letter-spacing="{-0.02 * count_px:.2f}"')
+        for v in count_vals
+    ]
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.5)}>'
-        + _plaque(450, pcy, 660, 270, 18, "none", GOLD, 4)
+        + _plaque(450, pcy, 660, 270, 18, "none", "url(#dk-gold)", 4)
         + _plaque(450, pcy, 630, 240, 12, "none", GOLD_DIM, 1.5)
         + f'<g{_loop("dk-shimmer", 3.2, 2.0)}>'
-        + _text(450, pcy + 0.36 * count_px, count, count_px, GOLD,
-                anchor="middle",
-                extra=f' letter-spacing="{-0.02 * count_px:.2f}"')
+        + _stepped_frames(count_frames, 0.65, 0.85)
         + "</g></g>"
     )
     body += _centered([subtitle], 690,
                       _fit(subtitle, fonts.black, 50, TEXT_W), CREAM, 0.8)
     body.append(_chevrons(450, 760, 5, GOLD, 1.0))
     body.append(_cartouche(900, text.fill(text.savings_label),
-                           format_money(data.savings), TEAL, fonts, 1.1))
+                           data.savings, TEAL, fonts, 1.1))
     body.append(_cartouche(1120, text.fill(text.spend_label),
-                           format_money(data.total_spend), INK, fonts, 1.3))
+                           data.total_spend, INK, fonts, 1.3))
     body.append(
         f'  <g class="fan"{_anim("dk-fan", 1.0, 1.5)}>'
         + _fan(450, 1450, 230, 16, 180, 360, GOLD, 0.2)
         + "</g>"
     )
     body.append(f"  <g>{_arcs(450, 1450, (90, 130), GOLD_DIM, 1.6)}</g>")
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    body.append(_foil_sweep(1.9))
+    return _svg(width, height, body, _DECO_DEFS, css=_css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_3
 
 
-def _check(cx: float, cy: float) -> str:
+def _check(cx: float, cy: float, delay: float = 0.0) -> str:
     return (
-        _diamond(cx, cy, 26)
+        f'<g class="in"{_anim("rc-pop", 0.42, delay)}>'
+        + _diamond(cx, cy, 26, "url(#dk-gold)")
         + f'<path d="M{cx - 9} {cy} l6 6 l12 -13" fill="none" stroke="{INK}" '
-        'stroke-width="4" stroke-linecap="square" />'
+        'stroke-width="4" stroke-linecap="square" pathLength="100" '
+        'stroke-dasharray="100" stroke-dashoffset="100"'
+        f'{_anim("rc-draw", 0.36, delay + 0.12, "ease-out")} /></g>'
     )
 
 
@@ -419,15 +539,23 @@ def build_network_svg(
         + _fan(450, 560, 190, 14, 180, 360, GOLD, 0.16)
         + "</g>"
     )
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    lit_count = len(visited_set)
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
     )
+    count_frames = [
+        _text(450, 552, f"{k}/{len(CHAINS)}", 120, GOLD, anchor="middle",
+              extra=' letter-spacing="-2"')
+        for k in range(lit_count + 1)
+    ]
+    count_svg = (
+        _stepped_frames(count_frames, 1.0, max(0.35, lit_count * 0.22))
+        if lit_count > 0 else count_frames[0]
+    )
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.7)}>'
-        + _text(450, 552, count, 120, GOLD, anchor="middle",
-                extra=' letter-spacing="-2"')
+        + count_svg
         + "</g>"
     )
     body.append(_double_rule(170, 730, 572, 0.8))
@@ -439,11 +567,12 @@ def build_network_svg(
             + "</g>"
         )
 
-    defs = (
-        '    <filter id="grey"><feColorMatrix type="matrix" values="'
+    defs = _DECO_DEFS + (
+        '\n    <filter id="grey"><feColorMatrix type="matrix" values="'
         '.2 .5 .1 0 0  .2 .5 .1 0 0  .2 .5 .1 0 0  0 0 0 1 0" />'
         "</filter>"
     )
+    lit_idx = 0
     for i, chain in enumerate(CHAINS):
         lit = chain in visited_set
         cx = CART_X[i % 2] + CART_W / 2
@@ -452,14 +581,18 @@ def build_network_svg(
         logo_w = min(CART_W - 90, (CART_H - 66) / _image_ratio(str(logo)))
         state = "lit" if lit else "dim"
         if lit:
+            delay = 1.0 + lit_idx * 0.22
+            lit_idx += 1
             card = (
-                _plaque(cx, cy, CART_W, CART_H, 12, CREAM, GOLD, 3)
+                _plaque(cx, cy, CART_W, CART_H, 12, CREAM, "url(#dk-gold)", 3)
                 + _plaque(cx, cy, CART_W - 22, CART_H - 22, 7, "none",
                           GOLD, 1)
                 + _image_centered(logo, cx, cy, logo_w)
-                + _check(cx + CART_W / 2 - 4, cy - CART_H / 2 + 4)
+                + _check(cx + CART_W / 2 - 4, cy - CART_H / 2 + 4,
+                         delay=delay + 0.16)
             )
         else:
+            delay = 0.85 + i * 0.06
             card = (
                 _plaque(cx, cy, CART_W, CART_H, 12, "none", GOLD_DIM, 2,
                         ' stroke-dasharray="8 8"')
@@ -468,7 +601,7 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-rise", 0.5, 1.0 + i * 0.1)}>{card}</g>'
+            f'{_anim("rc-rise", 0.5, delay)}>{card}</g>'
         )
     body.append(_chevrons(450, 1290, 7, GOLD, 1.8))
     body.append(
@@ -523,7 +656,7 @@ def build_top_chain_svg(
     logo_w = min(w - 130, (h - 100) / _image_ratio(str(logo)))
     body.append(
         f'  <g class="in"{_anim("rc-drop", 0.7, 0.9)}>'
-        + _plaque(cx, cy, w, h, 18, CREAM, GOLD, 4)
+        + _plaque(cx, cy, w, h, 18, CREAM, "url(#dk-gold)", 4)
         + _plaque(cx, cy, w - 30, h - 30, 11, "none", TEAL, 1.5)
         + _image_centered(logo, cx, cy + 8, logo_w)
         + "</g>"
@@ -532,18 +665,25 @@ def build_top_chain_svg(
     my = cy - h / 2 - 12
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.55, 1.3)}>'
-        f'<circle cx="{cx}" cy="{my}" r="64" fill="{GOLD}" />'
+        f'<circle cx="{cx}" cy="{my}" r="64" fill="url(#dk-gold)" />'
         f'<circle cx="{cx}" cy="{my}" r="54" fill="none" stroke="{INK}" '
         'stroke-width="2" />'
         + _text(cx, my + 20, "#1", 56, INK, anchor="middle",
                 extra=' letter-spacing="-1"')
         + "</g>"
     )
+    body += [
+        _starburst(145, 620, 28, 1.1),
+        _starburst(755, 620, 26, 1.3),
+        _starburst(150, 1020, 20, 1.5),
+        _starburst(750, 1020, 20, 1.7),
+    ]
     name_px = _fit(chain_label, fonts.black, 84, TEXT_W, -0.01)
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.55, 1.5)}>'
         f'<g{_loop("dk-shimmer", 3.2, 2.4)}>'
-        + _text(450, 1150, chain_label, name_px, GOLD, anchor="middle",
+        + _text(450, 1150, chain_label, name_px, "url(#dk-gold)",
+                anchor="middle",
                 extra=f' letter-spacing="{-0.01 * name_px:.2f}"')
         + "</g></g>"
     )
@@ -553,12 +693,13 @@ def build_top_chain_svg(
     pill_w = _text_width(label, fonts.black, pill_px) + 110
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 1.8)}>'
-        + _plaque(450, 1290, pill_w, 96, 10, "none", GOLD, 3)
+        + _plaque(450, 1290, pill_w, 96, 10, "none", "url(#dk-gold)", 3)
         + _text(450, 1290 + 15, label, pill_px, CREAM, anchor="middle")
         + "</g>"
     )
     body.append(_chevrons(450, 1400, 5, GOLD, 2.0))
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    body.append(_foil_sweep(1.7))
+    return _svg(width, height, body, _DECO_DEFS, css=_css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_5
@@ -595,20 +736,27 @@ def build_outro_svg(
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.8, 1.0)}>'
         f'<g{_loop("dk-shimmer", 3.2, 2.2)}>'
-        + _text(450, 540 + 0.76 * year_px, year, year_px, GOLD,
+        + _text(450, 540 + 0.76 * year_px, year, year_px, "url(#dk-gold)",
                 anchor="middle",
                 extra=f' letter-spacing="{-0.02 * year_px:.2f}"')
         + "</g></g>"
     )
+    body += [
+        _starburst(145, 390, 26, 0.9),
+        _starburst(755, 390, 26, 1.1),
+        _starburst(140, 1120, 22, 1.4),
+        _starburst(760, 1120, 22, 1.6),
+    ]
     wish_px = _fit(wish, fonts.semibold, 34, TEXT_W, min_size=26)
     body += _centered([wish], 540 + 0.76 * year_px + 90, wish_px, CREAM,
                       1.3, weight=600, tracking=0.0)
     body.append(_chevrons(450, 540 + 0.76 * year_px + 150, 7, GOLD, 1.5))
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.6, 1.7)}>'
-        + _plaque(450, base + 70, 330, 110, 12, CREAM, GOLD, 4)
+        + _plaque(450, base + 70, 330, 110, 12, CREAM, "url(#dk-gold)", 4)
         + _plaque(450, base + 70, 304, 84, 8, "none", TEAL, 1.5)
         + _image_centered(icons_dir / "mwg_logo.png", 450, base + 70, 200)
         + "</g>"
     )
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    body.append(_foil_sweep(1.8))
+    return _svg(width, height, body, _DECO_DEFS, css=_css(fonts, (600, 900)))
