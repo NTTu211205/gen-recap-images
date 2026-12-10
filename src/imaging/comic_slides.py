@@ -74,22 +74,37 @@ BOTTOM = CANVAS_H - GUTTER
 
 _EXTRA_CSS = """
   @keyframes cm-slam {
-    0% { opacity: 0; transform: scale(1.14) rotate(-2deg); }
-    65% { opacity: 1; transform: scale(0.98) rotate(0.5deg); }
+    0% { opacity: 0; transform: scale(1.18) rotate(-2.5deg); }
+    62% { opacity: 1; transform: scale(0.97) rotate(0.6deg); }
+    84% { opacity: 1; transform: scale(1.015) rotate(-0.2deg); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes cm-pow {
+    0% { opacity: 0; transform: scale(0.15) rotate(-25deg); }
+    60% { opacity: 1; transform: scale(1.22) rotate(6deg); }
+    82% { opacity: 1; transform: scale(0.95) rotate(-2deg); }
     100% { opacity: 1; transform: none; }
   }
   @keyframes cm-flicker {
-    0%, 100% { opacity: 0.55; }
-    50% { opacity: 0.25; }
+    0%, 100% { opacity: 0.62; }
+    50% { opacity: 0.24; }
   }
   @keyframes cm-wobble {
     0%, 100% { transform: rotate(-3deg) scale(1); }
-    50% { transform: rotate(3deg) scale(1.04); }
+    50% { transform: rotate(3deg) scale(1.055); }
   }
   @keyframes cm-shake {
     0%, 100% { transform: translateX(0); }
     25% { transform: translateX(-3px); }
     75% { transform: translateX(3px); }
+  }
+  @keyframes cm-slot {
+    0%, 100% { opacity: 0; }
+    0.5%, 99.5% { opacity: 1; }
+  }
+  @keyframes cm-hold {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
   }
 """
 
@@ -142,7 +157,8 @@ def _panel(pid: str, points: Sequence[tuple[float, float]], color: str,
 
 
 def _speed_lines(cx: float, cy: float, start: float = 120,
-                 step_deg: float = 7.5, delay: float = 0.8) -> str:
+                 step_deg: float = 7.5, delay: float = 0.8,
+                 color: str = INK, width: float = 4) -> str:
     """Radial action lines from (cx, cy), flickering."""
     lines = []
     for i in range(int(360 / step_deg)):
@@ -155,9 +171,73 @@ def _speed_lines(cx: float, cy: float, start: float = 120,
         )
     return (
         f'<g{_loop("cm-flicker", 0.6, delay, "steps(2)")}>'
-        f'<path d="{" ".join(lines)}" stroke="{INK}" stroke-width="4" '
-        'fill="none" /></g>'
+        f'<path d="{" ".join(lines)}" stroke="{color}" '
+        f'stroke-width="{width:g}" fill="none" /></g>'
     )
+
+
+def _comic_star(cx: float, cy: float, r: float, fill: str,
+                delay: float) -> str:
+    """4-point comic pop spark."""
+    pts = []
+    for i in range(8):
+        rr = r if i % 2 == 0 else r * 0.34
+        a = math.radians(-90 + i * 45)
+        pts.append(f"{cx + math.cos(a) * rr:.1f} {cy + math.sin(a) * rr:.1f}")
+    return (
+        f'<g class="in"{_anim("cm-pow", 0.45, delay)}>'
+        f'<g class="in"{_loop("cm-wobble", 2.0, delay + 0.5)}>'
+        f'<polygon points="{" ".join(pts)}" fill="{fill}" stroke="{INK}" '
+        'stroke-width="4" stroke-linejoin="miter" /></g></g>'
+    )
+
+
+def _ease_out_values(target: int, steps: int = 8) -> list[int]:
+    if target <= 0:
+        return [0]
+    vals: list[int] = []
+    for i in range(steps):
+        p = i / (steps - 1)
+        v = target if i == steps - 1 else round(target * (1 - (1 - p) ** 2))
+        if not vals or v > vals[-1]:
+            vals.append(v)
+    if vals[-1] != target:
+        vals.append(target)
+    return vals
+
+
+def _step_css(name: str, dur: float, delay: float) -> str:
+    return (
+        f' style="animation: {name} {dur:.2f}s steps(1, end) '
+        f'{delay:.2f}s 1 both;"'
+    )
+
+
+def _count_up_outlined(x: float, y: float, target: int, fmt, size: float,
+                       fill: str, delay: float, duration: float = 0.85,
+                       anchor: str = "middle",
+                       tracking: float = -0.02) -> str:
+    """Comic outlined lettering counting up via pure-CSS steps(1, end)."""
+    vals = _ease_out_values(target, 8)
+    if len(vals) <= 1:
+        return _outlined(x, y, fmt(target), size, fill, anchor=anchor,
+                         tracking=tracking)
+    parts: list[str] = []
+    m = len(vals)
+    times = [delay + duration * ((i / (m - 1)) ** 1.35) for i in range(m)]
+    for i, val in enumerate(vals):
+        node = _outlined(x, y, fmt(val), size, fill, anchor=anchor,
+                         tracking=tracking)
+        if i < m - 1:
+            dur = max(0.04, times[i + 1] - times[i])
+            parts.append(
+                f'<g{_step_css("cm-slot", dur, times[i])}>{node}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("cm-hold", 0.01, times[i])}>{node}</g>'
+            )
+    return "".join(parts)
 
 
 def _burst_points(cx: float, cy: float, r: float, spikes: int = 16,
@@ -183,7 +263,7 @@ def _burst(cx: float, cy: float, r: float, fill: str, delay: float,
     if wobble:
         shape = f'<g class="in"{_loop("cm-wobble", 2.4, delay + 0.6)}>' \
             f"{shape}</g>"
-    return f'<g class="in"{_anim("rc-pop", 0.5, delay)}>{shape}</g>'
+    return f'<g class="in"{_anim("cm-pow", 0.5, delay)}>{shape}</g>'
 
 
 def _outlined(x: float, y: float, value: str, size: float,
@@ -310,7 +390,12 @@ def build_cover_svg(
     ])
     body += _panel("p2", ((GUTTER, 660), (EDGE, 580), (EDGE, 1240),
                           (GUTTER, 1300)), YELLOW, 0.25, [
+        _speed_lines(450, 935, 310, step_deg=12, delay=0.7,
+                     color=WHITE, width=5),
+        _burst(450, 935, 365, WHITE, 0.48, spikes=18),
         _burst(450, 935, 330, RED, 0.55, spikes=18),
+        _comic_star(120, 760, 32, CYAN, 0.8),
+        _comic_star(790, 1140, 36, WHITE, 0.95),
         f'<g class="in"{_anim("rc-pop", 0.55, 0.8)}>'
         + _outlined(450, 935 + 0.36 * year_px, year, year_px, WHITE,
                     tracking=-0.03)
@@ -338,17 +423,20 @@ def build_cover_svg(
 # ------------------------------------------------------------- image_2
 
 
-def _amount_panel(label: str, value: str, color: str, fonts: PosterFonts,
+def _amount_panel(label: str, raw_value: int, color: str, fonts: PosterFonts,
                   top: float, delay: float, glyph: str) -> list[str]:
+    value = format_money(raw_value)
     value_px = _fit(value, fonts.black, 104, 590, -0.02)
     return [
         _caption(60, top, label, 30, fonts, WHITE, -2),
-        _burst(780, top + 70, 70, YELLOW if color != YELLOW else RED,
-               delay + 0.2, spikes=12, wobble=False),
+        _burst(780, top + 70, 74, YELLOW if color != YELLOW else RED,
+               delay + 0.15, spikes=12, wobble=True),
         _text(780, top + 70 + 22, glyph, 62, INK, anchor="middle"),
-        f'<g class="in"{_anim("rc-left", 0.5, delay + 0.3)}>'
-        + _outlined(70, top + 120 + 0.75 * value_px, value, value_px, WHITE,
-                    anchor="start")
+        _comic_star(680, top + 28, 22, WHITE, delay + 0.35),
+        f'<g class="in"{_anim("rc-left", 0.5, delay + 0.25)}>'
+        + _count_up_outlined(70, top + 120 + 0.75 * value_px, raw_value,
+                             format_money, value_px, WHITE, delay + 0.3,
+                             0.75, anchor="start")
         + "</g>",
     ]
 
@@ -372,12 +460,18 @@ def build_spending_svg(
     body: list[str] = []
     body += _panel("p1", ((GUTTER, GUTTER), (EDGE, GUTTER), (EDGE, 760),
                           (GUTTER, 820)), YELLOW, 0.0, [
+        _speed_lines(450, 480, 260, step_deg=11.25, delay=0.5,
+                     color=WHITE, width=4),
         _header(icons_dir, text, 1, fonts),
         _caption(60, 168, title, 40, fonts, WHITE, -3),
-        _burst(450, 480, 260, CYAN, 0.4, spikes=18),
-        f'<g class="in"{_anim("rc-pop", 0.55, 0.6)}>'
-        + _outlined(450, 480 + 0.36 * count_px, count, count_px, WHITE,
-                    tracking=-0.03)
+        _burst(450, 480, 286, WHITE, 0.35, spikes=18),
+        _burst(450, 480, 260, CYAN, 0.42, spikes=18),
+        _comic_star(135, 420, 28, RED, 0.65),
+        _comic_star(770, 560, 30, WHITE, 0.75),
+        f'<g class="in"{_anim("rc-pop", 0.55, 0.55)}>'
+        + _count_up_outlined(450, 480 + 0.36 * count_px, data.order_count,
+                             format_count, count_px, WHITE, 0.6, 0.85,
+                             tracking=-0.03)
         + "</g>",
         f'<g class="in"{_anim("rc-rise", 0.45, 0.85)}>'
         + _caption(450 - (_text_width(subtitle, fonts.black, 40) + 52) / 2,
@@ -386,11 +480,11 @@ def build_spending_svg(
     ])
     body += _panel("p2", ((GUTTER, 840), (EDGE, 780), (EDGE, 1180),
                           (GUTTER, 1210)), CYAN, 0.3, _amount_panel(
-        text.fill(text.savings_label), format_money(data.savings), CYAN,
+        text.fill(text.savings_label), data.savings, CYAN,
         fonts, 850, 0.6, "%"))
     body += _panel("p3", ((GUTTER, 1230), (EDGE, 1200), (EDGE, BOTTOM),
                           (GUTTER, BOTTOM)), RED, 0.5, _amount_panel(
-        text.fill(text.spend_label), format_money(data.total_spend), RED,
+        text.fill(text.spend_label), data.total_spend, RED,
         fonts, 1250, 0.8, "đ"))
     defs = _dot_defs((YELLOW, CYAN, RED))
     return _page(body, defs, width, height, fonts)
@@ -402,11 +496,34 @@ def build_spending_svg(
 def _check_burst(cx: float, cy: float, delay: float) -> str:
     return (
         _burst(cx, cy, 44, YELLOW, delay, spikes=10, wobble=False)
-        + f'<g class="in"{_anim("rc-pop", 0.4, delay + 0.1)}>'
+        + f'<g class="in"{_anim("cm-pow", 0.38, delay + 0.08)}>'
         f'<path d="M{cx - 16} {cy + 1} l11 11 l22 -24" fill="none" '
         f'stroke="{INK}" stroke-width="8" stroke-linecap="round" '
-        'stroke-linejoin="round" /></g>'
+        'stroke-linejoin="round" stroke-dasharray="56" '
+        f'stroke-dashoffset="56"{_anim("rc-draw", 0.32, delay + 0.14)} />'
+        "</g>"
     )
+
+
+def _stepped_ratio(x: float, y: float, total: int,
+                   hit_times: Sequence[float], base_delay: float) -> str:
+    n = len(hit_times)
+    if n == 0:
+        return _outlined(x, y, f"0/{total}", 96, WHITE, tracking=-0.03)
+    times = [base_delay] + list(hit_times)
+    parts: list[str] = []
+    for k in range(n + 1):
+        node = _outlined(x, y, f"{k}/{total}", 96, WHITE, tracking=-0.03)
+        if k < n:
+            dur = max(0.05, times[k + 1] - times[k])
+            parts.append(
+                f'<g{_step_css("cm-slot", dur, times[k])}>{node}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("cm-hold", 0.01, times[k])}>{node}</g>'
+            )
+    return "".join(parts)
 
 
 def build_network_svg(
@@ -425,7 +542,6 @@ def build_network_svg(
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
     visited_set = set(visited)
-    count = f"{len(visited_set)}/{len(CHAINS)}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
@@ -441,11 +557,14 @@ def build_network_svg(
                        fonts, YELLOW if i == 0 else WHITE, -2 + i * 2)
             + "</g>"
         )
+    hit_times = [
+        0.95 + i * 0.14 for i, c in enumerate(CHAINS) if c in visited_set
+    ]
     head.append(_burst(676, 330, 178, YELLOW, 0.5, spikes=16))
     head.append(
-        f'<g class="in"{_anim("rc-pop", 0.5, 0.7)}>'
-        + _outlined(676, 330 + (10 if unit else 34), count, 96, WHITE,
-                    tracking=-0.03)
+        f'<g class="in"{_anim("rc-pop", 0.5, 0.6)}>'
+        + _stepped_ratio(676, 330 + (10 if unit else 34), len(CHAINS),
+                         hit_times, 0.6)
         + "</g>"
     )
     if unit:
@@ -482,20 +601,25 @@ def build_network_svg(
         state = "lit" if lit else "dim"
         if lit:
             content = [
+                f'<rect x="{cx - logo_w / 2 - 11:.1f}" '
+                f'y="{cy - logo_w * ratio / 2 - 11:.1f}" '
+                f'width="{logo_w + 36:.1f}" '
+                f'height="{logo_w * ratio + 36:.1f}" rx="10" '
+                f'fill="{INK}" />',
                 f'<rect x="{cx - logo_w / 2 - 18:.1f}" '
                 f'y="{cy - logo_w * ratio / 2 - 18:.1f}" '
                 f'width="{logo_w + 36:.1f}" '
                 f'height="{logo_w * ratio + 36:.1f}" rx="10" '
                 f'fill="{WHITE}" stroke="{INK}" stroke-width="5" />',
                 _image_centered(logo, cx, cy, logo_w),
-                _check_burst(x1 - 58, y0 + 62, 1.0 + i * 0.12),
+                _check_burst(x1 - 58, y0 + 62, 0.95 + i * 0.14),
             ]
             color = WHITE
         else:
             content = [_image_centered(
                 logo, cx, cy, logo_w, ' filter="url(#grey)" opacity="0.4"')]
             color = GREY
-        panel = _panel(f"c{i}", pts, color, 0.4 + i * 0.1, content)
+        panel = _panel(f"c{i}", pts, color, 0.45 + i * 0.14, content)
         # tag the panel group with the station class
         panel[1] = panel[1].replace(
             '<g class="in"', f'<g class="in station {state}-{chain}"', 1)
@@ -543,21 +667,27 @@ def build_top_chain_svg(
     card = (
         '<g transform="translate(450 790) rotate(-4)">'
         f'<g class="in"{_anim("rc-pop", 0.6, 0.6)}>'
-        f'<rect x="{-w / 2 + 14}" y="{-h / 2 + 16}" width="{w}" '
+        f'<g{_loop("rc-float", 3.0, 1.3)}>'
+        f'<rect x="{-w / 2 + 16}" y="{-h / 2 + 18}" width="{w}" '
         f'height="{h}" fill="{INK}" />'
         f'<rect x="{-w / 2}" y="{-h / 2}" width="{w}" height="{h}" '
         f'fill="{WHITE}" stroke="{INK}" stroke-width="7" />'
         + _image_centered(logo, 0, 0, logo_w)
-        + "</g></g>"
+        + "</g></g></g>"
     )
     badge = (
-        _burst(700, 600, 100, RED, 1.0, spikes=14)
-        + f'<g class="in"{_anim("rc-pop", 0.45, 1.15)}>'
+        _burst(700, 600, 114, YELLOW, 0.94, spikes=14)
+        + _burst(700, 600, 98, RED, 1.0, spikes=14)
+        + _comic_star(140, 600, 34, YELLOW, 0.9)
+        + _comic_star(760, 990, 30, WHITE, 1.1)
+        + f'<g class="in"{_anim("cm-pow", 0.45, 1.15)}>'
         + _outlined(700, 600 + 26, "#1", 76, YELLOW)
         + "</g>"
     )
     body += _panel("p2", ((GUTTER, 490), (EDGE, 440), (EDGE, 1120),
                           (GUTTER, 1160)), CYAN, 0.25, [
+        _speed_lines(450, 790, 260, step_deg=11.25, delay=0.7,
+                     color=WHITE, width=5),
         _speed_lines(450, 790, 300, delay=0.9),
         card, badge,
     ])
@@ -602,14 +732,22 @@ def build_outro_svg(
                           (GUTTER, 700)), RED, 0.0, [
         _speed_lines(450, 430, 220, delay=0.7),
         _header(icons_dir, text, 4, fonts),
-        _burst(140, 250, 60, YELLOW, 0.5, spikes=12),
-        _burst(780, 560, 54, CYAN, 0.7, spikes=12),
-        _burst(800, 250, 36, WHITE, 0.9, spikes=10),
+        _burst(140, 250, 64, YELLOW, 0.5, spikes=12),
+        _burst(780, 560, 58, CYAN, 0.68, spikes=12),
+        _burst(800, 250, 42, WHITE, 0.85, spikes=10),
+        _comic_star(120, 560, 30, WHITE, 0.78),
+        _comic_star(740, 180, 26, YELLOW, 0.95),
         _balloon(450, 410, 380, 130, (640, 620), [title], title_px, 0.4),
     ])
     body += _panel("p2", ((GUTTER, 720), (EDGE, 660), (EDGE, 1220),
                           (GUTTER, 1260)), YELLOW, 0.25, [
+        _speed_lines(450, 960, 290, step_deg=12, delay=0.65,
+                     color=WHITE, width=5),
+        _burst(450, 960, 332, RED, 0.48, spikes=20),
         _burst(450, 960, 300, CYAN, 0.55, spikes=20),
+        _burst(118, 820, 46, WHITE, 0.85, spikes=10),
+        _burst(790, 1110, 48, RED, 0.95, spikes=10),
+        _comic_star(780, 780, 30, WHITE, 1.05),
         f'<g class="in"{_anim("rc-pop", 0.55, 0.8)}>'
         + _outlined(450, 960 + 0.36 * year_px, year, year_px, WHITE,
                     tracking=-0.03)
