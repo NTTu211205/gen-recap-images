@@ -75,11 +75,27 @@ _EXTRA_CSS = """
     0%, 100% { transform: rotate(-3deg); }
     50% { transform: rotate(3deg); }
   }
+  @keyframes ch-twinkle {
+    0%, 100% { opacity: 0.25; transform: scale(0.8); }
+    50% { opacity: 0.95; transform: scale(1.18); }
+  }
+  @keyframes ch-slot {
+    0%, 100% { opacity: 0; }
+    0.5%, 99.5% { opacity: 1; }
+  }
+  @keyframes ch-hold {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
 """
 
 # Roughened chalk strokes (canvas units, so straight lines keep the
 # filter region).
 _CHALK_FILTER = (
+    '    <radialGradient id="board-vig" cx="50%" cy="44%" r="70%">'
+    '<stop offset="0%" stop-color="#2e4739" stop-opacity="0.45" />'
+    '<stop offset="100%" stop-color="#131f18" stop-opacity="0.55" />'
+    "</radialGradient>\n"
     '    <filter id="chalk" filterUnits="userSpaceOnUse" x="0" y="0" '
     f'width="{CANVAS_W}" height="{CANVAS_H}">'
     '<feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="1" '
@@ -164,11 +180,79 @@ def _arrow(x0: float, y0: float, x1: float, y1: float, bend: float) -> str:
     return f"M{x0} {y0} Q{mx:.1f} {my:.1f} {x1} {y1} " + " ".join(head)
 
 
+def _dust_stars(items: Sequence[tuple[float, float, float, str]],
+                delay: float = 0.6) -> list[str]:
+    """Soft chalk-dust sparkle stars twinkling on the board."""
+    out = []
+    for i, (cx, cy, r, color) in enumerate(items):
+        d = (
+            f"M{cx - r} {cy} Q{cx} {cy} {cx} {cy - r} "
+            f"Q{cx} {cy} {cx + r} {cy} Q{cx} {cy} {cx} {cy + r} "
+            f"Q{cx} {cy} {cx - r} {cy} Z"
+        )
+        dur = 2.4 + (i % 3) * 0.5
+        out.append(
+            f'  <g class="in"{_loop("ch-twinkle", dur, delay + i * 0.25)}>'
+            f'<path d="{d}" fill="{color}" opacity="0.85" /></g>'
+        )
+    return out
+
+
+def _ease_out_values(target: int, steps: int = 8) -> list[int]:
+    if target <= 0:
+        return [0]
+    vals: list[int] = []
+    for i in range(steps):
+        p = i / (steps - 1)
+        v = target if i == steps - 1 else round(target * (1 - (1 - p) ** 2))
+        if not vals or v > vals[-1]:
+            vals.append(v)
+    if vals[-1] != target:
+        vals.append(target)
+    return vals
+
+
+def _step_css(name: str, dur: float, delay: float) -> str:
+    return (
+        f' style="animation: {name} {dur:.2f}s steps(1, end) '
+        f'{delay:.2f}s 1 both;"'
+    )
+
+
+def _count_up_write(x: float, y: float, target: int, fmt, size: float,
+                    color: str, delay: float, duration: float = 0.85,
+                    anchor: str = "middle", tracking: float = 0.0) -> str:
+    """Chalk number counting up via pure-CSS steps(1, end)."""
+    vals = _ease_out_values(target, 8)
+    extra = f' letter-spacing="{tracking:.2f}"' if tracking else ""
+    if len(vals) <= 1:
+        return _write(x, y, fmt(target), size, color, delay,
+                      anchor=anchor, tracking=tracking)
+    parts: list[str] = []
+    m = len(vals)
+    times = [delay + duration * ((i / (m - 1)) ** 1.35) for i in range(m)]
+    for i, val in enumerate(vals):
+        node = _text(x, y, fmt(val), size, color, 900, anchor, extra)
+        if i < m - 1:
+            dur = max(0.04, times[i + 1] - times[i])
+            parts.append(
+                f'<g{_step_css("ch-slot", dur, times[i])}>{node}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("ch-hold", 0.01, times[i])}>{node}</g>'
+            )
+    return (f'  <g class="in ch"{_anim("rc-rise", 0.5, delay)}>'
+            + "".join(parts) + "</g>")
+
+
 def _board(index: int, icons_dir: Path, text: SlideText) -> list[str]:
     """Board, smudges, frame, chalk tray, the taped MWG note and the
     page label."""
     body = [
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{BOARD}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#board-vig)" />',
         '  <ellipse cx="260" cy="420" rx="300" ry="120" '
         'fill="rgba(255,255,255,0.045)" />',
         '  <ellipse cx="700" cy="1120" rx="260" ry="140" '
@@ -283,6 +367,11 @@ def build_cover_svg(
         _stroke(_star(790, 330, 20), PINK, 4, 1.9),
         _stroke(_arrow(250, 1030, 330, 1160, -60), GREEN, 6, 2.0),
     ]
+    body += _dust_stars((
+        (110, 320, 10, CHALK), (810, 620, 12, YELLOW),
+        (130, 960, 11, PINK), (780, 1280, 10, GREEN),
+        (220, 1340, 9, BLUE),
+    ), 1.0)
     label = text.fill(text.cover_ribbon)
     label_px = _fit(label, fonts.black, 46, 520)
     lw = _text_width(label, fonts.black, label_px, 2)
@@ -321,8 +410,9 @@ def build_spending_svg(
     body += [
         _write(450, 270, title, _fit(title, fonts.semibold, 48, TEXT_W),
                CHALK, 0.25, 600),
-        _write(450, count_y, count, count_px, YELLOW, 0.5,
-               tracking=-0.03 * count_px),
+        _count_up_write(450, count_y, data.order_count, format_count,
+                        count_px, YELLOW, 0.5, 0.85,
+                        tracking=-0.03 * count_px),
         _stroke(_loop_path(450, count_y - 0.36 * count_px,
                            min(340, _text_width(count, fonts.black,
                                                 count_px) / 2 + 80),
@@ -332,18 +422,18 @@ def build_spending_svg(
     ]
     x0, x1 = 110, 790
     rows = (
-        (text.fill(text.savings_label), format_money(data.savings), GREEN,
-         BLUE, 860),
-        (text.fill(text.spend_label), format_money(data.total_spend), CHALK,
-         PINK, 1090),
+        (text.fill(text.savings_label), data.savings, GREEN, BLUE, 860),
+        (text.fill(text.spend_label), data.total_spend, CHALK, PINK, 1090),
     )
-    for i, (label, value, color, label_color, y) in enumerate(rows):
+    for i, (label, raw_val, color, label_color, y) in enumerate(rows):
+        value = format_money(raw_val)
         value_px = _fit(value, fonts.black, 80, x1 - x0, -0.02)
         body += [
             _write(x0, y, label, 30, label_color, 1.2 + i * 0.3, 600,
                    "start", 3),
-            _write(x1, y + 100, value, value_px, color, 1.3 + i * 0.3,
-                   anchor="end", tracking=-0.02 * value_px),
+            _count_up_write(x1, y + 100, raw_val, format_money, value_px,
+                            color, 1.3 + i * 0.3, 0.75, anchor="end",
+                            tracking=-0.02 * value_px),
         ]
     body += [
         _stroke(f"M{x0} 1000 H{x1}", CHALK, 4, 1.6, 0.5),
@@ -351,6 +441,10 @@ def build_spending_svg(
         _stroke(_star(150, 1380, 26), YELLOW, 5, 2.1),
         _stroke(_arrow(620, 1420, 760, 1330, 40), GREEN, 5, 2.2),
     ]
+    body += _dust_stars((
+        (110, 430, 10, YELLOW), (790, 380, 11, BLUE),
+        (800, 1390, 10, PINK), (260, 1420, 8, CHALK),
+    ), 1.1)
     return _svg(width, height, body, _CHALK_FILTER,
                 _css(fonts, (600, 900)))
 
@@ -391,16 +485,40 @@ def build_network_svg(
     count_w = _text_width(count, fonts.black, count_px, -2)
     unit_w = _text_width(unit, fonts.semibold, unit_px) if unit else 0
     left = 450 - (count_w + (44 + unit_w if unit else 0)) / 2
+    hit_times = [
+        1.45 + i * 0.15 for i, c in enumerate(CHAINS) if c in visited_set
+    ]
+    if not hit_times:
+        ratio_svg = _text(left, 500, f"0/{len(CHAINS)}", count_px, YELLOW,
+                          extra=' letter-spacing="-2"')
+    else:
+        times = [0.5] + hit_times
+        rparts: list[str] = []
+        for k in range(len(hit_times) + 1):
+            node = _text(left, 500, f"{k}/{len(CHAINS)}", count_px, YELLOW,
+                         extra=' letter-spacing="-2"')
+            if k < len(hit_times):
+                dur = max(0.05, times[k + 1] - times[k])
+                rparts.append(
+                    f'<g{_step_css("ch-slot", dur, times[k])}>{node}</g>'
+                )
+            else:
+                rparts.append(
+                    f'<g{_step_css("ch-hold", 0.01, times[k])}>{node}</g>'
+                )
+        ratio_svg = "".join(rparts)
     body.append(
         f'  <g class="in ch"{_anim("rc-pop", 0.6, 0.5)}>'
-        + _text(left, 500, count, count_px, YELLOW,
-                extra=' letter-spacing="-2"')
+        + ratio_svg
         + (_text(left + count_w + 44, 492, unit, unit_px, CHALK, 600)
            if unit else "")
         + "</g>"
     )
     body.append(_stroke(_loop_path(left + count_w / 2, 462, count_w / 2 + 22,
                                    66), PINK, 6, 0.8, 0.8))
+    body += _dust_stars((
+        (100, 460, 10, YELLOW), (800, 440, 11, BLUE),
+    ), 0.9)
 
     for i, chain in enumerate(CHAINS):
         lit = chain in visited_set
@@ -453,10 +571,14 @@ def build_top_chain_svg(
     for i, line in enumerate(lines):
         body.append(_write(450, 260 + i * 68, line, 56, CHALK,
                            0.25 + i * 0.12))
-    body.append(_stroke(
-        "M330 560 L350 470 L405 520 L450 450 L495 520 L550 470 L570 560 Z",
-        YELLOW, 7, 0.6, 0.8,
-    ))
+    body.append(
+        f'  <g class="in"{_loop("ch-wiggle", 3.0, 1.5)}>'
+        + _stroke(
+            "M330 560 L350 470 L405 520 L450 450 L495 520 L550 470 "
+            "L570 560 Z", YELLOW, 7, 0.6, 0.8,
+        )
+        + "</g>"
+    )
     body.append(_note(450, 740, 540, 250, -3,
                       brands_dir / f"{chain}.png", 0.9))
     body += [
@@ -465,6 +587,10 @@ def build_top_chain_svg(
         _stroke(_star(150, 520, 30), BLUE, 5, 1.6),
         _stroke(_star(170, 960, 22), PINK, 4, 1.8),
     ]
+    body += _dust_stars((
+        (110, 390, 11, YELLOW), (790, 440, 10, GREEN),
+        (780, 920, 12, BLUE), (130, 1280, 10, PINK),
+    ), 1.0)
     name_px = _fit(chain_label, fonts.black, 92, TEXT_W, -0.02)
     name_w = _text_width(chain_label, fonts.black, name_px)
     body += [
@@ -495,7 +621,15 @@ def _burst(cx: float, cy: float, r: float, color: str,
         f"L{cx + r * math.cos(a):.1f} {cy + r * math.sin(a):.1f}"
         for a in (math.radians(k * 30) for k in range(12))
     )
-    return [_stroke(rays, color, 5, delay, 0.8)]
+    dots = "".join(
+        f'<circle cx="{cx + r * 1.15 * math.cos(a):.1f}" '
+        f'cy="{cy + r * 1.15 * math.sin(a):.1f}" r="4.5" fill="{color}" />'
+        for a in (math.radians(k * 60 + 15) for k in range(6))
+    )
+    return [
+        _stroke(rays, color, 5, delay, 0.8),
+        f'  <g class="in"{_loop("ch-twinkle", 2.2, delay + 0.8)}>{dots}</g>',
+    ]
 
 
 def _flower(cx: float, cy: float, r: float, color: str) -> str:
@@ -522,8 +656,14 @@ def build_outro_svg(
     double underlined, the wish and the MWG note."""
     body = _board(4, icons_dir, text)
     body += _burst(200, 350, 110, PINK, 0.3)
-    body += _burst(690, 300, 90, YELLOW, 0.6)
-    body += _burst(480, 470, 60, BLUE, 0.9)
+    body += _burst(690, 300, 95, YELLOW, 0.55)
+    body += _burst(480, 470, 68, BLUE, 0.8)
+    body += _burst(760, 520, 56, GREEN, 1.0)
+    body += _dust_stars((
+        (110, 220, 11, YELLOW), (360, 240, 10, CHALK),
+        (810, 220, 12, PINK), (110, 740, 10, BLUE),
+        (800, 820, 11, GREEN), (240, 1380, 10, YELLOW),
+    ), 0.7)
     title = text.fill(text.outro_title)
     year = text.fill(text.next_year)
     wish = text.fill(text.outro_wish)
