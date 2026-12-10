@@ -78,6 +78,10 @@ _EXTRA_CSS = """
   @keyframes sb-beam {
     0%, 100% { opacity: 0.55; } 50% { opacity: 1; }
   }
+  @keyframes sb-sweep {
+    0%, 100% { transform: rotate(-4deg); }
+    50% { transform: rotate(4deg); }
+  }
   @keyframes sb-bob {
     0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); }
   }
@@ -91,15 +95,46 @@ _EXTRA_CSS = """
     75% { opacity: 1; transform: scale(1); }
     100% { opacity: 0; transform: scale(1.08); }
   }
+  @keyframes sb-pyro {
+    0% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+    32% { opacity: 1; }
+    78% { opacity: 0.9; transform: scale(1.05) rotate(14deg); }
+    100% { opacity: 0; transform: scale(1.18) rotate(22deg); }
+  }
   @keyframes sb-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0.2; } }
+  @keyframes sb-aura {
+    0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; }
+  }
+  @keyframes sb-step {
+    0% { opacity: 0; } 1% { opacity: 1; } 100% { opacity: 0; }
+  }
+  @keyframes sb-final {
+    0% { opacity: 0; } 100% { opacity: 1; }
+  }
+  @keyframes sb-check {
+    from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; }
+  }
 """
 
 _GLOW = (
     '    <filter id="ledglow" filterUnits="userSpaceOnUse" x="0" y="0" '
     f'width="{CANVAS_W}" height="{CANVAS_H}">'
-    '<feGaussianBlur stdDeviation="3" result="b" />'
+    '<feGaussianBlur stdDeviation="3.5" result="b" />'
     '<feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" />'
     "</feMerge></filter>"
+    '\n    <linearGradient id="beam-g" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#fff6d0" stop-opacity="0.22" />'
+    '<stop offset="0.55" stop-color="#fff6d0" stop-opacity="0.06" />'
+    '<stop offset="1" stop-color="#fff6d0" stop-opacity="0" />'
+    "</linearGradient>"
+    '\n    <radialGradient id="amber-aura">'
+    '<stop offset="0" stop-color="#ffb000" stop-opacity="0.28" />'
+    '<stop offset="1" stop-color="#ffb000" stop-opacity="0" />'
+    "</radialGradient>"
+    '\n    <radialGradient id="red-aura">'
+    '<stop offset="0" stop-color="#ff3b30" stop-opacity="0.26" />'
+    '<stop offset="1" stop-color="#ff3b30" stop-opacity="0" />'
+    "</radialGradient>"
 )
 
 
@@ -108,6 +143,37 @@ _GLOW = (
 
 def _css(fonts: PosterFonts, weights: tuple[int, ...]) -> str:
     return _font_face_css(fonts, weights) + _EXTRA_CSS
+
+
+def _step_anim(dur: float, delay: float) -> str:
+    return (f' style="animation:sb-step {dur:.3f}s steps(1, end) '
+            f'{delay:.3f}s 1 both;"')
+
+
+def _final_anim(delay: float) -> str:
+    return (f' style="animation:sb-final 0.01s steps(1, end) '
+            f'{delay:.3f}s 1 both;"')
+
+
+def _pyro(x: float, y: float, r: float, color: str, delay: float) -> str:
+    """Championship pyrotechnic starburst with glowing tips."""
+    rays = []
+    for k in range(12):
+        a = math.radians(k * 30)
+        x0, y0 = math.cos(a) * r * 0.25, math.sin(a) * r * 0.25
+        x1, y1 = math.cos(a) * r * 0.85, math.sin(a) * r * 0.85
+        rays.append(
+            f'<path d="M{x0:.1f} {y0:.1f} L{x1:.1f} {y1:.1f}" '
+            f'stroke="{color}" stroke-width="5" stroke-linecap="round" />'
+            f'<circle cx="{math.cos(a) * r:.1f}" cy="{math.sin(a) * r:.1f}" '
+            f'r="4.5" fill="{WHITE}" />'
+        )
+    return (
+        f'  <g transform="translate({x} {y})"><g class="in"'
+        f'{_loop("sb-pyro", 2.6, delay, "ease-out")}>'
+        f'<circle cx="0" cy="0" r="{r * 0.14:.1f}" fill="{WHITE}" />'
+        + "".join(rays) + "</g></g>"
+    )
 
 
 def _hseg(x0: float, x1: float, cy: float, t: float) -> str:
@@ -157,31 +223,17 @@ def _led_width(value: str, h: float) -> float:
     return sum(_char_width(c, h) for c in value) + gap * max(0, len(value) - 1)
 
 
-def _led(value: str, x: float, y: float, h: float, color: str,
-         anchor: str = "start", delay: float = 0.0, max_w: float | None = None,
-         label: str | None = None) -> str:
-    """7-segment LED number at (x, y = top). Dim segments show behind the
-    lit ones; the group carries a <title> with `label` (or `value`)."""
-    if max_w:
-        full = h
-        while h > 20 and _led_width(value, h) > max_w:
-            h -= 2
-        y += (full - h) / 2  # stay centred on the requested box
-    total = _led_width(value, h)
-    if anchor == "middle":
-        x -= total / 2
-    elif anchor == "end":
-        x -= total
+def _led_lit_polys(value: str, h: float, x_off: float = 0.0) -> str:
+    """Lit 7-segment polygons for `value` starting at local x_off."""
     t = h * 0.13
     gap = h * 0.12
-    dim, lit = [], []
-    cx = 0.0
+    lit = []
+    cx = x_off
     for ch in value:
         w = _char_width(ch, h)
         if ch in _SEGMENTS:
             segs = _digit_segments(cx, w, h, t)
             for key, pts in segs.items():
-                dim.append(f'<polygon points="{pts}" />')
                 if key in _SEGMENTS[ch]:
                     lit.append(f'<polygon points="{pts}" />')
         elif ch == ".":
@@ -195,15 +247,90 @@ def _led(value: str, x: float, y: float, h: float, color: str,
                 f'{cx + t * 0.6:.1f},{h:.1f} {cx:.1f},{h:.1f}" />'
             )
         cx += w + gap
+    return "".join(lit)
+
+
+def _led_dim_polys(value: str, h: float) -> str:
+    """Dim background 7-segment polygons for `value`."""
+    t = h * 0.13
+    gap = h * 0.12
+    dim = []
+    cx = 0.0
+    for ch in value:
+        w = _char_width(ch, h)
+        if ch in _SEGMENTS:
+            for pts in _digit_segments(cx, w, h, t).values():
+                dim.append(f'<polygon points="{pts}" />')
+        cx += w + gap
+    return "".join(dim)
+
+
+def _led(value: str, x: float, y: float, h: float, color: str,
+         anchor: str = "start", delay: float = 0.0, max_w: float | None = None,
+         label: str | None = None,
+         step_values: Sequence[tuple[str, float, float]] | None = None
+         ) -> str:
+    """7-segment LED number at (x, y = top). Dim segments show behind the
+    lit ones; optional step_values=(text, t0, dur) animates pure-CSS
+    steps(1, end) count-up inside the exact same LED matrix."""
+    if max_w:
+        full = h
+        while h > 20 and _led_width(value, h) > max_w:
+            h -= 2
+        y += (full - h) / 2  # stay centred on the requested box
+    total = _led_width(value, h)
+    if anchor == "middle":
+        x -= total / 2
+    elif anchor == "end":
+        x -= total
+    dim = _led_dim_polys(value, h)
     title = html_lib.escape(label if label is not None else value)
+    layers = []
+    if step_values:
+        for sv, t0, dur in step_values:
+            sw = _led_width(sv, h)
+            x_off = ((total - sw) / 2 if anchor == "middle"
+                     else (total - sw if anchor == "end" else 0.0))
+            layers.append(
+                f'<g fill="{color}" filter="url(#ledglow)"'
+                f'{_step_anim(dur, t0)}>{_led_lit_polys(sv, h, x_off)}</g>'
+            )
+        end_t = step_values[-1][1] + step_values[-1][2] - 0.015
+        layers.append(
+            f'<g fill="{color}" filter="url(#ledglow)"'
+            f'{_final_anim(end_t)}>{_led_lit_polys(value, h)}</g>'
+        )
+    else:
+        layers.append(
+            f'<g fill="{color}" filter="url(#ledglow)"'
+            f'{_anim("sb-led", 0.9, delay, "linear")}>'
+            f'{_led_lit_polys(value, h)}</g>'
+        )
     return (
         f'<g><title>{title}</title>'
         f'<g transform="translate({x:.1f} {y:.1f}) skewX(-6)">'
-        f'<g fill="{color}" opacity="0.07">{"".join(dim)}</g>'
-        f'<g fill="{color}" filter="url(#ledglow)"'
-        f'{_anim("sb-led", 0.9, delay, "linear")}>{"".join(lit)}</g>'
-        "</g></g>"
+        f'<g fill="{color}" opacity="0.07">{dim}</g>'
+        + "".join(layers)
+        + "</g></g>"
     )
+
+
+def _led_steps(target: int, delay: float, duration: float = 0.85,
+               steps: int = 8) -> list[tuple[str, float, float]] | None:
+    """Ease-out count-up schedule for _led(step_values=...)."""
+    if target <= 0:
+        return None
+    vals: list[int] = []
+    for k in range(steps):
+        frac = 1.0 - (1.0 - k / steps) ** 2.2
+        v = int(round(target * frac))
+        if v < target and (not vals or v != vals[-1]):
+            vals.append(v)
+    if not vals:
+        return None
+    dt = duration / len(vals)
+    return [(format_count(v), delay + i * dt, dt + 0.015)
+            for i, v in enumerate(vals)]
 
 
 def _panel(x: float, y: float, w: float, h: float, delay: float = 0.0,
@@ -221,7 +348,7 @@ def _panel(x: float, y: float, w: float, h: float, delay: float = 0.0,
 
 
 def _floodlights() -> list[str]:
-    """Two flat light towers in the top corners with pulsing beams."""
+    """Two flat light towers in the top corners with sweeping beams."""
     out = []
     for i, (x, tilt) in enumerate(((36, 1), (CANVAS_W - 36 - 132, -1))):
         lamps = "".join(
@@ -230,12 +357,15 @@ def _floodlights() -> list[str]:
             for r in range(3) for c in range(4)
         )
         cx = x + 66
-        far = cx + tilt * 320
+        far = cx + tilt * 330
         out.append(
-            f'  <g{_loop("sb-beam", 2.6, i * 1.3)}>'
-            f'<polygon points="{x + 10},96 {x + 122},96 {far + 200},'
-            f'{CANVAS_H * 0.62} {far - 200},{CANVAS_H * 0.62}" '
-            'fill="rgba(255,246,208,0.05)" /></g>'
+            f'  <g style="transform-origin:{cx}px 96px;'
+            f'animation:sb-sweep {4.6 + i * 0.8:.1f}s ease-in-out '
+            f'{i * 1.1:.1f}s infinite both;">'
+            f'<g{_loop("sb-beam", 2.6, i * 1.3)}>'
+            f'<polygon points="{x + 10},96 {x + 122},96 {far + 230},'
+            f'{CANVAS_H * 0.72} {far - 230},{CANVAS_H * 0.72}" '
+            'fill="url(#beam-g)" /></g></g>'
             f'  <rect x="{x}" y="26" width="132" height="92" rx="10" '
             f'fill="#22262d" stroke="{FRAME}" stroke-width="4" />'
             f'  <g{_loop("sb-beam", 2.6, i * 1.3)}>{lamps}</g>'
@@ -272,12 +402,14 @@ def _ticker(text: SlideText, fonts: PosterFonts, y: float = 1404) -> str:
         f'  <rect x="0" y="{y}" width="{CANVAS_W}" height="42" '
         f'fill="#050607" />'
         f'  <rect x="0" y="{y}" width="{CANVAS_W}" height="3" '
+        f'fill="{AMBER}" opacity="0.6" />'
+        f'  <rect x="0" y="{y + 39}" width="{CANVAS_W}" height="3" '
         f'fill="{FRAME}" />'
         f'  <clipPath id="ticker-clip"><rect x="0" y="{y}" '
         f'width="{CANVAS_W}" height="42" /></clipPath>'
         f'  <g clip-path="url(#ticker-clip)"><g style="--period: '
-        f'{unit_w:.1f}px; animation: sb-ticker {unit_w / 70:.2f}s linear '
-        f'0s infinite both;">{items}</g></g>'
+        f'{unit_w:.1f}px; animation: sb-ticker {unit_w / 78:.2f}s linear '
+        f'0s infinite both;" filter="url(#ledglow)">{items}</g></g>'
     )
 
 
@@ -372,6 +504,9 @@ def build_cover_svg(
     body.append(
         f'  <rect x="{bx + 40}" y="{sy}" width="{bw - 80}" height="300" '
         f'rx="14" fill="{SCREEN}" />'
+        f'  <g{_loop("sb-aura", 3.0, 0.8, "ease-in-out")}>'
+        f'<ellipse cx="450" cy="{sy + 150}" rx="310" ry="120" '
+        'fill="url(#amber-aura)" /></g>'
     )
     body.append(_led(year, 450, sy + 40, 220, AMBER, "middle", 0.8,
                      max_w=bw - 140))
@@ -415,7 +550,8 @@ def _money_row(y: float, label: str, value: int, color: str,
         f'rx="14" fill="{SCREEN}" />'
         + _label(x0 + 10, y + 46, label, 26)
         + _led(digits, x1 - 60, y + 74, 92, color, "end", delay,
-               max_w=x1 - x0 - 90, label=format_money(value))
+               max_w=x1 - x0 - 90, label=format_money(value),
+               step_values=_led_steps(value, delay, 0.78, 8))
         + _text(x1 - 6, y + 160, "đ", suffix_px, color, anchor="end")
     )
 
@@ -430,7 +566,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: scoreboard rows: the order count big, then savings (green)
-    and total spend (red) in LED digits."""
+    and total spend (red) in LED digits with pure-CSS ease-out count-up."""
     body = _base(text, icons_dir, 1, fonts)
     body.append(_panel(60, 200, 780, 1080, 0.2))
     title = text.fill(text.orders_title)
@@ -444,9 +580,13 @@ def build_spending_svg(
     body.append(
         f'  <rect x="100" y="340" width="700" height="290" rx="14" '
         f'fill="{SCREEN}" />'
+        f'  <g{_loop("sb-aura", 3.0, 0.6, "ease-in-out")}>'
+        '<ellipse cx="450" cy="485" rx="310" ry="120" '
+        'fill="url(#amber-aura)" /></g>'
     )
     body.append(_led(format_count(data.order_count), 450, 380, 210, AMBER,
-                     "middle", 0.5, max_w=620))
+                     "middle", 0.5, max_w=620,
+                     step_values=_led_steps(data.order_count, 0.5, 0.88, 9)))
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 0.8)}>'
         + _text(450, 710, subtitle, _fit(subtitle, fonts.black, 52, 680),
@@ -468,12 +608,19 @@ def build_spending_svg(
 # ------------------------------------------------------------- image_3
 
 
-def _check(cx: float, cy: float) -> str:
+def _check(cx: float, cy: float, draw_delay: float = 0.0) -> str:
+    extra = ""
+    if draw_delay > 0:
+        extra = (
+            ' stroke-dasharray="48" '
+            f'style="animation:sb-check 0.35s ease-out '
+            f'{draw_delay:.2f}s 1 both;"'
+        )
     return (
         f'<circle cx="{cx}" cy="{cy}" r="26" fill="{GREEN}" />'
         f'<path d="M{cx - 11} {cy + 1} l8 8 l15 -16" fill="none" '
         f'stroke="{SCREEN}" stroke-width="6" stroke-linecap="round" '
-        'stroke-linejoin="round" />'
+        f'stroke-linejoin="round"{extra} />'
     )
 
 
@@ -487,8 +634,8 @@ def build_network_svg(
     visited: Sequence[str],
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 3: a league table of the 6 chains; visited chains are lit with
-    a green check, the rest dim; the count in LED digits."""
+    """Slide 3: a league table of the 6 chains; visited chains light up
+    sequentially with a green drawn check and stepped 0/6 -> n/6."""
     unknown = set(visited) - set(CHAINS)
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
@@ -506,7 +653,9 @@ def build_network_svg(
     top = 232 + size * 1.1 + 40
     body.append(_panel(60, top, 780, 1386 - top, 0.3))
 
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    n_lit = len(visited_set)
+    total = len(CHAINS)
+    count = f"{n_lit}/{total}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
@@ -514,16 +663,44 @@ def build_network_svg(
     body.append(
         f'  <rect x="100" y="{top + 36}" width="700" height="170" rx="14" '
         f'fill="{SCREEN}" />'
+        f'  <g{_loop("sb-aura", 3.0, 0.5, "ease-in-out")}>'
+        f'<ellipse cx="290" cy="{top + 121}" rx="180" ry="75" '
+        'fill="url(#amber-aura)" /></g>'
     )
     led_h = 120
-    body.append(_led(count, 140, top + 61, led_h, AMBER, "start", 0.6))
+    step_t0, step_dt = 0.8, 0.22
+    ratio_steps = None
+    if n_lit > 0:
+        ratio_steps = [
+            (f"{k}/{total}",
+             0.55 if k == 0 else step_t0 + (k - 1) * step_dt,
+             (step_t0 + k * step_dt)
+             - (0.55 if k == 0 else step_t0 + (k - 1) * step_dt) + 0.015)
+            for k in range(n_lit)
+        ]
+    body.append(_led(count, 140, top + 61, led_h, AMBER, "start", 0.6,
+                     step_values=ratio_steps))
+    score_y = top + (120 if unit else 136)
+    if ratio_steps:
+        score_parts = [
+            f'<g{_step_anim(dur, t0)}>'
+            + _text(760, score_y, sv, 44, WHITE, anchor="end") + "</g>"
+            for sv, t0, dur in ratio_steps
+        ]
+        score_parts.append(
+            f'<g{_final_anim(step_t0 + (n_lit - 1) * step_dt)}>'
+            + _text(760, score_y, count, 44, WHITE, anchor="end") + "</g>"
+        )
+        score_svg = "".join(score_parts)
+    else:
+        score_svg = _text(760, score_y, count, 44, WHITE, anchor="end")
     if unit:
         body.append(
-            _text(760, top + 120, count, 44, WHITE, anchor="end")
+            score_svg
             + _label(760, top + 164, unit.upper(), 24, DIM_WHITE, "end")
         )
     else:
-        body.append(_text(760, top + 136, count, 44, WHITE, anchor="end"))
+        body.append(score_svg)
 
     # Table
     ty = top + 236
@@ -543,6 +720,7 @@ def build_network_svg(
         logo_w = min(250, 58 / ratio)
         state = "lit" if lit else "dim"
         bg = "#1a1e24" if i % 2 == 0 else "#15181d"
+        t_row = step_t0 + i * step_dt if lit else 0.78 + i * 0.1
         row = (
             f'<rect x="100" y="{y}" width="700" height="{row_h}" rx="12" '
             f'fill="{bg}" />'
@@ -550,18 +728,19 @@ def build_network_svg(
         if lit:
             row += (
                 f'<rect x="100" y="{y}" width="8" height="{row_h}" '
-                f'fill="{AMBER}" />'
-                + _led(str(i + 1), 132, y + 27, 50, AMBER, delay=0.9 + i * .1)
+                f'fill="{AMBER}" filter="url(#ledglow)" />'
+                + _led(str(i + 1), 132, y + 27, 50, AMBER, delay=t_row)
                 + f'<rect x="196" y="{y + 14}" width="{logo_w + 40:.1f}" '
                 f'height="{row_h - 28}" rx="10" fill="{WHITE}" />'
                 + _image_centered(logo, 216 + logo_w / 2, y + row_h / 2,
                                   logo_w)
-                + _check(752, y + row_h / 2)
+                + f'<g class="in"{_anim("rc-pop", 0.35, t_row + 0.14)}>'
+                + _check(752, y + row_h / 2, draw_delay=t_row + 0.22)
+                + "</g>"
             )
         else:
             row += (
-                _led(str(i + 1), 132, y + 27, 50, "#5a606b",
-                     delay=0.9 + i * .1)
+                _led(str(i + 1), 132, y + 27, 50, "#5a606b", delay=t_row)
                 + f'<rect x="196" y="{y + 14}" width="{logo_w + 40:.1f}" '
                 f'height="{row_h - 28}" rx="10" fill="#2a2e35" />'
                 + _image_centered(logo, 216 + logo_w / 2, y + row_h / 2,
@@ -572,7 +751,7 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-left", 0.45, 0.8 + i * 0.1)}>{row}</g>'
+            f'{_anim("rc-left", 0.45, t_row)}>{row}</g>'
         )
     body += _footer(text, fonts)
     defs = _GLOW + "\n" + (
@@ -603,6 +782,12 @@ def build_top_chain_svg(
     if chain not in CHAINS:
         raise ValueError(f"Unknown chain: {chain!r}")
     body = _base(text, icons_dir, 3, fonts)
+    body += [
+        _pyro(120, 320, 74, AMBER, 0.3),
+        _pyro(780, 310, 78, RED, 1.1),
+        _pyro(125, 1130, 58, GREEN, 1.6),
+        _pyro(775, 1140, 62, AMBER, 0.8),
+    ]
     lines = _wrap(text.fill(text.top_chain_title), fonts.black, 52,
                   TEXT_W)[:2]
     for i, line in enumerate(lines):
@@ -617,6 +802,9 @@ def build_top_chain_svg(
     body.append(
         f'  <rect x="{jx + 34}" y="{jy + 34}" width="{jw - 68}" '
         f'height="{jh - 68}" rx="12" fill="{SCREEN}" />'
+        f'  <g{_loop("sb-aura", 3.2, 0.5, "ease-in-out")}>'
+        f'<ellipse cx="450" cy="{jy + 330}" rx="300" ry="200" '
+        'fill="url(#amber-aura)" /></g>'
         f'  <rect x="{jx + 34}" y="{jy + 34}" width="{jw - 68}" '
         f'height="{jh - 68}" rx="12" fill="url(#scan)" />'
     )
@@ -704,6 +892,8 @@ def build_outro_svg(
         _firework(180, 330, 110, AMBER, 0.2),
         _firework(720, 300, 90, RED, 1.0),
         _firework(470, 420, 70, GREEN, 1.7),
+        _pyro(120, 560, 66, RED, 0.7),
+        _pyro(785, 550, 70, AMBER, 1.4),
     ]
     title = text.fill(text.outro_title)
     title_px = _fit(title, fonts.black, 80, TEXT_W, -0.01)
@@ -717,6 +907,9 @@ def build_outro_svg(
     body.append(
         f'  <rect x="140" y="720" width="620" height="280" rx="12" '
         f'fill="{SCREEN}" />'
+        f'  <g{_loop("sb-aura", 2.8, 0.9, "ease-in-out")}>'
+        '<ellipse cx="450" cy="860" rx="280" ry="120" '
+        'fill="url(#amber-aura)" /></g>'
     )
     body.append(_led(text.fill(text.next_year), 450, 755, 210, AMBER,
                      "middle", 0.9, max_w=560))
