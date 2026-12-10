@@ -1,17 +1,18 @@
-# The 5 recap slides in a playful "sticker & doodle" style: bright flat
-# backgrounds (mint, sky, peach, lilac, butter), every object a die-cut
-# sticker (thick white border, soft flat shadow, slightly rotated) and
-# hand-drawn ink doodles (wobbly underlines, loop arrows, sparkle strokes,
-# speech bubbles) that draw themselves. No 3D artwork.
-#   image_1  cover: sticker-letter title, the year as a big yellow sticker,
-#            heart / star / bag stickers and a "BẮT ĐẦU NÀO" speech bubble
-#   image_2  the order count as a blue sticker, savings and total spend on
-#            price-tag stickers
-#   image_3  "n/6 chuỗi MWG" circled in ink; the chain logos as stickers,
-#            the ones not bought at still an uncut dashed outline
-#   image_4  the most bought chain's logo sticker under an ink crown, a
-#            "#1" rosette, name and an order-count tag
-#   image_5  the greeting with blossom stickers and doodle fireworks
+# The 5 recap slides in a playful tactile "sticker & doodle" style:
+# bright pastel notebook-dot backgrounds (mint, sky, peach, lilac, butter),
+# die-cut stickers with lively peel/pop/wiggle entrances, sparkling doodle
+# bursts, hand-drawn ink doodles, pure-CSS count-ups, and festive confetti.
+# No 3D artwork.
+#   image_1  cover: sticker-letter title, big yellow year sticker,
+#            wiggling heart / star / bag stickers, sparkle bursts & bubble
+#   image_2  pure-CSS count-up order count blue sticker, savings and total
+#            spend count-up on price-tag stickers
+#   image_3  stepped "0/6 -> n/6 chuỗi MWG" circled in ink; sequential
+#            sticker pop-in with drawn checkmarks, uncut dashed outlines
+#   image_4  top chain logo sticker under a bobbing ink crown, "#1"
+#            rosette, sparkle bursts, name and order-count tag
+#   image_5  festive confetti burst, blossom stickers, doodle fireworks,
+#            greeting, coral new-year sticker and speech-bubble wish
 # Same data, copy (SlideText) and builder signatures as wrapped_slides;
 # recap_slides provides the shared helpers.
 
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from src.imaging.recap_slides import (
     CANVAS_H,
@@ -70,20 +71,52 @@ SLIDE_COUNT = 5
 TEXT_W = 760
 SHADOW_DX, SHADOW_DY = 8, 11
 
+_EASE_STEPS = (0.0, 0.24, 0.48, 0.68, 0.83, 0.93, 1.0)
+
+_DOT_PATTERN = (
+    '    <pattern id="st-dots" width="36" height="36" '
+    'patternUnits="userSpaceOnUse">'
+    '<circle cx="18" cy="18" r="2.2" fill="rgba(34,34,34,0.08)" />'
+    "</pattern>"
+)
+
 _EXTRA_CSS = """
+  .cu { opacity: 0; }
   @keyframes st-peel {
-    0% { opacity: 0; transform: rotate(-14deg) scale(0.4); }
-    60% { opacity: 1; transform: rotate(4deg) scale(1.1); }
-    80% { transform: rotate(-2deg) scale(0.97); }
+    0% { opacity: 0; transform: rotate(-16deg) scale(0.36); }
+    58% { opacity: 1; transform: rotate(5deg) scale(1.12); }
+    78% { transform: rotate(-2.5deg) scale(0.96); }
     100% { opacity: 1; transform: none; }
   }
   @keyframes st-wiggle {
-    0%, 100% { transform: rotate(-3deg); }
-    50% { transform: rotate(3deg); }
+    0%, 100% { transform: rotate(-3.5deg); }
+    50% { transform: rotate(3.5deg); }
   }
   @keyframes st-bob {
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-10px); }
+  }
+  @keyframes st-twinkle {
+    0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.55; }
+    50% { transform: scale(1.18) rotate(18deg); opacity: 1; }
+  }
+  @keyframes st-check {
+    from { stroke-dashoffset: 42; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes st-confetti {
+    0% { opacity: 0; transform: translateY(36px) scale(0.4) rotate(-25deg); }
+    25% { opacity: 1; transform: translateY(-6px) scale(1.08) rotate(10deg); }
+    75% { opacity: 1; transform: translateY(8px) scale(1) rotate(-8deg); }
+    100% { opacity: 0.85; transform: translateY(-4px) scale(1) rotate(6deg); }
+  }
+  @keyframes st-tick {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes st-hold {
+    0% { opacity: 1; }
+    100% { opacity: 1; }
   }
 """
 
@@ -97,6 +130,68 @@ def _css(fonts: PosterFonts, weights: tuple[int, ...]) -> str:
 
 def _peel(delay: float, duration: float = 0.6) -> str:
     return _anim("st-peel", duration, delay, "cubic-bezier(.3,1.4,.5,1)")
+
+
+def _count_up_values(target: int) -> list[int]:
+    if target <= 0:
+        return [0]
+    vals: list[int] = []
+    for frac in _EASE_STEPS:
+        v = int(round(target * frac))
+        if not vals or v != vals[-1]:
+            vals.append(v)
+    if vals[-1] != target:
+        vals[-1] = target
+    return vals
+
+
+def _step_layers(
+    labels: Sequence[str],
+    render: Callable[[str], str],
+    start: float,
+    total_dur: float,
+) -> list[str]:
+    if len(labels) <= 1:
+        return [f'  <g class="in"{_peel(start)}>'
+                + render(labels[0]) + "</g>"]
+    n_mid = len(labels) - 1
+    weights = [1.0 + 0.35 * i for i in range(n_mid)]
+    w_sum = sum(weights)
+    t = start
+    out: list[str] = []
+    for i, lbl in enumerate(labels[:-1]):
+        dt = total_dur * weights[i] / w_sum
+        out.append(
+            f'  <g class="cu" style="animation:st-tick {dt:.2f}s '
+            f'steps(1,end) {t:.2f}s 1 forwards">'
+            + render(lbl) + "</g>"
+        )
+        t += dt
+    out.append(
+        f'  <g class="cu" style="animation:st-hold 0.10s '
+        f'steps(1,end) {t:.2f}s 1 forwards">'
+        + render(labels[-1]) + "</g>"
+    )
+    return out
+
+
+def _sparkle_burst(x: float, y: float, r: float, color: str,
+                   delay: float) -> str:
+    """Twinkling 4-point comic sparkle sticker with white die-cut rim."""
+    d = (
+        f"M0 {-r:g} Q{r * 0.22:.1f} {-r * 0.22:.1f} {r:g} 0 "
+        f"Q{r * 0.22:.1f} {r * 0.22:.1f} 0 {r:g} "
+        f"Q{-r * 0.22:.1f} {r * 0.22:.1f} {-r:g} 0 "
+        f"Q{-r * 0.22:.1f} {-r * 0.22:.1f} 0 {-r:g} Z"
+    )
+    return (
+        f'  <g transform="translate({x:g} {y:g})">'
+        f'<g class="in"{_peel(delay, 0.45)}>'
+        f'<g{_loop("st-twinkle", 2.4, delay + 0.5)}>'
+        f'<path d="{d}" fill="{WHITE}" stroke="{WHITE}" stroke-width="10" '
+        'stroke-linejoin="round" />'
+        f'<path d="{d}" fill="{color}" /></g></g></g>'
+    )
 
 
 def _doodle(d: str, delay: float, width: float = 6, color: str = INK,
@@ -159,6 +254,20 @@ def _doodle_star(x: float, y: float, r: float, delay: float) -> str:
                    extra=f' transform="translate({x} {y}) rotate(-8)"')
 
 
+def _sticker_text_inner(x: float, y: float, value: str, size: float,
+                        fill: str, border: float, weight: int = 900,
+                        anchor: str = "middle", tracking: float = 0.0) -> str:
+    track = f' letter-spacing="{tracking:.2f}"' if tracking else ""
+    outline = (f' stroke-width="{border:g}" stroke-linejoin="round" '
+               f'paint-order="stroke"{track}')
+    return (
+        _text(x + SHADOW_DX, y + SHADOW_DY, value, size, SHADOW, weight,
+              anchor, f' stroke="{SHADOW}"' + outline)
+        + _text(x, y, value, size, fill, weight, anchor,
+                f' stroke="{WHITE}"' + outline)
+    )
+
+
 def _sticker_text(x: float, y: float, value: str, size: float, fill: str,
                   border: float, rotation: float, delay: float,
                   pivot: tuple[float, float] | None = None,
@@ -166,18 +275,13 @@ def _sticker_text(x: float, y: float, value: str, size: float, fill: str,
                   anchor: str = "middle", tracking: float = 0.0) -> str:
     """Text cut out as a sticker: white border, flat shadow, rotated."""
     px, py = pivot or (x, y - size * 0.35)
-    track = f' letter-spacing="{tracking:.2f}"' if tracking else ""
-    outline = (f' stroke-width="{border:g}" stroke-linejoin="round" '
-               f'paint-order="stroke"{track}')
     entrance = _peel(delay) if anim == "peel" else _anim(
         "rc-pop", 0.6, delay, "cubic-bezier(.3,1.4,.5,1)")
     return (
         f'  <g transform="rotate({rotation} {px:.1f} {py:.1f})">'
         f'<g class="in"{entrance}>'
-        + _text(x + SHADOW_DX, y + SHADOW_DY, value, size, SHADOW, weight,
-                anchor, f' stroke="{SHADOW}"' + outline)
-        + _text(x, y, value, size, fill, weight, anchor,
-                f' stroke="{WHITE}"' + outline)
+        + _sticker_text_inner(x, y, value, size, fill, border, weight,
+                              anchor, tracking)
         + "</g></g>"
     )
 
@@ -298,8 +402,11 @@ def _chrome(icons_dir: Path, text: SlideText, index: int,
 
 
 def _bg(color: str) -> list[str]:
-    return [f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
-            f'fill="{color}" />']
+    return [
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{color}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#st-dots)" />',
+    ]
 
 
 # ------------------------------------------------------------- image_1
@@ -314,7 +421,7 @@ def build_cover_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 1 (mint): sticker-letter title, the year as a big yellow
-    sticker, small stickers and the start speech bubble."""
+    sticker, sparkling doodle bursts, small stickers & speech bubble."""
     body = _bg(MINT) + _chrome(icons_dir, text, 0, fonts)
 
     lines = text.lines(text.cover_title)[:2]
@@ -334,6 +441,8 @@ def build_cover_svg(
         _sparks(800, year_y - 0.7 * year_px, 35, 1.5),
         _loop_arrow(640, year_y + 120, -20, 0.7, 1.6),
         _doodle_star(800, 300, 26, 1.8),
+        _sparkle_burst(118, 560, 24, CORAL, 1.0),
+        _sparkle_burst(792, 860, 20, PURPLE, 1.35),
     ]
     star = _star_d(56)
     body += [
@@ -352,7 +461,7 @@ def build_cover_svg(
                        wiggle=3.4),
     ]
 
-    # Start speech bubble with a doodle arrow
+    # Start speech bubble with a doodle arrow & gentle wiggle
     label = text.fill(text.cover_ribbon)
     label_px = _fit(label, fonts.black, 44, 520)
     bw = _text_width(label, fonts.black, label_px, 1.5) + 110
@@ -361,34 +470,45 @@ def build_cover_svg(
         _bubble_d(bw, bh), WHITE, 420, 1290, -2, 1.7, border=10,
         details=_text(0, label_px * 0.36, label, label_px, INK,
                       anchor="middle", extra=' letter-spacing="1.5"'),
+        wiggle=2.5,
     ))
     ax = 420 + bw / 2 + 24
     body.append(_doodle(
         f"M{ax:.0f} 1290 C{ax + 30:.0f} 1270 {ax + 60:.0f} 1310 "
         f"{ax + 96:.0f} 1288 M{ax + 78:.0f} 1272 L{ax + 98:.0f} 1288 "
         f"L{ax + 76:.0f} 1304", 2.2, 6))
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _DOT_PATTERN, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_2
 
 
 def _amount_tag(cy: float, rotation: float, face: str, label: str,
-                value: str, fonts: PosterFonts, delay: float,
+                amount: int, fonts: PosterFonts, delay: float,
                 bg: str) -> str:
     w, h = 720, 196
-    value_px = _fit(value, fonts.black, 72, w - 210, -0.02)
+    final_str = format_money(amount)
+    value_px = _fit(final_str, fonts.black, 72, w - 210, -0.02)
+    steps = [format_money(v) for v in _count_up_values(amount)]
+    value_layers = "".join(_step_layers(
+        steps,
+        lambda s: _text(
+            -w / 2 + 116, 56, s, value_px, WHITE,
+            extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
+        ),
+        delay + 0.14,
+        0.78,
+    ))
     details = (
         f'<circle cx="{-w / 2 + 62}" cy="0" r="16" fill="{bg}" />'
         f'<circle cx="{-w / 2 + 62}" cy="0" r="16" fill="none" '
         f'stroke="{WHITE}" stroke-width="5" />'
         + _text(-w / 2 + 120, -30, label, 28, WHITE, 600,
                 extra=' letter-spacing="2.5"')
-        + _text(-w / 2 + 116, 56, value, value_px, WHITE,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + value_layers
     )
     return _shape_sticker(_tag_d(w, h), face, 450, cy, rotation, delay,
-                          border=12, details=details)
+                          border=12, details=details, wiggle=delay + 1.2)
 
 
 def build_spending_svg(
@@ -400,8 +520,8 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2 (sky): the order count as a big blue sticker, savings and
-    total spend on price-tag stickers."""
+    """Slide 2 (sky): pure-CSS count-up order count blue sticker, savings
+    and total spend count-up on wiggling price-tag stickers."""
     body = _bg(SKY) + _chrome(icons_dir, text, 1, fonts)
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
@@ -416,13 +536,25 @@ def build_spending_svg(
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 290, TEXT_W - 30, -0.03)
     count_base = 360 + 0.74 * count_px
-    body.append(_sticker_text(450, count_base, count, count_px, BLUE, 28,
-                              -3, 0.45, anim="peel",
-                              pivot=(450, count_base - 0.36 * count_px),
-                              tracking=-0.03 * count_px))
+    count_steps = [format_count(v) for v in _count_up_values(data.order_count)]
+    px, py = 450, count_base - 0.36 * count_px
+    body.append(
+        f'  <g transform="rotate(-3 {px:.1f} {py:.1f})">'
+        + "".join(_step_layers(
+            count_steps,
+            lambda s: _sticker_text_inner(
+                450, count_base, s, count_px, BLUE, 28,
+                tracking=-0.03 * count_px,
+            ),
+            0.42,
+            0.85,
+        ))
+        + "</g>"
+    )
     body += [
         _sparks(450 + min(380, _text_width(count, fonts.black, count_px)
                           / 2 + 50), count_base - 0.7 * count_px, 40, 1.0),
+        _sparkle_burst(115, 500, 24, YELLOW, 0.9),
         f'  <g class="in"{_anim("rc-rise", 0.5, 0.8)}>'
         + _text(450, count_base + 96, subtitle,
                 _fit(subtitle, fonts.black, 54, TEXT_W), INK,
@@ -431,15 +563,15 @@ def build_spending_svg(
         _loop_arrow(700, count_base + 130, 150, 0.7, 1.2),
     ]
     body.append(_amount_tag(1010, -4, GREEN, text.fill(text.savings_label),
-                            format_money(data.savings), fonts, 1.1, SKY))
+                            data.savings, fonts, 1.1, SKY))
     body.append(_amount_tag(1250, 3, CORAL, text.fill(text.spend_label),
-                            format_money(data.total_spend), fonts, 1.35,
-                            SKY))
+                            data.total_spend, fonts, 1.35, SKY))
     body += [
         _doodle_star(120, 860, 22, 1.7),
+        _sparkle_burst(815, 1120, 20, CORAL, 1.6),
         _doodle(_wobble(250, 650, 1420, 8, 4), 1.9, 6),
     ]
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _DOT_PATTERN, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_3
@@ -453,8 +585,48 @@ def _check_sticker(x: float, y: float, delay: float) -> str:
         f'fill="{SHADOW}" />'
         f'<circle r="34" fill="{WHITE}" /><circle r="25" fill="{GREEN}" />'
         f'<path d="M-11 1 l7 8 l15 -17" fill="none" stroke="{WHITE}" '
-        'stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />'
+        'stroke-width="6" stroke-linecap="round" stroke-linejoin="round" '
+        'stroke-dasharray="42" stroke-dashoffset="42"'
+        f'{_anim("st-check", 0.36, delay + 0.16, "ease-out")} />'
         "</g></g>"
+    )
+
+
+def _network_counter(
+    visited_count: int,
+    total: int,
+    left: float,
+    ccx: float,
+    count_px: float,
+) -> str:
+    def render(s: str) -> str:
+        return _sticker_text_inner(left, 540, s, count_px, PURPLE, 22,
+                                   anchor="start", tracking=-2)
+
+    if visited_count == 0:
+        return _sticker_text(left, 540, f"0/{total}", count_px, PURPLE, 22,
+                             -4, 0.5, pivot=(ccx, 500), anchor="start",
+                             tracking=-2)
+    frames = [(f"0/{total}", 0.5)]
+    for k in range(1, visited_count + 1):
+        frames.append((f"{k}/{total}", 1.0 + (k - 1) * 0.16))
+    parts: list[str] = []
+    for j, (lbl, t0) in enumerate(frames[:-1]):
+        dt = max(0.08, frames[j + 1][1] - t0)
+        parts.append(
+            f'<g class="cu" style="animation:st-tick {dt:.2f}s '
+            f'steps(1,end) {t0:.2f}s 1 forwards">'
+            + render(lbl) + "</g>"
+        )
+    last_lbl, last_t = frames[-1]
+    parts.append(
+        f'<g class="cu" style="animation:st-hold 0.10s '
+        f'steps(1,end) {last_t:.2f}s 1 forwards">'
+        + render(last_lbl) + "</g>"
+    )
+    return (
+        f'  <g transform="rotate(-4 {ccx:.1f} 500)">'
+        + "".join(parts) + "</g>"
     )
 
 
@@ -468,8 +640,8 @@ def build_network_svg(
     visited: Sequence[str],
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 3 (peach): "n/6" circled in ink, the chain logos as stickers;
-    the chains not bought at stay an uncut dashed outline, greyed."""
+    """Slide 3 (peach): stepped "0/6 -> n/6" circled in ink, sequential
+    logo stickers with drawn checkmarks; unvisited stay uncut dashed."""
     unknown = set(visited) - set(CHAINS)
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
@@ -492,9 +664,8 @@ def build_network_svg(
     unit_w = _text_width(unit, fonts.semibold, unit_px) if unit else 0
     left = 450 - (count_w + (70 + unit_w if unit else 0)) / 2
     ccx = left + count_w / 2
-    body.append(_sticker_text(left, 540, count, count_px, PURPLE, 22, -4,
-                              0.5, pivot=(ccx, 500), anchor="start",
-                              tracking=-2))
+    body.append(_network_counter(len(visited_set), len(CHAINS), left, ccx,
+                                 count_px))
     if unit:
         body.append(
             f'  <g class="in"{_anim("rc-rise", 0.5, 0.7)}>'
@@ -519,7 +690,7 @@ def build_network_svg(
         logo = brands_dir / f"{chain}.png"
         logo_w = min(300, 100 / _image_ratio(str(logo)))
         state = "lit" if lit else "dim"
-        delay = 1.0 + i * 0.14
+        delay = 1.0 + i * 0.16
         if lit:
             body.append(_logo_sticker(
                 logo, x, y, logo_w, tilts[i], delay,
@@ -527,7 +698,7 @@ def build_network_svg(
             ))
             logo_h = logo_w * _image_ratio(str(logo))
             body.append(_check_sticker(x + logo_w / 2 + 4,
-                                       y - logo_h / 2 - 4, delay + 0.35))
+                                       y - logo_h / 2 - 4, delay + 0.3))
         else:
             logo_h = logo_w * _image_ratio(str(logo))
             w, h = logo_w + 28, logo_h + 28
@@ -545,10 +716,11 @@ def build_network_svg(
             )
     body += [
         _sparks(110, 500, -50, 1.2),
+        _sparkle_burst(810, 510, 22, YELLOW, 1.3),
         _doodle(_wobble(300, 600, 1400, 7, 4), 2.0, 6),
     ]
-    defs = (
-        '    <filter id="grey"><feColorMatrix type="matrix" values="'
+    defs = _DOT_PATTERN + (
+        '\n    <filter id="grey"><feColorMatrix type="matrix" values="'
         '.2 .5 .1 0 0  .2 .5 .1 0 0  .2 .5 .1 0 0  0 0 0 1 0" />'
         "</filter>"
     )
@@ -570,8 +742,8 @@ def build_top_chain_svg(
     orders: int,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 4 (lilac): the chain's logo as a big sticker under an ink
-    crown, a "#1" rosette, its name and an order-count tag."""
+    """Slide 4 (lilac): the chain's logo as a big sticker under a bobbing
+    ink crown, a "#1" rosette, sparkle bursts, name & order-count tag."""
     if chain not in CHAINS:
         raise ValueError(f"Unknown chain: {chain!r}")
     body = _bg(LILAC) + _chrome(icons_dir, text, 3, fonts)
@@ -583,14 +755,19 @@ def build_top_chain_svg(
                     extra=' letter-spacing="-0.8"')
             + "</g>"
         )
-    # Ink crown over the logo
-    body.append(_doodle(
-        "M-90 40 L-110 -40 L-50 0 L0 -60 L50 0 L110 -40 L90 40 Z "
-        "M-90 40 H90", 0.5, 7, duration=0.8,
-        extra=' transform="translate(450 540) rotate(-5)"'))
-    body.append(_doodle(
-        "M-110 -40 m0 -14 v0 M0 -60 m0 -16 v0 M110 -40 m0 -14 v0", 1.2, 12,
-        duration=0.2, extra=' transform="translate(450 540) rotate(-5)"'))
+    # Bobbing ink crown over the logo
+    body.append(
+        f'  <g{_loop("st-bob", 2.8, 1.5)}>'
+        + _doodle(
+            "M-90 40 L-110 -40 L-50 0 L0 -60 L50 0 L110 -40 L90 40 Z "
+            "M-90 40 H90", 0.5, 7, duration=0.8,
+            extra=' transform="translate(450 540) rotate(-5)"')
+        + _doodle(
+            "M-110 -40 m0 -14 v0 M0 -60 m0 -16 v0 M110 -40 m0 -14 v0", 1.2,
+            12, duration=0.2,
+            extra=' transform="translate(450 540) rotate(-5)"')
+        + "</g>"
+    )
 
     logo = brands_dir / f"{chain}.png"
     ratio = _image_ratio(str(logo))
@@ -608,6 +785,8 @@ def build_top_chain_svg(
         _sparks(450 - logo_w / 2 - 20, 760 - logo_h / 2, -45, 1.5),
         _doodle_star(130, 600, 24, 1.7),
         _doodle_star(800, 1330, 18, 1.9),
+        _sparkle_burst(125, 920, 24, CORAL, 1.3),
+        _sparkle_burst(790, 960, 22, BLUE, 1.5),
     ]
     name_px = _fit(chain_label, fonts.black, 92, TEXT_W - 20, -0.02)
     body.append(_sticker_text(450, 1080, chain_label, name_px, INK, 16, -2,
@@ -622,11 +801,52 @@ def build_top_chain_svg(
             + _text(30, label_px * 0.36, label, label_px, WHITE,
                     anchor="middle")
         ),
+        wiggle=2.4,
     ))
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _DOT_PATTERN, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_5
+
+
+_FESTIVE_CONFETTI = (
+    ("pill", 110, 420, CORAL, -24), ("star", 320, 280, BLUE, 12),
+    ("pill", 560, 260, GREEN, 30), ("diamond", 790, 430, PURPLE, -15),
+    ("pill", 140, 760, BLUE, 40), ("diamond", 770, 740, CORAL, 20),
+    ("star", 260, 940, GREEN, -18), ("pill", 660, 960, PURPLE, 25),
+    ("diamond", 290, 1260, BLUE, -12), ("pill", 630, 1260, CORAL, 18),
+)
+
+
+def _confetti_sticker(kind: str, x: float, y: float, color: str,
+                      rot: float, delay: float) -> str:
+    if kind == "pill":
+        body = (
+            f'<rect x="-14" y="-6" width="28" height="12" rx="6" '
+            f'fill="{WHITE}" stroke="{WHITE}" stroke-width="6" />'
+            f'<rect x="-14" y="-6" width="28" height="12" rx="6" '
+            f'fill="{color}" />'
+        )
+    elif kind == "diamond":
+        d = "M0 -13 L11 0 L0 13 L-11 0 Z"
+        body = (
+            f'<path d="{d}" fill="{WHITE}" stroke="{WHITE}" '
+            'stroke-width="6" stroke-linejoin="round" />'
+            f'<path d="{d}" fill="{color}" />'
+        )
+    else:
+        d = _star_d(14)
+        body = (
+            f'<path d="{d}" fill="{WHITE}" stroke="{WHITE}" '
+            'stroke-width="6" stroke-linejoin="round" />'
+            f'<path d="{d}" fill="{color}" />'
+        )
+    return (
+        f'  <g transform="translate({x} {y}) rotate({rot})">'
+        f'<g class="in"{_anim("st-confetti", 0.7, delay)}>'
+        f'<g{_loop("st-bob", 2.8 + (x % 3) * 0.4, delay + 0.7)}>'
+        f'{body}</g></g></g>'
+    )
 
 
 def _blossom_sticker(x: float, y: float, scale: float, rotation: float,
@@ -679,9 +899,11 @@ def build_outro_svg(
     fonts: PosterFonts,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 5 (butter): blossom stickers, doodle fireworks, the greeting,
-    the new year as a coral sticker and the wish in a speech bubble."""
+    """Slide 5 (butter): festive confetti burst, blossom stickers, doodle
+    fireworks, greeting, coral new-year sticker and speech-bubble wish."""
     body = _bg(BUTTER) + _chrome(icons_dir, text, 4, fonts)
+    for i, piece in enumerate(_FESTIVE_CONFETTI):
+        body.append(_confetti_sticker(*piece, 0.35 + i * 0.08))
     body += [
         _doodle_firework(210, 340, 62, 0.4, CORAL),
         _doodle_firework(700, 320, 48, 0.7),
@@ -714,4 +936,4 @@ def build_outro_svg(
     ))
     body.append(_logo_sticker(icons_dir / "mwg_logo.png", 450, 1340, 220,
                               -4, 1.7, 16))
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _DOT_PATTERN, _css(fonts, (600, 900)))
