@@ -65,6 +65,19 @@ CARD_W, CARD_H = 300, 130
 CARD_X = (140, 470)
 CARD_Y = (780, 940, 1100)
 
+_ZEN_DEFS = (
+    '    <radialGradient id="zn-wash" cx="50%" cy="46%" r="62%">'
+    '<stop offset="0%" stop-color="#fffdf8" stop-opacity="0.72" />'
+    '<stop offset="70%" stop-color="#ede3cf" stop-opacity="0.18" />'
+    '<stop offset="100%" stop-color="#d8c8ab" stop-opacity="0.28" />'
+    "</radialGradient>\n"
+    '    <radialGradient id="zn-ink-glow" cx="50%" cy="50%" r="50%">'
+    '<stop offset="0%" stop-color="#c8372d" stop-opacity="0.11" />'
+    '<stop offset="55%" stop-color="#1f1f1f" stop-opacity="0.05" />'
+    '<stop offset="100%" stop-color="#1f1f1f" stop-opacity="0" />'
+    "</radialGradient>"
+)
+
 _EXTRA_CSS = """
   @keyframes zn-stamp {
     0% { opacity: 0; transform: scale(1.7) rotate(-6deg); }
@@ -76,8 +89,22 @@ _EXTRA_CSS = """
     50% { transform: rotate(1.5deg); }
   }
   @keyframes zn-breathe {
-    0%, 100% { opacity: 0.75; }
+    0%, 100% { opacity: 0.72; }
     50% { opacity: 1; }
+  }
+  @keyframes zn-petal {
+    0% { opacity: 0; transform: translate(0, 0) rotate(0deg); }
+    18% { opacity: 0.78; }
+    82% { opacity: 0.65; }
+    100% { opacity: 0; transform: translate(-110px, 240px) rotate(135deg); }
+  }
+  @keyframes zn-step-on {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes zn-step-hold {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
   .sway { transform-box: fill-box; transform-origin: center bottom; }
 """
@@ -95,9 +122,12 @@ def _rand(seed: str) -> bytes:
 
 
 def _paper(seed: str) -> list[str]:
-    """Rice paper: flat colour plus a few faint fibre strokes."""
-    body = [f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
-            f'fill="{PAPER}" />']
+    """Rice paper: flat colour, warm washi wash and faint fibre strokes."""
+    body = [
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{PAPER}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#zn-wash)" />',
+    ]
     digest = _rand(seed) * 2
     fibres = []
     for i in range(0, 56, 2):
@@ -244,6 +274,65 @@ def _blossom(x: float, y: float, r: float) -> str:
         f'fill="{PAPER}" />'
 
 
+def _petal(x: float, y: float, r: float, color: str,
+           delay: float, dur: float = 8.5) -> str:
+    """Delicate drifting sakura or bamboo petal."""
+    return (
+        f'  <g class="in"{_loop("zn-petal", dur, delay, "ease-in-out")}>'
+        f'<path d="M{x:.1f} {y:.1f} '
+        f'Q{x + r:.1f} {y - r * 0.6:.1f} {x + r * 1.6:.1f} {y:.1f} '
+        f'Q{x + r:.1f} {y + r * 0.6:.1f} {x:.1f} {y:.1f} Z" '
+        f'fill="{color}" /></g>'
+    )
+
+
+def _ink_glow(cx: float, cy: float, r: float, delay: float = 0.6) -> str:
+    """Subtle warm sumi/vermilion ink-wash halo breathing calmly."""
+    return (
+        f'  <g{_loop("zn-breathe", 5.2, delay, "ease-in-out")}>'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="{r:g}" '
+        'fill="url(#zn-ink-glow)" /></g>'
+    )
+
+
+def _countup_values(target: int, steps: int = 8) -> list[int]:
+    """Ease-out integer progression ending at target."""
+    if target <= 0:
+        return [0]
+    vals: list[int] = [0]
+    for i in range(1, steps):
+        frac = 1 - (1 - i / steps) ** 2
+        v = int(round(target * frac))
+        if v > vals[-1] and v < target:
+            vals.append(v)
+    vals.append(target)
+    return vals
+
+
+def _stepped_frames(
+    frames: Sequence[str], start: float, dur: float,
+) -> str:
+    """Pure-CSS steps(1, end) sequence holding the final frame."""
+    if len(frames) <= 1:
+        return frames[0] if frames else ""
+    slot = dur / (len(frames) - 1)
+    parts = []
+    for i, content in enumerate(frames[:-1]):
+        t = start + i * slot
+        style = (
+            f' style="opacity:0;animation:zn-step-on {slot:.3f}s '
+            f'steps(1, end) {t:.3f}s 1;"'
+        )
+        parts.append(f"<g{style}>{content}</g>")
+    t_end = start + (len(frames) - 1) * slot
+    end_style = (
+        f' style="opacity:0;animation:zn-step-hold 0.01s '
+        f'steps(1, end) {t_end:.3f}s 1 forwards;"'
+    )
+    parts.append(f"<g{end_style}>{frames[-1]}</g>")
+    return "".join(parts)
+
+
 def _text_block(x: float, y: float, value: str, size: float, color: str,
                 delay: float, weight: int = 900, anchor: str = "start",
                 tracking: float = 0.0) -> str:
@@ -300,19 +389,34 @@ def build_cover_svg(
     )
     body.append(_bamboo(96, 1500, 520, 0.8))
     body.append(_bamboo(820, 1480, 360, 1.2, flip=True))
-    return _svg(width, height, body, enso_defs, _css(fonts, (600, 900)))
+    body += [
+        _petal(740, 310, 11, INK, 0.6, 9.0),
+        _petal(240, 260, 9, SEAL, 2.2, 8.2),
+        _petal(680, 940, 10, INK, 3.8, 9.5),
+    ]
+    return _svg(width, height, body, _ZEN_DEFS + "\n" + enso_defs,
+                _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_2
 
 
-def _ledger_row(y: float, label: str, value: str, color: str,
+def _ledger_row(y: float, label: str, amount: int, color: str,
                 fonts: PosterFonts, delay: float) -> list[str]:
-    value_px = _fit(value, fonts.black, 70, 680, -0.02)
+    final = format_money(amount)
+    value_px = _fit(final, fonts.black, 70, 680, -0.02)
+    vals = _countup_values(max(0, int(amount)), steps=6)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
+    frames = [
+        _text(LEFT - 3, y + 84, format_money(v), value_px, color,
+              extra=extra)
+        for v in vals
+    ]
     return [
         _text_block(LEFT, y, label, 22, MUTED, delay, 600, tracking=6),
-        _text_block(LEFT - 3, y + 84, value, value_px, color, delay + 0.15,
-                    tracking=-0.02 * value_px),
+        f'  <g class="in"{_anim("rc-rise", 0.6, delay + 0.12)}>'
+        + _stepped_frames(frames, delay + 0.3, 0.7)
+        + "</g>",
         _hairline(LEFT, y + 130, 800, y + 130, delay + 0.3),
     ]
 
@@ -339,24 +443,30 @@ def build_spending_svg(
     count_base = 360 + 0.76 * count_px
     enso_defs, enso = _enso("spend", 720, 470, 96, 16, 0.4, sweep=300,
                             duration=1.2)
+    count_vals = _countup_values(max(0, int(data.order_count)), steps=8)
+    count_frames = [
+        _text(LEFT - 8, count_base, format_count(v), count_px, INK,
+              extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
+        for v in count_vals
+    ]
     body += [
         enso,
         _text_block(LEFT, 330, title, _fit(title, fonts.semibold, 36, 520),
                     INK, 0.3, 600),
-        f'  <g class="in"{_anim("rc-fade", 1.0, 0.6, "linear")}>'
-        + _text(LEFT - 8, count_base, count, count_px, INK,
-                extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
+        f'  <g class="in"{_anim("rc-fade", 0.8, 0.55, "linear")}>'
+        + _stepped_frames(count_frames, 0.65, 0.9)
         + "</g>",
         _text_block(LEFT, count_base + 76, subtitle,
                     _fit(subtitle, fonts.black, 46, 660), INK, 0.9),
     ]
     row_y = max(count_base + 250, 880)
     body += _ledger_row(row_y, text.fill(text.savings_label),
-                        format_money(data.savings), SEAL, fonts, 1.2)
+                        data.savings, SEAL, fonts, 1.2)
     body += _ledger_row(row_y + 210, text.fill(text.spend_label),
-                        format_money(data.total_spend), INK, fonts, 1.5)
+                        data.total_spend, INK, fonts, 1.5)
     body.append(_bamboo(830, 1500, 300, 1.0, flip=True))
-    return _svg(width, height, body, enso_defs, _css(fonts, (600, 900)))
+    return _svg(width, height, body, _ZEN_DEFS + "\n" + enso_defs,
+                _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_3
@@ -369,7 +479,9 @@ def _stamp_dot(cx: float, cy: float, delay: float) -> str:
         f'fill="{SEAL}" transform="rotate(6 {cx} {cy})" />'
         f'<path d="M{cx - 8} {cy} l5 6 l11 -12" fill="none" '
         f'stroke="{PAPER}" stroke-width="3.5" stroke-linecap="round" '
-        'stroke-linejoin="round" /></g>'
+        'stroke-linejoin="round" pathLength="100" stroke-dasharray="100" '
+        'stroke-dashoffset="100"'
+        f'{_anim("rc-draw", 0.34, delay + 0.14, "ease-out")} /></g>'
     )
 
 
@@ -401,11 +513,22 @@ def build_network_svg(
     enso_defs, enso = _enso("net", 250, 560, 112, 20, 0.5, sweep=310,
                             duration=1.3)
     body.append(enso)
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    lit_count = len(visited_set)
+    count = f"{lit_count}/{len(CHAINS)}"
     count_px = _fit(count, fonts.black, 92, 170, -0.02)
-    body.append(_text_block(250, 560 + count_px * 0.36, count, count_px,
-                            INK, 1.0, anchor="middle",
-                            tracking=-0.02 * count_px))
+    count_extra = f' letter-spacing="{-0.02 * count_px:.2f}"'
+    count_frames = [
+        _text(250, 560 + count_px * 0.36, f"{k}/{len(CHAINS)}", count_px,
+              INK, anchor="middle", extra=count_extra)
+        for k in range(lit_count + 1)
+    ]
+    count_svg = (
+        _stepped_frames(count_frames, 1.25, max(0.35, lit_count * 0.22))
+        if lit_count > 0 else count_frames[0]
+    )
+    body.append(
+        f'  <g class="in"{_anim("rc-rise", 0.6, 0.9)}>{count_svg}</g>'
+    )
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
@@ -416,6 +539,7 @@ def build_network_svg(
                                 1.2, 600))
 
     stamps = []
+    lit_idx = 0
     for i, chain in enumerate(CHAINS):
         lit = chain in visited_set
         x, y = CARD_X[i % 2], CARD_Y[i // 2]
@@ -424,6 +548,8 @@ def build_network_svg(
         logo_w = min(CARD_W - 80, (CARD_H - 62) / ratio)
         state = "lit" if lit else "dim"
         if lit:
+            delay = 1.15 + lit_idx * 0.22
+            lit_idx += 1
             card = (
                 f'<rect x="{x}" y="{y}" width="{CARD_W}" height="{CARD_H}" '
                 f'rx="4" fill="#fbf8f1" stroke="{INK}" '
@@ -431,9 +557,9 @@ def build_network_svg(
                 + _image_centered(logo, x + CARD_W / 2, y + CARD_H / 2,
                                   logo_w)
             )
-            stamps.append(_stamp_dot(x + CARD_W - 6, y + 6,
-                                     1.6 + i * 0.15))
+            stamps.append(_stamp_dot(x + CARD_W - 6, y + 6, delay + 0.22))
         else:
+            delay = 0.95 + i * 0.08
             card = (
                 f'<rect x="{x}" y="{y}" width="{CARD_W}" height="{CARD_H}" '
                 f'rx="4" fill="none" stroke="{FAINT}" stroke-width="1.5" '
@@ -444,11 +570,11 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-fade", 0.8, 1.1 + i * 0.1, "linear")}>{card}</g>'
+            f'{_anim("rc-fade", 0.7, delay, "linear")}>{card}</g>'
         )
     body += stamps
     body.append(_hairline(LEFT, 1330, 770, 1330, 2.2))
-    defs = enso_defs + (
+    defs = _ZEN_DEFS + "\n" + enso_defs + (
         '\n    <filter id="grey"><feColorMatrix type="matrix" values="'
         '.2 .5 .1 0 0  .2 .5 .1 0 0  .2 .5 .1 0 0  0 0 0 1 0" />'
         "</filter>"
@@ -483,6 +609,7 @@ def build_top_chain_svg(
                                 0.25 + i * 0.12, tracking=-0.5))
 
     cx, cy = 450, 770
+    body.append(_ink_glow(cx, cy, 310, 0.8))
     enso_defs, enso = _enso("top", cx, cy, 250, 34, 0.5)
     body.append(enso)
     w, h = 380, 160
@@ -508,7 +635,12 @@ def build_top_chain_svg(
     body.append(_text_block(cx, 1248, label, label_px, INK, 2.1, 600,
                             "middle"))
     body.append(_bamboo(110, 1500, 330, 1.0))
-    return _svg(width, height, body, enso_defs, _css(fonts, (600, 900)))
+    body += [
+        _petal(760, 440, 10, SEAL, 1.0, 8.8),
+        _petal(200, 920, 9, INK, 2.8, 9.2),
+    ]
+    return _svg(width, height, body, _ZEN_DEFS + "\n" + enso_defs,
+                _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_5
@@ -586,6 +718,7 @@ def build_outro_svg(
     title_px = _fit(title, fonts.black, 72, 760, -0.01)
     body.append(_text_block(450, 700, title, title_px, INK, 1.0,
                             anchor="middle", tracking=-0.01 * title_px))
+    body.append(_ink_glow(450, 960, 270, 1.0))
     enso_defs, enso = _enso("outro", 450, 960, 200, 32, 1.2)
     body.append(enso)
     year_px = _fit(year, fonts.black, 150, 300, -0.03)
@@ -597,8 +730,14 @@ def build_outro_svg(
                             "middle"))
     body.append(_seal(450, 1395, 84, "MWG", 24, -3, 2.5))
     body.append(_pine(90, 1470, 1.4))
+    body += [
+        _petal(690, 420, 10, SEAL, 1.2, 8.6),
+        _petal(560, 480, 8, SEAL, 3.0, 9.4),
+        _petal(780, 820, 9, SEAL, 4.4, 8.8),
+    ]
     body.append(
         f'  <g{_loop("zn-breathe", 4.0, 2.6)}>'
         f'<circle cx="790" cy="1440" r="6" fill="{SEAL}" /></g>'
     )
-    return _svg(width, height, body, enso_defs, _css(fonts, (600, 900)))
+    return _svg(width, height, body, _ZEN_DEFS + "\n" + enso_defs,
+                _css(fonts, (600, 900)))
