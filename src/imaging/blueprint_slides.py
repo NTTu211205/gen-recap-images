@@ -67,9 +67,27 @@ CARD_Y = (620, 810, 1000)
 
 _EXTRA_CSS = """
   @keyframes bp-spin { to { transform: rotate(360deg); } }
+  @keyframes bp-spin-rev { to { transform: rotate(-360deg); } }
   @keyframes bp-blink {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
+  }
+  @keyframes bp-pulse {
+    0%, 100% { transform: scale(1); opacity: 0.9; }
+    50% { transform: scale(1.06); opacity: 1; }
+  }
+  @keyframes bp-badge-pop {
+    0% { opacity: 0; transform: scale(0); }
+    68% { opacity: 1; transform: scale(1.22); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes bp-slot {
+    0%, 100% { opacity: 0; }
+    0.5%, 99.5% { opacity: 1; }
+  }
+  @keyframes bp-hold {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
   }
   .spin { transform-box: fill-box; transform-origin: center; }
 """
@@ -83,7 +101,7 @@ def _css(fonts: PosterFonts, weights: tuple[int, ...]) -> str:
 
 
 def _defs(extra: str = "") -> str:
-    """Grid patterns and the arrowhead marker."""
+    """Grid patterns, luminous cyan glow filter and arrowhead marker."""
     return (
         '    <pattern id="grid-minor" width="20" height="20" '
         'patternUnits="userSpaceOnUse"><path d="M20 0 H0 V20" fill="none" '
@@ -92,11 +110,77 @@ def _defs(extra: str = "") -> str:
         'patternUnits="userSpaceOnUse"><path d="M100 0 H0 V100" '
         'fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.5" />'
         "</pattern>\n"
+        '    <radialGradient id="bp-vignette" cx="50%" cy="42%" r="72%">'
+        '<stop offset="0%" stop-color="#1773bd" stop-opacity="0.35" />'
+        '<stop offset="100%" stop-color="#052645" stop-opacity="0.45" />'
+        "</radialGradient>\n"
+        '    <filter id="bp-glow" x="-30%" y="-30%" width="160%" '
+        'height="160%"><feGaussianBlur stdDeviation="4" result="b" />'
+        '<feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" />'
+        "</feMerge></filter>\n"
         '    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" '
         'markerWidth="9" markerHeight="9" orient="auto-start-reverse" '
         'markerUnits="userSpaceOnUse">'
         f'<path d="M0 1 L10 5 L0 9 Z" fill="{CYAN}" /></marker>'
         + (("\n" + extra) if extra else "")
+    )
+
+
+def _ease_out_values(target: int, steps: int = 8) -> list[int]:
+    if target <= 0:
+        return [0]
+    vals: list[int] = []
+    for i in range(steps):
+        p = i / (steps - 1)
+        v = target if i == steps - 1 else round(target * (1 - (1 - p) ** 2))
+        if not vals or v > vals[-1]:
+            vals.append(v)
+    if vals[-1] != target:
+        vals.append(target)
+    return vals
+
+
+def _step_css(name: str, dur: float, delay: float) -> str:
+    return (
+        f' style="animation: {name} {dur:.2f}s steps(1, end) '
+        f'{delay:.2f}s 1 both;"'
+    )
+
+
+def _count_up(x: float, baseline: float, target: int, fmt, size: float,
+              color: str, delay: float, duration: float = 0.85,
+              anchor: str = "start", extra: str = "") -> str:
+    """Pure-CSS ease-out count-up via steps(1, end)."""
+    vals = _ease_out_values(target, 8)
+    if len(vals) <= 1:
+        return _text(x, baseline, fmt(target), size, color,
+                     anchor=anchor, extra=extra)
+    parts: list[str] = []
+    m = len(vals)
+    times = [delay + duration * ((i / (m - 1)) ** 1.35) for i in range(m)]
+    for i, val in enumerate(vals):
+        node = _text(x, baseline, fmt(val), size, color,
+                     anchor=anchor, extra=extra)
+        if i < m - 1:
+            dur = max(0.04, times[i + 1] - times[i])
+            parts.append(
+                f'<g{_step_css("bp-slot", dur, times[i])}>{node}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("bp-hold", 0.01, times[i])}>{node}</g>'
+            )
+    return "".join(parts)
+
+
+def _crosshair(cx: float, cy: float, r: float, delay: float) -> str:
+    """Drafting crosshair ticks at (cx, cy)."""
+    return _fade(
+        delay,
+        f'<path d="M{cx - r} {cy} H{cx + r} M{cx} {cy - r} V{cy + r}" '
+        f'stroke="{CYAN}" stroke-width="1.5" opacity="0.7" />'
+        f'<circle cx="{cx}" cy="{cy}" r="{r * 0.45:.1f}" fill="none" '
+        f'stroke="{CYAN}" stroke-width="1.2" opacity="0.7" />',
     )
 
 
@@ -127,6 +211,8 @@ def _sheet(index: int, text: SlideText, icons_dir: Path) -> list[str]:
     x, y, w, h = TITLE_BLOCK
     body = [
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{BG}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#bp-vignette)" />',
         f'  <g{_anim("rc-fade", 0.8, 0.0, "linear")}>'
         f'<rect width="{CANVAS_W}" height="{CANVAS_H}" '
         'fill="url(#grid-minor)" />'
@@ -232,11 +318,13 @@ def _callout(x0: float, y0: float, x1: float, y1: float, label: str,
     )
 
 
-def _check(cx: float, cy: float) -> str:
+def _check(cx: float, cy: float, delay: float) -> str:
     return (
+        f'<g class="in"{_anim("bp-badge-pop", 0.42, delay)}>'
         f'<circle cx="{cx}" cy="{cy}" r="18" fill="{CYAN}" />'
         f'<path d="M{cx - 8} {cy} l6 6 l11 -12" fill="none" stroke="{BG}" '
-        'stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />'
+        'stroke-width="4" stroke-linecap="round" stroke-linejoin="round"'
+        f'{_draw(delay + 0.1, 0.35)} /></g>'
     )
 
 
@@ -276,8 +364,13 @@ def _store_front(delay: float) -> list[str]:
         f'  <g{_anim("rc-fade", 0.5, delay + 0.6, "linear")}>'
         f'<circle class="spin" cx="450" cy="345" r="235" fill="none" '
         f'stroke="{FAINT}" stroke-width="1.5" stroke-dasharray="6 10"'
-        f'{_loop("bp-spin", 60, 0, "linear")} /></g>'
+        f'{_loop("bp-spin", 60, 0, "linear")} />'
+        f'<circle class="spin" cx="450" cy="345" r="262" fill="none" '
+        f'stroke="{CYAN}" stroke-width="1.5" stroke-dasharray="2 16" '
+        f'opacity="0.65"{_loop("bp-spin-rev", 80, 0, "linear")} /></g>'
     )
+    parts.append(_crosshair(180, 450, 18, delay + 0.65))
+    parts.append(_crosshair(720, 450, 18, delay + 0.7))
     parts.append(_dim_h(180, 720, 815, "540", delay + 0.9, 775))
     parts.append(_dim_v(790, 300, 770, "470", delay + 1.0))
     return parts
@@ -384,8 +477,9 @@ def build_spending_svg(
         + "</g>",
         _dim_h(MARGIN, MARGIN + count_w, 296, "SỐ ĐƠN", 0.5),
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.7)}>'
-        + _text(MARGIN - 6, count_base, count, count_px, YELLOW,
-                extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        + _count_up(MARGIN - 6, count_base, data.order_count, format_count,
+                    count_px, YELLOW, 0.7, 0.85,
+                    extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
         + "</g>",
         f'  <g class="in"{_anim("rc-rise", 0.5, 0.95)}>'
         + _text(MARGIN, count_base + 80, subtitle,
@@ -411,22 +505,25 @@ def build_spending_svg(
                 extra=' letter-spacing="2"')
         + "</g>"
     )
+    body.append(_crosshair(tx, ty, 14, 1.15))
+    body.append(_crosshair(tx + tw, ty + th, 14, 1.2))
     rows = (
-        (text.fill(text.savings_label), format_money(data.savings), CYAN),
-        (text.fill(text.spend_label), format_money(data.total_spend),
-         YELLOW),
+        (text.fill(text.savings_label), data.savings, CYAN),
+        (text.fill(text.spend_label), data.total_spend, YELLOW),
     )
-    for i, (label, value, color) in enumerate(rows):
+    for i, (label, raw_val, color) in enumerate(rows):
         ry = ty + head_h + i * row_h
+        value = format_money(raw_val)
         value_px = _fit(value, fonts.black, 64, tw - 150, -0.02)
         body.append(
-            f'  <g class="in"{_anim("rc-rise", 0.5, 1.3 + i * 0.2)}>'
+            f'  <g class="in"{_anim("rc-rise", 0.5, 1.25 + i * 0.22)}>'
             + _text(tx + 45, ry + 84, f"{i + 1:02d}", 30, WHITE,
                     anchor="middle")
             + _text(tx + 116, ry + 44, label, 22, WHITE, 600,
                     extra=' letter-spacing="3"')
-            + _text(tx + 112, ry + 114, value, value_px, color,
-                    extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+            + _count_up(tx + 112, ry + 114, raw_val, format_money, value_px,
+                        color, 1.3 + i * 0.22, 0.75,
+                        extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
             + "</g>"
         )
     cart_y = max(ty + th + 60, 1200)
@@ -470,9 +567,31 @@ def build_network_svg(
                           text.fill(text.network_footer)) if part
     )
     count_w = _text_width(count, fonts.black, 120, -3)
+    hit_times = [
+        1.0 + i * 0.14 for i, c in enumerate(CHAINS) if c in visited_set
+    ]
+    if not hit_times:
+        ratio_svg = _text(MARGIN, 520, f"0/{len(CHAINS)}", 120, YELLOW,
+                          extra=' letter-spacing="-3"')
+    else:
+        times = [0.55] + hit_times
+        rparts: list[str] = []
+        for k in range(len(hit_times) + 1):
+            node = _text(MARGIN, 520, f"{k}/{len(CHAINS)}", 120, YELLOW,
+                         extra=' letter-spacing="-3"')
+            if k < len(hit_times):
+                dur = max(0.05, times[k + 1] - times[k])
+                rparts.append(
+                    f'<g{_step_css("bp-slot", dur, times[k])}>{node}</g>'
+                )
+            else:
+                rparts.append(
+                    f'<g{_step_css("bp-hold", 0.01, times[k])}>{node}</g>'
+                )
+        ratio_svg = "".join(rparts)
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.55)}>'
-        + _text(MARGIN, 520, count, 120, YELLOW, extra=' letter-spacing="-3"')
+        + ratio_svg
         + (_text(MARGIN + count_w + 24, 510, unit, 40, WHITE, 600)
            if unit else "")
         + "</g>"
@@ -485,15 +604,19 @@ def build_network_svg(
         ratio = _image_ratio(str(logo))
         logo_w = min(CARD_W - 80, (CARD_H - 64) / ratio)
         state = "lit" if lit else "dim"
+        card_delay = 0.9 + i * 0.14
         if lit:
             card = (
+                f'<rect x="{x - 3}" y="{y - 3}" width="{CARD_W + 6}" '
+                f'height="{CARD_H + 6}" rx="9" fill="none" stroke="{CYAN}" '
+                'stroke-width="2" opacity="0.6" filter="url(#bp-glow)" />'
                 f'<rect x="{x}" y="{y}" width="{CARD_W}" height="{CARD_H}" '
                 f'rx="6" fill="{WHITE}" />'
                 + _image_centered(logo, x + CARD_W / 2, y + CARD_H / 2 + 4,
                                   logo_w)
                 + f'<circle cx="{x + CARD_W / 2}" cy="{y}" r="8" '
                 f'fill="{CYAN}" stroke="{BG}" stroke-width="3" />'
-                + _check(x + CARD_W - 26, y + 26)
+                + _check(x + CARD_W - 26, y + 26, card_delay + 0.16)
             )
         else:
             card = (
@@ -506,7 +629,7 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-rise", 0.5, 1.0 + i * 0.12)}>{card}</g>'
+            f'{_anim("rc-rise", 0.5, card_delay)}>{card}</g>'
         )
     body.append(_dim_h(CARD_X[0], CARD_X[1] + CARD_W, CARD_Y[-1] + CARD_H
                        + 50, f"{len(CHAINS)} CHUỖI", 1.8))
@@ -558,8 +681,12 @@ def build_top_chain_svg(
         f'<circle class="spin" cx="{cx}" cy="{cy}" r="300" fill="none" '
         f'stroke="{FAINT}" stroke-width="1.5" stroke-dasharray="6 10"'
         f'{_loop("bp-spin", 70, 0, "linear")} />'
+        f'<circle class="spin" cx="{cx}" cy="{cy}" r="256" fill="none" '
+        f'stroke="{CYAN}" stroke-width="2" stroke-dasharray="18 28" '
+        f'opacity="0.7" filter="url(#bp-glow)"'
+        f'{_loop("bp-spin-rev", 52, 0, "linear")} />'
         f'<circle cx="{cx}" cy="{cy}" r="220" fill="none" stroke="{CYAN}" '
-        'stroke-width="1.5" /></g>',
+        'stroke-width="2" filter="url(#bp-glow)" /></g>',
     ]
     w, h = 540, 250
     logo = brands_dir / f"{chain}.png"
@@ -567,6 +694,10 @@ def build_top_chain_svg(
     logo_w = min(w - 110, (h - 100) / ratio)
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.8)}>'
+        f'<g{_loop("rc-float", 3.4, 1.5)}>'
+        f'<rect x="{cx - w / 2 - 4}" y="{cy - h / 2 - 4}" width="{w + 8}" '
+        f'height="{h + 8}" rx="11" fill="none" stroke="{CYAN}" '
+        'stroke-width="2" opacity="0.65" filter="url(#bp-glow)" />'
         f'<rect x="{cx - w / 2}" y="{cy - h / 2}" width="{w}" height="{h}" '
         f'rx="8" fill="{WHITE}" />'
         f'<rect x="{cx - w / 2 + 12}" y="{cy - h / 2 + 12}" '
@@ -575,7 +706,7 @@ def build_top_chain_svg(
         + _image_centered(logo, cx, cy, logo_w)
         + f'<circle cx="{cx}" cy="{cy - h / 2}" r="9" fill="{CYAN}" '
         f'stroke="{BG}" stroke-width="3" />'
-        "</g>"
+        "</g></g>"
     )
     # "#1" badge with a leader to the card corner
     bx, by = 720, 470
@@ -583,13 +714,15 @@ def build_top_chain_svg(
         _line(f"M{cx + w / 2 - 20} {cy - h / 2 + 10} L{bx - 50} {by + 50}",
               1.1, CYAN, 1.5),
         f'  <g class="in"{_anim("rc-pop", 0.5, 1.3)}>'
+        f'<g class="in"{_loop("bp-pulse", 2.4, 1.9)}>'
         f'<circle cx="{bx}" cy="{by}" r="72" fill="{BG}" stroke="{WHITE}" '
-        'stroke-width="3" />'
-        f'<circle cx="{bx}" cy="{by}" r="60" fill="none" stroke="{CYAN}" '
-        'stroke-width="1.5" />'
+        'stroke-width="3" filter="url(#bp-glow)" />'
+        f'<circle class="spin" cx="{bx}" cy="{by}" r="60" fill="none" '
+        f'stroke="{CYAN}" stroke-width="1.8" stroke-dasharray="10 8"'
+        f'{_loop("bp-spin", 28, 0, "linear")} />'
         + _text(bx, by + 22, "#1", 62, YELLOW, anchor="middle",
                 extra=' letter-spacing="-2"')
-        + "</g>",
+        + "</g></g>",
         _dim_h(cx - w / 2, cx + w / 2, cy + h / 2 + 60, "HẠNG NHẤT", 1.4),
     ]
     name_px = _fit(chain_label, fonts.black, 88, CANVAS_W - 2 * MARGIN,
@@ -622,12 +755,20 @@ def _compass_burst(cx: float, cy: float, delay: float) -> list[str]:
     """Firework drawn with a compass: concentric circles and 12 rays."""
     parts = []
     for i, r in enumerate((60, 120, 180)):
+        glow = ' filter="url(#bp-glow)"' if i == 1 else ""
         parts.append(
             f'  <circle cx="{cx}" cy="{cy}" r="{r}" fill="none" '
             f'stroke="{CYAN if i == 1 else WHITE}" stroke-width="2" '
-            f'stroke-dasharray="{"6 8" if i == 2 else "none"}"'
+            f'stroke-dasharray="{"6 8" if i == 2 else "none"}"{glow}'
             f'{_anim("rc-fade", 0.5, delay + i * 0.15, "linear")} />'
         )
+    parts.append(
+        f'  <g{_anim("rc-fade", 0.6, delay + 0.3, "linear")}>'
+        f'<circle class="spin" cx="{cx}" cy="{cy}" r="248" fill="none" '
+        f'stroke="{CYAN}" stroke-width="1.8" stroke-dasharray="14 22" '
+        f'opacity="0.7" filter="url(#bp-glow)"'
+        f'{_loop("bp-spin-rev", 56, 0, "linear")} /></g>'
+    )
     rays = []
     for k in range(12):
         a = math.radians(k * 30)
@@ -638,7 +779,7 @@ def _compass_burst(cx: float, cy: float, delay: float) -> list[str]:
     dots = "".join(
         f'<circle cx="{cx + math.cos(math.radians(k * 30 + 15)) * 200:.1f}" '
         f'cy="{cy + math.sin(math.radians(k * 30 + 15)) * 200:.1f}" r="6" '
-        f'fill="{YELLOW}" />'
+        f'fill="{YELLOW}" filter="url(#bp-glow)" />'
         for k in range(12)
     )
     parts.append(
@@ -649,6 +790,8 @@ def _compass_burst(cx: float, cy: float, delay: float) -> list[str]:
                        f'<path d="M{cx - 250} {cy} H{cx + 250} M{cx} '
                        f'{cy - 250} V{cy + 250}" stroke="{FAINT}" '
                        'stroke-width="1" stroke-dasharray="14 6 3 6" />'))
+    parts.append(_crosshair(130, 260, 16, delay + 0.5))
+    parts.append(_crosshair(770, 620, 16, delay + 0.6))
     return parts
 
 
