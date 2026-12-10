@@ -1,7 +1,8 @@
-# Verify GET /api/v1/recap/{customerId}: 4 SVG slides, DB metrics, errors.
+# Verify GET /api/v1/recap/{customerId}: 5 SVG slides, DB metrics, errors.
 
 import asyncio
 import base64
+import re
 from datetime import datetime
 from decimal import Decimal
 import tempfile
@@ -10,6 +11,7 @@ from contextlib import AsyncExitStack
 from pathlib import Path
 from threading import Event
 from unittest.mock import MagicMock, patch
+from xml.etree import ElementTree
 
 
 import psycopg
@@ -18,14 +20,7 @@ from httpx import ASGITransport, AsyncClient
 import _env  # noqa: F401  (must run before app/src read Settings)
 from app import app
 from src.core.config import Settings
-from src.core.paths import (
-    BACKGROUND_DIR,
-    BRANDS_DIR,
-    TITLE_FONT_PATH,
-    SUBTITLE_FONT_PATH,
-    INTRO_BACKGROUND_PATH,
-    INTRO_ICONS_DIR,
-)
+from src.core.paths import BACKGROUND_DIR, BRANDS_DIR, INTRO_ICONS_DIR
 from src.db.orders_repository import (
     CustomerNotFoundError,
     CustomerOrderStats,
@@ -34,18 +29,21 @@ from src.db.orders_repository import (
     format_vnd,
     resolve_brand_asset,
 )
-from src.imaging.svg_animation import (
-    TOP_BRAND_COUNT_DELAY_S,
-    TOP_BRAND_COUNT_DURATION_S,
-    _build_countup_steps,
-    build_intro_svg,
+from src.imaging.luxury_slides import (
+    CHAINS,
+    SlideText,
+    SpendingData,
+    build_cover_svg,
+    build_network_svg,
     build_outro_svg,
-    build_summary_svg,
-    build_top_brand_svg,
+    build_spending_svg,
+    build_top_chain_svg,
+    format_money,
 )
 from src.services.intro_recap_service import (
-    IntroRecapResult, IntroRecapService, NoOrdersInYearError, RecapBusyError,
-    RecapSlideResult,
+    DEFAULT_POSTER_FONTS, IntroRecapResult, IntroRecapService,
+    NoOrdersInYearError, RecapBusyError,
+    RecapSlideResult, chain_key,
 )
 
 
@@ -86,15 +84,15 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
                     is_animated=True,
                     frames=1,
                 ),
-                RecapSlideResult(
-                    slide="image_4",
+                *(RecapSlideResult(
+                    slide=name,
                     image_base64=self.b64,
                     mime_type="image/svg+xml",
                     data_uri=f"data:image/svg+xml;base64,{self.b64}",
-                    output_path=self.output_dir / "image_4.svg",
+                    output_path=self.output_dir / f"{name}.svg",
                     is_animated=True,
                     frames=1,
-                ),
+                ) for name in ("image_4", "image_5")),
             ],
         )
         self.service = MagicMock(spec=IntroRecapService)
@@ -107,17 +105,17 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
             transport=ASGITransport(app=app), base_url="http://test",
         ))
 
-    async def test_get_recap_returns_four_svg_base64_slides(self):
+    async def test_get_recap_returns_five_svg_base64_slides(self):
         response = await self.client.get("/api/v1/recap/1053047337")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["cache-control"], "no-store")
         body = response.json()
         self.assertEqual(body["customer_id"], "1053047337")
-        self.assertEqual(body["total_images"], 4)
-        self.assertEqual(len(body["images"]), 4)
+        self.assertEqual(body["total_images"], 5)
+        self.assertEqual(len(body["images"]), 5)
         self.assertEqual(
             [item["slide"] for item in body["images"]],
-            ["image_1", "image_2", "image_3", "image_4"],
+            ["image_1", "image_2", "image_3", "image_4", "image_5"],
         )
         for item in body["images"]:
             self.assertEqual(item["mime_type"], "image/svg+xml")
@@ -187,12 +185,7 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_health_responds_and_parallel_generation_is_rejected(self):
         started, release = Event(), Event()
         service = IntroRecapService(
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
-            output_dir=self.output_dir,
+            icons_dir=INTRO_ICONS_DIR, output_dir=self.output_dir,
         )
 
         def slow_generation(customer_id: str):
@@ -249,20 +242,20 @@ class RecapApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class IntroRecapUnitTests(unittest.TestCase):
-    def test_from_settings_reads_intro_and_summary_env_options(self):
+    def test_from_settings_reads_slide_copy_from_env(self):
         cfg = Settings(
             _env_file=None,
-            INTRO_TITLE="MWG 2026",
-            INTRO_SUBTITLE_LINE1="nhìn lại hành trình",
-            INTRO_SUBTITLE_LINE2="mua sắm của bạn",
             INTRO_IMAGE_SIZE="720x1280",
-            INTRO_INCLUDE_STARS=False,
-            INTRO_INCLUDE_CART=True,
             SUMMARY_YEAR="2026",
-            SUMMARY_TRANSACTIONS="30",
-            SUMMARY_TOTAL_SPEND="20.000.000",
-            SUMMARY_TOTAL_SAVINGS="20000",
             NO_ORDERS_MESSAGE="Năm {year} bạn chưa mua gì",
+            OUTRO_YEAR="2028",
+            OUTRO_TITLE="Năm mới vui vẻ",
+            OUTRO_WISH="An khang thịnh vượng",
+            COVER_TITLE="Nhìn lại / năm {year}",
+            COVER_RIBBON="ĐI THÔI",
+            ORDERS_SUBTITLE="đơn năm {year}",
+            NETWORK_UNIT="hệ thống",
+            TOP_CHAIN_ORDERS="{orders} lượt",
             POSTGRES_HOST="db.internal",
             POSTGRES_PORT=5432,
             POSTGRES_DB="recap_db",
@@ -270,47 +263,43 @@ class IntroRecapUnitTests(unittest.TestCase):
             POSTGRES_PASSWORD="secret-value",
         )
         svc = IntroRecapService.from_settings(cfg)
-        self.assertEqual(svc.title, "MWG 2026")
-        self.assertEqual(svc.summary_transactions, "30")
-        self.assertEqual(svc.summary_total_spend, "20.000.000")
-        self.assertEqual(svc.summary_total_savings, "20000")
         self.assertEqual(svc.no_orders_message, "Năm {year} bạn chưa mua gì")
+        static = dict(svc._build_static_svgs())
+        outro = static["image_5"]
+        for text in (">Năm mới vui vẻ<", ">2028<", ">An khang thịnh vượng<"):
+            self.assertIn(text, outro)
+        self.assertIn('width="720" height="1280"', outro)
+        cover = static["image_1"]
+        for text in (">Nhìn lại<", ">năm 2026<", ">ĐI THÔI<", ">2026<"):
+            self.assertIn(text, cover)
+        self.assertEqual(svc.slide_text.orders_subtitle, "đơn năm {year}")
+        self.assertEqual(svc.slide_text.network_unit, "hệ thống")
+        self.assertEqual(svc.slide_text.top_chain_orders, "{orders} lượt")
 
-    def test_font_comes_from_env_inside_background_dir(self):
+    def test_fonts_come_from_env_inside_background_dir(self):
         db = dict(
             _env_file=None, POSTGRES_HOST="db", POSTGRES_PORT=5432,
             POSTGRES_DB="d", POSTGRES_USER="u", POSTGRES_PASSWORD="p",
         )
         default = Settings(**db)
-        self.assertEqual(default.font_paths(),
-                         (TITLE_FONT_PATH, TITLE_FONT_PATH))
-        self.assertEqual(TITLE_FONT_PATH.parent, BACKGROUND_DIR)
+        self.assertEqual(default.font_paths(), {
+            "FONT_MEDIUM_FILE": BACKGROUND_DIR / "BeVietnamPro-Medium.ttf",
+            "FONT_SEMIBOLD_FILE": BACKGROUND_DIR / "BeVietnamPro-SemiBold.ttf",
+            "FONT_BLACK_FILE": BACKGROUND_DIR / "BeVietnamPro-Black.ttf",
+        })
+        svc = IntroRecapService.from_settings(default)
+        self.assertEqual(svc.fonts, DEFAULT_POSTER_FONTS)
 
-        split = Settings(**db, FONT_FILE="DancingScript-Bold.ttf",
-                         FONT_SUBTITLE_FILE="DancingScript-SemiBold.ttf")
-        title, subtitle = split.font_paths()
-        self.assertEqual(title, BACKGROUND_DIR / "DancingScript-Bold.ttf")
-        self.assertEqual(subtitle,
-                         BACKGROUND_DIR / "DancingScript-SemiBold.ttf")
-        svc = IntroRecapService.from_settings(split)
-        self.assertEqual(svc.title_font_path, title)
-        svg = build_top_brand_svg(
-            width=720, height=1280, background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-            title_font_path=title, subtitle_font_path=subtitle,
-            brand_filename="store_dienmayxanh.png",
-            brand_label="Điện máy XANH", visit_count=5,
+        swapped = Settings(**db, FONT_BLACK_FILE="BeVietnamPro-SemiBold.ttf")
+        self.assertEqual(
+            IntroRecapService.from_settings(swapped).fonts.black,
+            BACKGROUND_DIR / "BeVietnamPro-SemiBold.ttf",
         )
-        self.assertEqual(svg.count("data:font/ttf;base64,"), 2)
-        self.assertIn("font-weight: 700;", svg)
-        self.assertIn("font-weight: 600;", svg)
-
         for bad in ("../secret.ttf", "fonts/a.ttf", "font.woff2", ""):
             with self.assertRaises(ValueError, msg=bad):
-                Settings(**db, FONT_FILE=bad)
-
-        missing = Settings(**db, FONT_FILE="KhongCo.ttf")
-        with self.assertRaisesRegex(FileNotFoundError, "FONT_FILE"):
+                Settings(**db, FONT_MEDIUM_FILE=bad)
+        missing = Settings(**db, FONT_SEMIBOLD_FILE="KhongCo.ttf")
+        with self.assertRaisesRegex(FileNotFoundError, "FONT_SEMIBOLD_FILE"):
             IntroRecapService.from_settings(missing)
 
     def test_database_config_requires_env_without_hardcoded_defaults(self):
@@ -362,187 +351,182 @@ class IntroRecapUnitTests(unittest.TestCase):
             "postgresql://direct:pw@remote:5432/prod",
         )
 
-    def test_generate_uses_db_spend_and_discount_for_summary_slide(self):
+    def test_generate_puts_customer_numbers_on_slides_2_to_4(self):
         orders_repo = MagicMock(spec=PostgresOrdersRepository)
         orders_repo.get_customer_spending.return_value = CustomerOrderStats(
             customer_id=1053047337,
-            order_count=24,
+            order_count=1024,
             total_spend=Decimal("45327150.00"),
-            total_discount=Decimal("500.00"),
-            top_chain_name="Điện Máy Xanh",
+            total_discount=Decimal("500.40"),
+            top_chain_name="Thế Giới Di Động",
             top_chain_visits=12,
+            visited_chains=("Bách Hóa Xanh", "Thế Giới Di Động",
+                            "Chuỗi lạ", "Điện Máy Xanh"),
         )
         with tempfile.TemporaryDirectory() as tmp_dir:
-            # Default SVG mode: fast, pure CSS, image_1/2/4/5
-            svg_svc = IntroRecapService(
-                background_path=INTRO_BACKGROUND_PATH,
-                icons_dir=INTRO_ICONS_DIR,
-                brands_dir=BRANDS_DIR,
-                title_font_path=TITLE_FONT_PATH,
-                subtitle_font_path=SUBTITLE_FONT_PATH,
-                output_dir=Path(tmp_dir),
+            svc = IntroRecapService(
+                icons_dir=INTRO_ICONS_DIR, output_dir=Path(tmp_dir),
                 orders_repo=orders_repo,
             )
-            svg_result = svg_svc.generate("1053047337")
-        self.assertEqual(
-            [img.slide for img in svg_result.images],
-            ["image_1", "image_2", "image_3", "image_4"],
-        )
-        for img in svg_result.images:
-            self.assertEqual(img.mime_type, "image/svg+xml")
-        svg_1_text = base64.b64decode(
-            svg_result.images[0].image_base64
-        ).decode("utf-8")
-        svg_2_text = base64.b64decode(
-            svg_result.images[1].image_base64
-        ).decode("utf-8")
-        svg_4_text = base64.b64decode(  # top chain, now image_3
-            svg_result.images[2].image_base64
-        ).decode("utf-8")
-        svg_5_text = base64.b64decode(  # outro, now image_4
-            svg_result.images[3].image_base64
-        ).decode("utf-8")
-        all_svg = "".join(
-            base64.b64decode(img.image_base64).decode("utf-8")
-            for img in svg_result.images
-        )
-        self.assertNotIn("products-showcase", all_svg)
-        self.assertIn("<svg", svg_1_text)
-        self.assertIn("droplets-wave", svg_1_text)
-        self.assertIn("infinite", svg_1_text)
-        self.assertNotIn("<script", svg_1_text)
-        self.assertIn("45.327.150", svg_2_text)
-        self.assertIn(">500<", svg_2_text)
-        self.assertIn(">VNĐ</tspan>", svg_2_text)
-        self.assertIn(" 24 </tspan>giao dịch", svg_2_text)
-        self.assertNotIn(" 30 </tspan>", svg_2_text)
+            result = svc.generate("1053047337")
         orders_repo.get_customer_spending.assert_called_with(
             "1053047337", year=2026,
         )
-        self.assertIn("1 forwards", svg_2_text)
-        self.assertIn("brand-bob", svg_2_text)
-        self.assertNotIn("<script", svg_2_text)
-        self.assertIn("Chuỗi cửa hàng được bạn", svg_4_text)
-        self.assertIn("mua nhiều nhất", svg_4_text)
-        self.assertIn('data-brand="Điện máy XANH"', svg_4_text)
-        self.assertIn(">12<", svg_4_text)
-        self.assertIn("đơn hàng", svg_4_text)
-        self.assertNotIn("<script", svg_4_text)
-        self.assertIn("Chúc mừng năm mới", svg_5_text)
-        self.assertIn("2027", svg_5_text)
-        self.assertIn("happy-new-year-img", svg_5_text)
-        self.assertIn("hero-float", svg_5_text)
-        self.assertIn("grand-firework", svg_5_text)
-        self.assertIn("reveal-up", svg_5_text)
-        self.assertIn("type-pop", svg_5_text)
-        self.assertIn("fireworks-layer", svg_5_text)
-        self.assertIn("petal-mai", svg_5_text)
-        self.assertIn("petal-dao", svg_5_text)
-        self.assertNotIn("stars-layer", svg_5_text)
-        self.assertNotIn("<script", svg_5_text)
-
-    def test_build_svg_slides_embed_assets_and_animations(self):
-        svg1 = build_intro_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
+        self.assertEqual(
+            [img.slide for img in result.images],
+            ["image_1", "image_2", "image_3", "image_4", "image_5"],
         )
-        self.assertIn("Cùng MWG", svg1)
-        self.assertIn("data:font/ttf;base64,", svg1)
-        self.assertIn("star-rise-0", svg1)
-        self.assertIn("icon-swap-show", svg1)
-        self.assertIn("icon-swap-hide", svg1)
-
-        svg2 = build_summary_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
-            total_spend="45.327.150",
-            total_savings="500",
+        texts = []
+        for img in result.images:
+            self.assertEqual(img.mime_type, "image/svg+xml")
+            text = base64.b64decode(img.image_base64).decode("utf-8")
+            self.assertIn('viewBox="0 0 900 1600"', text)
+            self.assertIn('width="720" height="1280"', text)
+            self.assertNotIn("<script", text)
+            texts.append(text)
+        cover, spending, network, top_chain, outro = texts
+        self.assertIn(">Cùng MWG<", cover)
+        # orders, savings (rounded to whole đồng) and total spend
+        for value in (">Bạn đã chốt<", ">1.024<", ">giao dịch năm 2026<",
+                      ">TIẾT KIỆM<", ">500đ<", ">TỔNG CHI TIÊU<",
+                      ">45.327.150đ<"):
+            self.assertIn(value, spending)
+        # the chains bought at light up (the unknown one counts as Điện
+        # máy XANH and is not repeated); the other 3 stay grey
+        self.assertEqual(
+            sorted(re.findall(r'class="in station lit-(\w+)"', network)),
+            ["bachhoaxanh", "dienmayxanh", "thegioididong"],
         )
-        self.assertIn("45.327.150", svg2)
-        self.assertIn(">500<", svg2)
-        self.assertIn(">VNĐ</tspan>", svg2)
-        self.assertIn('id="spend-val"', svg2)
-        self.assertIn('id="save-val"', svg2)
-        self.assertIn("count-land", svg2)
-        self.assertIn("brand-bob", svg2)
-        self.assertIn("icon-swap-show", svg2)
+        self.assertEqual(network.count('class="in station dim-'), 3)
+        self.assertIn(">3/6<", network)
+        # the top chain: name and its orders
+        self.assertIn(">Thế Giới Di Động<", top_chain)
+        self.assertIn(">12 đơn hàng<", top_chain)
+        self.assertIn(">Chúc mừng năm mới<", outro)
+        self.assertNotIn("45.327.150", network + top_chain)
 
-        svg4 = build_top_brand_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
-            brand_filename="store_thegioididong.png",
-            brand_label="Thế Giới Di Động",
-            visit_count=8,
+    def test_every_slide_is_well_formed_xml_for_img_tags(self):
+        # <img src="data:image/svg+xml..."> parses SVG as strict XML: one
+        # error (e.g. a repeated attribute) and the browser shows nothing.
+        common = dict(width=720, height=1280, icons_dir=INTRO_ICONS_DIR,
+                      fonts=DEFAULT_POSTER_FONTS)
+        svgs = [
+            build_cover_svg(**common),
+            build_spending_svg(**common, data=SpendingData(5, 1000, 2000)),
+            build_outro_svg(**common),
+        ]
+        for visited in ((), ("topzone",), CHAINS):
+            svgs.append(build_network_svg(
+                **common, brands_dir=BRANDS_DIR, visited=visited,
+            ))
+        for chain in CHAINS:
+            svgs.append(build_top_chain_svg(
+                **common, brands_dir=BRANDS_DIR, chain=chain,
+                chain_label="A & B <C>", orders=7,
+            ))
+        for svg in svgs:
+            ElementTree.fromstring(svg.encode("utf-8"))
+
+    def test_chain_names_map_to_slide_chains(self):
+        self.assertEqual(chain_key("Bách Hóa Xanh"), "bachhoaxanh")
+        self.assertEqual(chain_key("AVA KIDS"), "avakids")
+        self.assertEqual(chain_key(None), "dienmayxanh")
+        self.assertEqual(chain_key("Chuỗi lạ"), "dienmayxanh")
+
+    def test_cover_has_member_card_title_and_start_pill(self):
+        svg = build_cover_svg(
+            width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+            fonts=DEFAULT_POSTER_FONTS, text=SlideText(year="2030"),
         )
-        self.assertIn("Chuỗi cửa hàng được bạn", svg4)
-        self.assertIn("mua nhiều nhất", svg4)
-        self.assertIn('data-brand="Thế Giới Di Động"', svg4)
-        self.assertIn(">8<", svg4)
-        self.assertNotIn("VNĐ", svg4)
-        self.assertIn("icon-swap-show", svg4)
+        for text in (">Cùng MWG<", ">nhìn lại<", ">2030<", ">BẮT ĐẦU NÀO<",
+                     ">RECAP 2030<", ">MWG MEMBER<", ">01 / 05<"):
+            self.assertIn(text, svg)
+        # no illustration bitmaps: only the MWG logos (header and card)
+        self.assertEqual(svg.count("data:image/png;base64,"), 2)
+        # emerald gradient + guilloché, the card with its foil sheen
+        self.assertIn('fill="url(#bg)"', svg)
+        self.assertIn('fill="url(#guilloche)"', svg)
+        self.assertIn('fill="url(#card-grad)"', svg)
+        self.assertIn('clip-path="url(#card-clip)"', svg)
+        self.assertIn("lx-sheen", svg)
+        # Medium + SemiBold, entrances hold their end frame, loops repeat
+        self.assertEqual(svg.count("data:font/ttf;base64,"), 2)
+        self.assertIn("1 both;", svg)
+        self.assertIn("infinite both;", svg)
 
-        svg5 = build_outro_svg(
-            width=720,
-            height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
+    def test_spending_fits_long_amounts(self):
+        svg = build_spending_svg(
+            width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+            fonts=DEFAULT_POSTER_FONTS,
+            data=SpendingData(1234567, 1250000, 123456789000),
         )
-        self.assertIn("Chúc mừng năm mới", svg5)
-        self.assertIn("2027", svg5)
-        self.assertIn("hành cùng MWG", svg5)
-        self.assertIn("happy-new-year-img", svg5)
-        self.assertIn("fireworks-layer", svg5)
-        self.assertIn("petals-back-layer", svg5)
-        self.assertNotIn("stars-layer", svg5)
+        for text in (">1.234.567<", ">1.250.000đ<", ">123.456.789.000đ<"):
+            self.assertIn(text, svg)
+        size = float(re.search(
+            r'font-size="([0-9.]+)" font-weight="500" fill="#e8d3a2"', svg,
+        )[1])
+        self.assertLessEqual(size, 250)
+        self.assertEqual(format_money(0), "0đ")
 
-    def test_slides_use_scoutie_sans_embedded_once(self):
-        self.assertEqual(TITLE_FONT_PATH.name,
-                         "ScoutieSans-Italic-VariableFont_wght.ttf")
-        svg = build_top_brand_svg(
-            width=720, height=1280,
-            background_path=INTRO_BACKGROUND_PATH,
-            icons_dir=INTRO_ICONS_DIR, brands_dir=BRANDS_DIR,
-            title_font_path=TITLE_FONT_PATH,
-            subtitle_font_path=SUBTITLE_FONT_PATH,
-            brand_filename="store_dienmayxanh.png",
-            brand_label="Điện máy XANH", visit_count=5,
+    def test_network_lights_only_the_visited_chains(self):
+        common = dict(width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+                      brands_dir=BRANDS_DIR, fonts=DEFAULT_POSTER_FONTS)
+        for visited in ((), ("ankhang",), CHAINS):
+            svg = build_network_svg(**common, visited=visited)
+            self.assertEqual(svg.count('class="in station lit-'),
+                             len(visited))
+            self.assertEqual(svg.count('class="in station dim-'),
+                             6 - len(visited))
+            self.assertIn(f">{len(visited)}/6<", svg)
+            # an ivory plaque with a champagne seal per visited chain, a
+            # dashed hairline plaque per other
+            self.assertEqual(svg.count('r="20" fill="#e8d3a2"'),
+                             len(visited))
+            self.assertEqual(svg.count('stroke-dasharray="6 7"'),
+                             6 - len(visited))
+        self.assertIn(">CHUỖI MWG<", svg)
+        empty = build_network_svg(
+            **common, visited=["topzone"],
+            text=SlideText(network_unit="", network_footer=""),
         )
-        self.assertEqual(svg.count("data:font/ttf;base64,"), 1)
-        self.assertIn("font-weight: 100 900;", svg)
-        self.assertIn("font-family: 'RecapFont', sans-serif;", svg)
-        self.assertNotIn("DancingScript", svg)
+        self.assertNotIn("CHUỖI", empty)
+        with self.assertRaises(ValueError):
+            build_network_svg(**common, visited=["khong-co"])
 
-    def test_top_brand_order_count_lands_fast_without_overlap(self):
-        end = TOP_BRAND_COUNT_DELAY_S + TOP_BRAND_COUNT_DURATION_S
-        self.assertLessEqual(end, 1.2)
-        for target in (1, 5, 12, 30, 31, 250):
-            steps, final, final_delay, animated = _build_countup_steps(
-                str(target), steps=24, start_delay=TOP_BRAND_COUNT_DELAY_S,
-                step_dur=0.095, total_duration=TOP_BRAND_COUNT_DURATION_S,
+    def test_top_chain_shows_logo_name_and_orders(self):
+        svg = build_top_chain_svg(
+            width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+            brands_dir=BRANDS_DIR, fonts=DEFAULT_POSTER_FONTS,
+            chain="topzone", chain_label="TopZone", orders=1234,
+        )
+        self.assertIn(">TopZone<", svg)
+        self.assertIn(">1.234 đơn hàng<", svg)
+        self.assertIn(">Chuỗi cửa hàng được bạn mua<", svg)
+        self.assertIn(">nhiều nhất<", svg)
+        self.assertIn('clip-path="url(#plaque-clip)"', svg)
+        self.assertIn(">#1<", svg)
+        # header logo + brand logo
+        self.assertEqual(svg.count("data:image/png;base64,"), 2)
+        with self.assertRaises(ValueError):
+            build_top_chain_svg(
+                width=900, height=1600, icons_dir=INTRO_ICONS_DIR,
+                brands_dir=BRANDS_DIR, fonts=DEFAULT_POSTER_FONTS,
+                chain="khong-co", chain_label="?", orders=3,
             )
-            self.assertTrue(animated)
-            self.assertEqual(final, str(target))
-            self.assertAlmostEqual(final_delay, end, places=6)
-            # every number disappears when the next one appears
-            starts = [delay for _, delay, _ in steps] + [final_delay]
-            for (_, delay, dur), next_start in zip(steps, starts[1:]):
-                self.assertLessEqual(delay + dur, next_start + 1e-9, target)
+
+    def test_outro_greets_the_new_year(self):
+        svg = build_outro_svg(
+            width=720, height=1280, icons_dir=INTRO_ICONS_DIR,
+            fonts=DEFAULT_POSTER_FONTS,
+            text=SlideText(next_year="2031"),
+        )
+        for text in (">Chúc mừng năm mới<", ">2031<",
+                     ">Cùng MWG đón một năm an khang, thịnh vượng<"):
+            self.assertIn(text, svg)
+        # next year's member card closes the deck; only the two MWG logos
+        self.assertIn('fill="url(#card-grad)"', svg)
+        self.assertIn("lx-sheen", svg)
+        self.assertEqual(svg.count("data:image/png;base64,"), 2)
 
     def test_format_vnd_and_orders_repository(self):
         self.assertEqual(format_vnd(Decimal("0.00")), "0")
@@ -557,10 +541,14 @@ class IntroRecapUnitTests(unittest.TestCase):
             ("TopZone", "store_topzone.png"),
             ("AVA KIDS", "store_avakids.png"),
             ("An Khang", "store_ankhang.png"),
-            ("EraBlue", "store_erablue.png"),
         ):
             fname, _ = resolve_brand_asset(raw_chain)
             self.assertEqual(fname, expected_file)
+        # EraBlue is no longer an MWG chain in the recap
+        self.assertEqual(CHAINS, ("dienmayxanh", "thegioididong",
+                                  "bachhoaxanh", "topzone", "avakids",
+                                  "ankhang"))
+        self.assertEqual(chain_key("EraBlue"), "dienmayxanh")
 
         with self.assertRaises(ValueError):
             PostgresOrdersRepository("   ")
@@ -571,8 +559,9 @@ class IntroRecapUnitTests(unittest.TestCase):
 
         cursor = MagicMock()
         cursor.fetchone.return_value = (
-            True, 24, Decimal("45327150.00"), Decimal("500.00"),
-            "Điện Máy Xanh", 12,
+            True, 24, Decimal("45327150.00"),
+            Decimal("500.00"), "Điện Máy Xanh", 12,
+            ["Thế Giới Di Động", "Điện Máy Xanh"],
         )
         conn = MagicMock()
         conn.__enter__.return_value = conn
@@ -586,6 +575,9 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertEqual(stats.total_discount, Decimal("500.00"))
         self.assertEqual(stats.top_chain_name, "Điện Máy Xanh")
         self.assertEqual(stats.top_chain_visits, 12)
+        self.assertEqual(stats.visited_chains,
+                         ("Thế Giới Di Động", "Điện Máy Xanh"))
+        self.assertNotIn("full_name", cursor.execute.call_args.args[0])
         sql, params = cursor.execute.call_args.args
         self.assertIn("GREATEST", sql)
         self.assertEqual(
@@ -602,7 +594,7 @@ class IntroRecapUnitTests(unittest.TestCase):
         })
 
         cursor.fetchone.return_value = (
-            False, 0, Decimal("0"), Decimal("0"), None, 0,
+            False, 0, Decimal("0"), Decimal("0"), None, 0, [],
         )
         with patch("src.db.orders_repository.psycopg.connect",
                    return_value=conn):
