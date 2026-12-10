@@ -447,6 +447,10 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn('fill="url(#bg)"', svg)
         self.assertIn("sp-twinkle", svg)
         self.assertIn("sp-launch", svg)
+        self.assertIn("sp-blast-zoom", svg)
+        self.assertIn("sp-afterburner", svg)
+        self.assertIn("sp-shock", svg)
+        self.assertIn("sp-warp", svg)
         self.assertEqual(svg.count('rx="17" ry="5"'), 1)  # current dot
         # SemiBold + Black, entrances hold their end frame, loops repeat
         self.assertEqual(svg.count("data:font/ttf;base64,"), 2)
@@ -459,7 +463,9 @@ class IntroRecapUnitTests(unittest.TestCase):
             fonts=DEFAULT_POSTER_FONTS,
             data=SpendingData(1234567, 1250000, 123456789000),
         )
-        for text in (">1.234.567<", ">1.250.000đ<", ">123.456.789.000đ<"):
+        for text in (">0<", ">0đ<", ">1.234.567<", ">1.250.000đ<",
+                     ">123.456.789.000đ<", "@keyframes cnt-orders-0",
+                     "@keyframes cnt-save-0", "@keyframes cnt-spend-0"):
             self.assertIn(text, svg)
         size = float(re.search(
             r'font-size="([0-9.]+)" font-weight="900" fill="#ffcc4d"', svg,
@@ -477,6 +483,11 @@ class IntroRecapUnitTests(unittest.TestCase):
             self.assertEqual(svg.count('class="in station dim-'),
                              6 - len(visited))
             self.assertIn(f">{len(visited)}/6<", svg)
+            self.assertIn("@keyframes sp-fly-0", svg)
+            if visited:
+                self.assertIn(">0/6<", svg)
+                self.assertIn("sp-illuminate", svg)
+                self.assertIn("rc-draw", svg)
             # a lit badge with a mint check per visited chain, a dashed
             # dim badge per other
             self.assertEqual(svg.count('r="17" fill="#4ee1a0"'),
@@ -526,6 +537,8 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn('fill="url(#tail)"', svg)
         self.assertIn("sp-burst", svg)
         self.assertIn('clip-path="url(#clip-horizon)"', svg)
+        self.assertIn("horizon-spin", svg)
+        self.assertIn("sp-spin", svg)
         self.assertEqual(svg.count("data:image/png;base64,"), 2)
 
     def test_format_vnd_and_orders_repository(self):

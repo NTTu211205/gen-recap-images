@@ -89,6 +89,111 @@ _EXTRA_CSS = """
     from { transform: translateY(320px); }
     to { transform: none; }
   }
+  @keyframes sp-blast-zoom {
+    0% { opacity: 1; transform: translate(0px, 0px) rotate(0deg) scale(1); }
+    6% { opacity: 1; transform: translate(-4px, 12px) rotate(-2.2deg)
+      scale(0.99); }
+    12% { opacity: 1; transform: translate(4px, 24px) rotate(2.3deg)
+      scale(0.98); }
+    18% { opacity: 1; transform: translate(-3px, 32px) rotate(-1.9deg)
+      scale(1.02); }
+    24% { opacity: 1; transform: translate(3px, 36px) rotate(1.6deg)
+      scale(1.06); }
+    32% { opacity: 1; transform: translate(-2px, -34px) rotate(-1.2deg)
+      scale(1.26); }
+    46% { opacity: 1; transform: translate(10px, -220px) rotate(1.9deg)
+      scale(1.78); }
+    62% { opacity: 1; transform: translate(14px, -550px) rotate(2.4deg)
+      scale(2.68); }
+    78% { opacity: 1; transform: translate(8px, -1080px) rotate(1.2deg)
+      scale(3.85); }
+    93% { opacity: 1; transform: translate(0px, -1960px) rotate(0deg)
+      scale(4.85); }
+    100% { opacity: 0; transform: translate(0px, -2680px) rotate(0deg)
+      scale(5.2); }
+  }
+  @keyframes sp-afterburner {
+    0% { opacity: 0; transform: scaleY(0.2) scaleX(0.6); }
+    16% { opacity: 0.92; transform: scaleY(0.95) scaleX(1.1); }
+    32% { opacity: 1; transform: scaleY(1.55) scaleX(1.22); }
+    82% { opacity: 1; transform: scaleY(2.25) scaleX(1.36); }
+    100% { opacity: 0; transform: scaleY(2.5) scaleX(1.42); }
+  }
+  @keyframes sp-roar {
+    0%, 100% { transform: scaleY(1) scaleX(1); }
+    50% { transform: scaleY(0.84) scaleX(1.09); }
+  }
+  @keyframes sp-mach {
+    0%, 24% { opacity: 0; transform: translateY(18px) scale(0.86); }
+    42% { opacity: 0.78; transform: translateY(0px) scale(1); }
+    84% { opacity: 0.62; transform: translateY(-6px) scale(1.06); }
+    100% { opacity: 0; transform: translateY(-14px) scale(1.12); }
+  }
+  @keyframes sp-ignite {
+    0% { opacity: 0; transform: scale(0.2); }
+    24% { opacity: 0.95; transform: scale(1.15); }
+    55% { opacity: 0.55; transform: scale(1.65); }
+    100% { opacity: 0; transform: scale(2.15); }
+  }
+  @keyframes sp-sky-flare {
+    0% { opacity: 0; transform: translateY(420px) scale(0.75); }
+    38% { opacity: 0.34; transform: translateY(-40px) scale(1.2); }
+    78% { opacity: 0.2; transform: translateY(-560px) scale(1.35); }
+    100% { opacity: 0; transform: translateY(-980px) scale(1.4); }
+  }
+  @keyframes sp-shock {
+    0% { opacity: 0; transform: scale(0.28); }
+    14% { opacity: 0.95; transform: scale(0.75); }
+    100% { opacity: 0; transform: scale(4.9); }
+  }
+  @keyframes sp-puff-l {
+    0% { opacity: 0; transform: translate(0px, 0px) scale(0.25); }
+    22% { opacity: 0.88; transform: translate(-58px, 16px) scale(0.98); }
+    100% { opacity: 0; transform: translate(-255px, 68px) scale(1.95); }
+  }
+  @keyframes sp-puff-r {
+    0% { opacity: 0; transform: translate(0px, 0px) scale(0.25); }
+    22% { opacity: 0.88; transform: translate(58px, 16px) scale(0.98); }
+    100% { opacity: 0; transform: translate(255px, 68px) scale(1.95); }
+  }
+  @keyframes sp-puff-c {
+    0% { opacity: 0; transform: translateY(-8px) scale(0.3); }
+    24% { opacity: 0.92; transform: translateY(22px) scale(1.12); }
+    100% { opacity: 0; transform: translateY(96px) scale(2.05); }
+  }
+  @keyframes sp-warp {
+    0% { opacity: 0; transform: translateY(-380px) scaleY(0.5); }
+    22% { opacity: 0.62; transform: translateY(120px) scaleY(1.15); }
+    82% { opacity: 0.45; }
+    100% { opacity: 0; transform: translateY(1960px) scaleY(1.35); }
+  }
+  @keyframes sp-spark {
+    0% { opacity: 0; transform: translateY(0px) scaleY(0.4); }
+    16% { opacity: 1; transform: translateY(48px) scaleY(1.2); }
+    100% { opacity: 0; transform: translateY(330px) scaleY(0.5); }
+  }
+  @keyframes sp-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes sp-step-end {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes sp-illuminate {
+    0% { opacity: 0; transform: scale(0.94); }
+    65% { opacity: 1; transform: scale(1.03); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes sp-glow-wave {
+    0% { opacity: 0; transform: scale(0.95); }
+    35% { opacity: 0.85; transform: scale(1.06); }
+    100% { opacity: 0; transform: scale(1.24); }
+  }
+  @keyframes sp-aura {
+    from { opacity: 0; }
+    to { opacity: 0.34; }
+  }
   @keyframes sp-flame {
     0%, 100% { transform: scaleY(1); }
     50% { transform: scaleY(0.72); }
@@ -114,8 +219,103 @@ _EXTRA_CSS = """
 # ------------------------------------------------------------------ helpers
 
 
-def _css(fonts: PosterFonts, weights: tuple[int, ...]) -> str:
-    return _font_face_css(fonts, weights) + _EXTRA_CSS
+def _css(fonts: PosterFonts, weights: tuple[int, ...],
+         extra: Sequence[str] = ()) -> str:
+    parts = [_font_face_css(fonts, weights), _EXTRA_CSS, *extra]
+    return "\n".join(parts)
+
+
+def _count_values(target: int, max_steps: int, money: bool) -> list[int]:
+    """Ascending ease-out integers ending strictly at `target`."""
+    target = max(0, int(target))
+    if target == 0:
+        return [0]
+    if target <= max_steps:
+        return list(range(target + 1))
+    round_unit = (
+        1000 if (money and target >= 100_000 and target % 1000 == 0) else 1
+    )
+    values = [0]
+    for step in range(1, max_steps):
+        eased = 1.0 - (1.0 - step / max_steps) ** 2.3
+        raw = round(target * eased / round_unit) * round_unit
+        if values[-1] < raw < target:
+            values.append(raw)
+    values.append(target)
+    return values
+
+
+def _stepped_text(
+    prefix_id: str,
+    labels: Sequence[str],
+    switch_times: Sequence[float],
+    x: float,
+    y: float,
+    size: float,
+    fill: str,
+    weight: int = 900,
+    anchor: str = "start",
+    extra: str = "",
+) -> tuple[list[str], str]:
+    """Render `labels` switching crisply via CSS `steps(1, end)`."""
+    if len(labels) <= 1:
+        return [], _text(x, y, labels[0], size, fill, weight, anchor, extra)
+    total = switch_times[-1]
+    css: list[str] = []
+    nodes: list[str] = []
+    last = len(labels) - 1
+    for i, value in enumerate(labels):
+        if i == last:
+            anim = "sp-step-end"
+        else:
+            anim = f"{prefix_id}-{i}"
+            p_end = switch_times[i] / total * 100.0
+            if i == 0:
+                css.append(
+                    f"  @keyframes {anim} {{ 0% {{ opacity: 1; }} "
+                    f"{p_end:.3f}% {{ opacity: 0; }} 100% {{ opacity: 0; }} }}"
+                )
+            else:
+                p_start = switch_times[i - 1] / total * 100.0
+                css.append(
+                    f"  @keyframes {anim} {{ 0% {{ opacity: 0; }} "
+                    f"{p_start:.3f}% {{ opacity: 1; }} "
+                    f"{p_end:.3f}% {{ opacity: 0; }} 100% {{ opacity: 0; }} }}"
+                )
+        style = (
+            f' style="animation: {anim} {total:.3f}s '
+            'steps(1, end) 0s 1 both;"'
+        )
+        nodes.append(
+            _text(x, y, value, size, fill, weight, anchor, extra + style)
+        )
+    return css, "".join(nodes)
+
+
+def _counter_text(
+    prefix_id: str,
+    target: int,
+    *,
+    money: bool,
+    start: float,
+    duration: float,
+    max_steps: int,
+    x: float,
+    y: float,
+    size: float,
+    fill: str,
+    anchor: str = "start",
+    extra: str = "",
+) -> tuple[list[str], str]:
+    fmt = format_money if money else format_count
+    labels = [fmt(v) for v in _count_values(target, max_steps, money)]
+    steps = len(labels) - 1
+    times = [
+        start + duration * (i + 1) / steps for i in range(steps)
+    ] if steps else []
+    return _stepped_text(
+        prefix_id, labels, times, x, y, size, fill, 900, anchor, extra,
+    )
 
 
 def _sky_defs() -> str:
@@ -184,11 +384,42 @@ def _planet(pid: str, cx: float, cy: float, r: float, color: str,
             f'<g transform="rotate({tilt} {cx} {cy})">{front}</g>')
 
 
-def _rocket(x: float, y: float, scale: float = 1.0) -> str:
+def _rocket(x: float, y: float, scale: float = 1.0,
+            boost_delay: float | None = None) -> str:
     """Small flat rocket pointing up, nose at (x, y - 110 * scale)."""
+    boost = ""
+    mach = ""
+    if boost_delay is not None:
+        boost = (
+            '<g style="transform-origin: 0px 64px; '
+            f'animation: sp-afterburner 1.76s ease-out {boost_delay:.2f}s '
+            '1 both;">'
+            '<g style="transform-origin: 0px 64px; '
+            f'animation: sp-roar 0.11s ease-in-out {boost_delay:.2f}s '
+            'infinite both;">'
+            '<path d="M-26 64 C-52 132 -32 252 0 348 '
+            'C32 252 52 132 26 64 Z" fill="url(#boost-aura)" />'
+            '<path d="M-23 64 C-32 138 -18 220 0 282 '
+            'C18 220 32 138 23 64 Z" fill="url(#boost-plume)" />'
+            '<path d="M-13 64 C-17 118 -9 162 0 198 '
+            f'C9 162 17 118 13 64 Z" fill="{WHITE}" opacity="0.96" />'
+            '<ellipse cx="0" cy="68" rx="28" ry="11" fill="#fff7cc" '
+            'opacity="0.9" /></g></g>'
+        )
+        mach = (
+            f'<g style="transform-origin: 0px -60px; '
+            f'animation: sp-mach 1.76s ease-out {boost_delay:.2f}s 1 both;">'
+            '<path d="M-76 -18 Q0 -150 76 -18" fill="none" '
+            'stroke="url(#mach-grad)" stroke-width="8" '
+            'stroke-linecap="round" />'
+            '<path d="M-54 -40 Q0 -132 54 -40" fill="none" '
+            f'stroke="{WHITE}" stroke-width="3.5" opacity="0.55" '
+            'stroke-linecap="round" /></g>'
+        )
     return (
         f'<g transform="translate({x} {y}) scale({scale})">'
-        f'<g class="flame"{_loop("sp-flame", 0.4, 0)}>'
+        + boost
+        + f'<g class="flame"{_loop("sp-flame", 0.4, 0)}>'
         f'<path d="M-20 62 Q0 150 20 62 Z" fill="{CORAL}" />'
         f'<path d="M-11 62 Q0 118 11 62 Z" fill="{SUN}" /></g>'
         f'<path d="M-30 30 L-58 74 L-26 64 Z" fill="{CORAL}" />'
@@ -200,8 +431,117 @@ def _rocket(x: float, y: float, scale: float = 1.0) -> str:
         f'<circle cx="0" cy="-4" r="18" fill="{MINT}" stroke="{NAVY}" '
         'stroke-width="6" />'
         f'<rect x="-6" y="44" width="12" height="26" rx="4" fill="{CORAL}" />'
-        "</g>"
+        + mach
+        + "</g>"
     )
+
+
+def _cover_launch_defs() -> str:
+    return "\n".join((
+        _sky_defs(),
+        '    <linearGradient id="boost-plume" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0%" stop-color="{WHITE}" />'
+        f'<stop offset="28%" stop-color="{SUN}" />'
+        f'<stop offset="72%" stop-color="{CORAL}" stop-opacity="0.92" />'
+        f'<stop offset="100%" stop-color="{CORAL}" stop-opacity="0" />'
+        "</linearGradient>",
+        '    <linearGradient id="boost-aura" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0%" stop-color="{SUN}" stop-opacity="0.58" />'
+        f'<stop offset="55%" stop-color="{CORAL}" stop-opacity="0.34" />'
+        f'<stop offset="100%" stop-color="{CORAL}" stop-opacity="0" />'
+        "</linearGradient>",
+        '    <linearGradient id="mach-grad" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0%" stop-color="{WHITE}" stop-opacity="0.95" />'
+        f'<stop offset="55%" stop-color="{MINT}" stop-opacity="0.55" />'
+        f'<stop offset="100%" stop-color="{WHITE}" stop-opacity="0" />'
+        "</linearGradient>",
+        '    <radialGradient id="ignition-glow">'
+        f'<stop offset="0%" stop-color="{WHITE}" />'
+        f'<stop offset="35%" stop-color="{SUN}" stop-opacity="0.9" />'
+        f'<stop offset="72%" stop-color="{CORAL}" stop-opacity="0.4" />'
+        f'<stop offset="100%" stop-color="{CORAL}" stop-opacity="0" />'
+        "</radialGradient>",
+    ))
+
+
+def _cover_launch_fx() -> list[str]:
+    """Warp streaks, bounce light, shockwave rings, smoke and sparks."""
+    streaks = "".join(
+        f'<rect x="{sx}" y="0" width="{sw}" height="{sh}" rx="{sw / 2:.1f}" '
+        f'fill="{col}" style="animation: sp-warp {dur:.2f}s linear '
+        f'{dly:.2f}s 1 both;" />'
+        for sx, sw, sh, col, dur, dly in (
+            (58, 4, 210, WHITE, 0.64, 2.52),
+            (132, 6, 310, LILAC, 0.56, 2.66),
+            (218, 4, 240, SUN, 0.6, 2.82),
+            (302, 5, 290, WHITE, 0.52, 2.6),
+            (388, 3.5, 190, WHITE, 0.58, 2.95),
+            (516, 4, 220, SUN, 0.54, 2.88),
+            (598, 5, 300, WHITE, 0.52, 2.58),
+            (684, 4, 250, MINT, 0.62, 2.74),
+            (768, 6, 320, LILAC, 0.56, 2.68),
+            (842, 4, 210, WHITE, 0.64, 2.55),
+        )
+    )
+    flare = (
+        '<g transform="translate(450 900)">'
+        '<circle cx="0" cy="0" r="420" fill="url(#ignition-glow)" '
+        'style="transform-origin: 0px 0px; '
+        'animation: sp-sky-flare 1.45s ease-in 2.38s 1 both;" /></g>'
+    )
+    glow = (
+        '<circle cx="0" cy="0" r="145" fill="url(#ignition-glow)" '
+        'style="transform-origin: 0px 0px; '
+        'animation: sp-ignite 1.1s ease-out 2.18s 1 both;" />'
+    )
+    shocks = "".join(
+        f'<ellipse cx="0" cy="18" rx="74" ry="18" fill="none" stroke="{col}" '
+        f'stroke-width="{sw}" style="transform-origin: 0px 18px; '
+        f'animation: sp-shock {dur:.2f}s cubic-bezier(.1,.75,.25,1) '
+        f'{dly:.2f}s 1 both;" />'
+        for col, sw, dur, dly in (
+            (SUN, 7, 0.88, 2.52),
+            (MINT, 5, 0.96, 2.64),
+        )
+    )
+    puffs = "".join(
+        f'<g transform="translate({px} {py})">'
+        f'<circle cx="0" cy="0" r="{pr}" fill="{col}" '
+        f'style="transform-origin: 0px 0px; '
+        f'animation: {kf} {dur:.2f}s ease-out {dly:.2f}s 1 both;" /></g>'
+        for px, py, pr, col, kf, dur, dly in (
+            (-36, 36, 56, "#d9d1ff", "sp-puff-l", 1.18, 2.36),
+            (36, 36, 56, "#d9d1ff", "sp-puff-r", 1.18, 2.36),
+            (-70, 52, 46, "#f2f0ff", "sp-puff-l", 1.12, 2.48),
+            (70, 52, 46, "#f2f0ff", "sp-puff-r", 1.12, 2.48),
+            (0, 44, 66, "#f2f0ff", "sp-puff-c", 1.16, 2.34),
+            (0, 26, 48, "#ffe394", "sp-puff-c", 0.86, 2.42),
+            (-18, 48, 42, "#ffe394", "sp-puff-l", 0.92, 2.54),
+            (18, 48, 42, "#ffe394", "sp-puff-r", 0.92, 2.54),
+        )
+    )
+    sparks = "".join(
+        f'<g transform="rotate({ang})">'
+        f'<rect x="{ox}" y="12" width="7" height="32" rx="3.5" fill="{col}" '
+        f'style="transform-origin: 0px 12px; '
+        f'animation: sp-spark {dur:.2f}s ease-out {dly:.2f}s 1 both;" /></g>'
+        for ang, ox, col, dur, dly in (
+            (-42, -8, SUN, 0.72, 2.48),
+            (-26, -4, WHITE, 0.66, 2.54),
+            (-14, -2, CORAL, 0.78, 2.6),
+            (-4, 0, SUN, 0.68, 2.5),
+            (6, 0, WHITE, 0.7, 2.56),
+            (16, 2, CORAL, 0.76, 2.62),
+            (28, 4, SUN, 0.66, 2.52),
+            (44, 8, MINT, 0.74, 2.58),
+        )
+    )
+    return [
+        f'  <g class="warp-lines">{streaks}</g>',
+        f'  {flare}',
+        f'  <g class="launch-pad" transform="translate(450 1236)">'
+        f"{glow}{puffs}{shocks}{sparks}</g>",
+    ]
 
 
 def _header(icons_dir: Path, text: SlideText, fonts: PosterFonts) -> str:
@@ -307,15 +647,7 @@ def build_cover_svg(
                 extra=f' letter-spacing="{-0.04 * year_px:.2f}"')
         + "</g>"
     )
-    # Rocket lifting off with a dotted exhaust trail
-    body.append(
-        f'  <g{_anim("sp-launch", 1.6, 0.6, "cubic-bezier(.2,.8,.2,1)")}>'
-        f'<g{_loop("rc-float", 2.6, 2.4)}>'
-        '<path d="M450 1300 V1370" stroke="rgba(255,255,255,0.35)" '
-        'stroke-width="6" stroke-dasharray="2 16" stroke-linecap="round" />'
-        + _rocket(450, 1110, 1.3) + "</g></g>"
-    )
-    # Start pill
+    # Start pill (placed behind the zooming rocket for depth at the end)
     label = text.fill(text.cover_ribbon)
     label_w = _text_width(label, fonts.semibold, 32, 3)
     h = 96
@@ -323,7 +655,7 @@ def build_cover_svg(
     x, y = 450 - w / 2, 1376
     bx = x + w - 14 - 34
     body.append(
-        f'  <g class="in"{_anim("rc-rise", 0.6, 1.6)}>'
+        f'  <g class="in"{_anim("rc-rise", 0.55, 1.35)}>'
         f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" '
         f'rx="{h / 2}" fill="{WHITE}" />'
         + _text(x + 46, y + h / 2 + 11, label, 32, NAVY, 600,
@@ -335,28 +667,51 @@ def build_cover_svg(
         "</g>"
     )
     body.append(_orbit_dots(0))
-    return _svg(width, height, body, _sky_defs(), _css(fonts, (600, 900)))
+    body.extend(_cover_launch_fx())
+    # Rocket glides in, rumbles at ignition, then blasts upward zooming huge
+    body.append(
+        '  <g transform="translate(450 1110)">'
+        f'<g{_anim("sp-launch", 1.1, 0.45, "cubic-bezier(.2,.8,.2,1)")}>'
+        '<g style="transform-origin: 0px 0px; '
+        'animation: sp-blast-zoom 1.79s linear 2.15s 1 both;">'
+        f'<g{_loop("rc-float", 2.0, 1.55)}>'
+        '<path d="M0 190 V260" stroke="rgba(255,255,255,0.35)" '
+        'stroke-width="6" stroke-dasharray="2 16" stroke-linecap="round"'
+        f'{_anim("sp-fade-out", 0.18, 2.14, "linear")} />'
+        + _rocket(0, 0, 1.3, boost_delay=2.15)
+        + "</g></g></g></g>"
+    )
+    return _svg(width, height, body, _cover_launch_defs(),
+                _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_2
 
 
-def _mission_panel(y: float, planet: str, label: str, value: str,
+def _mission_panel(y: float, planet: str, label: str, amount: int,
                    color: str, fonts: PosterFonts, delay: float,
-                   pid: str, band: str) -> str:
+                   pid: str, band: str, count_start: float,
+                   count_dur: float, max_steps: int) -> tuple[list[str], str]:
     x, w, h = 70, 760, 200
+    value = format_money(amount)
     value_px = _fit(value, fonts.black, 74, w - 230, -0.02)
-    return (
+    css, val_svg = _counter_text(
+        f"cnt-{pid}", amount, money=True, start=count_start,
+        duration=count_dur, max_steps=max_steps, x=x + 192, y=y + 154,
+        size=value_px, fill=color,
+        extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
+    )
+    node = (
         f'  <g class="in"{_anim("rc-rise", 0.6, delay)}>'
         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="40" '
         f'fill="{PANEL}" />'
         + _planet(pid, x + 98, y + h / 2, 46, planet, band, WHITE, -18, 2)
         + _text(x + 196, y + 78, label, 26, LILAC, 600,
                 extra=' letter-spacing="3"')
-        + _text(x + 192, y + 154, value, value_px, color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + val_svg
         + "</g>"
     )
+    return css, node
 
 
 def build_spending_svg(
@@ -384,13 +739,16 @@ def build_spending_svg(
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 290, TEXT_W, -0.04)
     count_base = 350 + 0.74 * count_px
+    ord_css, ord_svg = _counter_text(
+        "cnt-orders", data.order_count, money=False, start=0.65,
+        duration=1.15, max_steps=18, x=450, y=count_base, size=count_px,
+        fill=SUN, anchor="middle",
+        extra=f' letter-spacing="{-0.04 * count_px:.2f}"',
+    )
     body.append(_centered(300, title, _fit(title, fonts.semibold, 44,
                                            TEXT_W), SOFT, 0.25, 600))
     body.append(
-        f'  <g class="in"{_anim("rc-pop", 0.7, 0.45)}>'
-        + _text(450, count_base, count, count_px, SUN, anchor="middle",
-                extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
-        + "</g>"
+        f'  <g class="in"{_anim("rc-pop", 0.7, 0.45)}>' + ord_svg + "</g>"
     )
     body.append(_centered(count_base + 84, subtitle,
                           _fit(subtitle, fonts.black, 54, TEXT_W), WHITE,
@@ -402,17 +760,18 @@ def build_spending_svg(
         'stroke-dasharray="2 12" stroke-linecap="round"'
         f'{_loop("sp-orbit", 6, 0, "linear")} />'
     )
-    body.append(_mission_panel(
-        880, MINT, text.fill(text.savings_label), format_money(data.savings),
-        MINT, fonts, 1.0, "save", "#33c98a",
-    ))
-    body.append(_mission_panel(
-        1120, CORAL, text.fill(text.spend_label),
-        format_money(data.total_spend), WHITE, fonts, 1.25, "spend",
-        "#f0663f",
-    ))
-    body.append(_orbit_dots(1))
-    return _svg(width, height, body, _sky_defs(), _css(fonts, (600, 900)))
+    save_css, save_node = _mission_panel(
+        880, MINT, text.fill(text.savings_label), data.savings,
+        MINT, fonts, 1.0, "save", "#33c98a", 1.25, 1.45, 22,
+    )
+    spend_css, spend_node = _mission_panel(
+        1120, CORAL, text.fill(text.spend_label), data.total_spend,
+        WHITE, fonts, 1.25, "spend", "#f0663f", 1.6, 1.8, 26,
+    )
+    body.extend((save_node, spend_node, _orbit_dots(1)))
+    extra_css = [*ord_css, *save_css, *spend_css]
+    return _svg(width, height, body, _sky_defs(),
+                _css(fonts, (600, 900), extra_css))
 
 
 # ------------------------------------------------------------- image_3
@@ -466,43 +825,96 @@ def build_network_svg(
         + _image_centered(icons_dir / "mwg_logo.png", sx, sy, 126)
         + "</g>"
     )
+    extra_css: list[str] = []
+    lit_start = 2.1
+    lit_step = min(0.56, 2.55 / max(1, len(visited_set)))
+    lit_index = 0
+    tick_times: list[float] = []
     for i, (chain, (orbit, angle)) in enumerate(zip(CHAINS, STATION_ANGLES)):
         lit = chain in visited_set
         px, py = _station_point(orbit, angle)
+        rad = math.radians(angle)
+        dx = round(math.cos(rad) * 620)
+        dy = round(math.sin(rad) * 760)
+        extra_css.append(
+            f"  @keyframes sp-fly-{i} {{"
+            f" 0% {{ opacity: 0; transform: translate({dx}px, {dy}px) "
+            "scale(0.72); }"
+            " 18% { opacity: 1; }"
+            f" 82% {{ opacity: 1; transform: translate({-dx * 0.03:.0f}px, "
+            f"{-dy * 0.03:.0f}px) scale(1.02); }}"
+            " 100% { opacity: 1; transform: none; } }"
+        )
         x, y = px - BADGE_W / 2, py - BADGE_H / 2
         logo = brands_dir / f"{chain}.png"
         ratio = _image_ratio(str(logo))
         logo_w = min(BADGE_W - 44, (BADGE_H - 18) / ratio)
         color = CHAIN_COLORS[chain]
         state = "lit" if lit else "dim"
+        dash = "8 7" if lit else "8 8"
+        dim_badge = (
+            f'<rect x="{x + 1.5:.1f}" y="{y + 1.5:.1f}" '
+            f'width="{BADGE_W - 3}" height="{BADGE_H - 3}" '
+            f'rx="{(BADGE_H - 3) / 2}" fill="rgba(11,16,51,0.6)" '
+            f'stroke="rgba(255,255,255,0.3)" stroke-width="3" '
+            f'stroke-dasharray="{dash}" />'
+            f'<circle cx="{x + 4:.1f}" cy="{py:.1f}" r="14" fill="none" '
+            'stroke="rgba(255,255,255,0.35)" stroke-width="3" />'
+            + _image_centered(logo, px + 8, py, logo_w,
+                              ' filter="url(#grey)" opacity="0.35"')
+        )
         if lit:
-            station = (
+            t_lit = lit_start + lit_index * lit_step
+            lit_index += 1
+            tick_times.append(t_lit + 0.32)
+            glow_wave = (
+                f'<rect class="in" x="{x - 2:.1f}" y="{y - 2:.1f}" '
+                f'width="{BADGE_W + 4}" height="{BADGE_H + 4}" '
+                f'rx="{(BADGE_H + 4) / 2}" fill="none" stroke="{color}" '
+                'stroke-width="8"'
+                f'{_anim("sp-glow-wave", 0.85, t_lit + 0.04, "ease-out")} />'
+            )
+            aura = (
+                f'<rect x="{x - 5:.1f}" y="{y - 5:.1f}" '
+                f'width="{BADGE_W + 10}" height="{BADGE_H + 10}" '
+                f'rx="{(BADGE_H + 10) / 2}" fill="none" stroke="{color}" '
+                'stroke-width="10"'
+                f'{_anim("sp-aura", 0.65, t_lit, "ease-in-out")} />'
+            )
+            lit_face = (
                 f'<rect x="{x:.1f}" y="{y:.1f}" width="{BADGE_W}" '
                 f'height="{BADGE_H}" rx="{BADGE_H / 2}" fill="{WHITE}" />'
                 f'<circle cx="{x + 4:.1f}" cy="{py:.1f}" r="18" '
                 f'fill="{color}" stroke="{NAVY}" stroke-width="4" />'
                 + _image_centered(logo, px + 8, py, logo_w)
-                + f'<circle cx="{x + BADGE_W - 6:.1f}" cy="{y + 4:.1f}" '
+            )
+            check = (
+                f'<g class="in"{_anim("rc-pop", 0.34, t_lit + 0.3)}>'
+                f'<circle cx="{x + BADGE_W - 6:.1f}" cy="{y + 4:.1f}" '
                 f'r="17" fill="{MINT}" stroke="{NAVY}" stroke-width="3" />'
                 f'<path d="M{x + BADGE_W - 13:.1f} {y + 4:.1f} l5 5 l9 -10" '
                 f'fill="none" stroke="{NAVY}" stroke-width="3.5" '
-                'stroke-linecap="round" stroke-linejoin="round" />'
+                'stroke-linecap="round" stroke-linejoin="round" '
+                'stroke-dasharray="24" stroke-dashoffset="24"'
+                f'{_anim("rc-draw", 0.26, t_lit + 0.42, "ease-out")} /></g>'
+            )
+            station = (
+                f'<g{_anim("sp-fade-out", 0.48, t_lit, "ease-in-out")}>'
+                f"{dim_badge}</g>"
+                + aura + glow_wave
+                + f'<g class="in"{_anim("sp-illuminate", 0.62, t_lit)}>'
+                f"{lit_face}</g>"
+                + check
             )
         else:
-            station = (
-                f'<rect x="{x + 1.5:.1f}" y="{y + 1.5:.1f}" '
-                f'width="{BADGE_W - 3}" height="{BADGE_H - 3}" '
-                f'rx="{(BADGE_H - 3) / 2}" fill="rgba(11,16,51,0.6)" '
-                'stroke="rgba(255,255,255,0.3)" stroke-width="3" '
-                'stroke-dasharray="8 8" />'
-                f'<circle cx="{x + 4:.1f}" cy="{py:.1f}" r="14" fill="none" '
-                'stroke="rgba(255,255,255,0.35)" stroke-width="3" />'
-                + _image_centered(logo, px + 8, py, logo_w,
-                                  ' filter="url(#grey)" opacity="0.35"')
-            )
+            station = dim_badge
+        fly_delay = 0.58 + i * 0.11
+        fly_anim = _anim(
+            f"sp-fly-{i}", 0.72, fly_delay, "cubic-bezier(.18,.82,.25,1)",
+        )
         body.append(
-            f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-pop", 0.5, 0.9 + i * 0.12)}>{station}</g>'
+            f'  <g class="in station {state}-{chain}"{fly_anim}>'
+            f"{station}</g>"
         )
 
     count = f"{len(visited_set)}/{len(CHAINS)}"
@@ -514,10 +926,15 @@ def build_network_svg(
     count_w = _text_width(count, fonts.black, count_px, -3)
     unit_w = _text_width(unit, fonts.semibold, unit_px) if unit else 0
     left = 450 - (count_w + (22 + unit_w if unit else 0)) / 2
+    labels = [f"{n}/{len(CHAINS)}" for n in range(len(tick_times) + 1)]
+    cnt_css, cnt_svg = _stepped_text(
+        "cnt-net", labels, tick_times, left, 1340, count_px, SUN,
+        extra=' letter-spacing="-3"',
+    )
+    extra_css.extend(cnt_css)
     body.append(
-        f'  <g class="in"{_anim("rc-rise", 0.6, 1.8)}>'
-        + _text(left, 1340, count, count_px, SUN,
-                extra=' letter-spacing="-3"')
+        f'  <g class="in"{_anim("rc-rise", 0.6, 1.55)}>'
+        + cnt_svg
         + (_text(left + count_w + 22, 1332, unit, unit_px, WHITE, 600)
            if unit else "")
         + "</g>"
@@ -528,7 +945,7 @@ def build_network_svg(
         '.2 .5 .1 0 0  .2 .5 .1 0 0  .2 .5 .1 0 0  0 0 0 1 0" />'
         "</filter>"
     )))
-    return _svg(width, height, body, defs, _css(fonts, (600, 900)))
+    return _svg(width, height, body, defs, _css(fonts, (600, 900), extra_css))
 
 
 # ------------------------------------------------------------- image_4
@@ -659,11 +1076,47 @@ def build_outro_svg(
     )
     wish_px = _fit(wish, fonts.semibold, 36, TEXT_W, min_size=26)
     body.append(_centered(year_base + 90, wish, wish_px, SOFT, 1.1, 600))
-    # planet horizon
+    # rotating planet horizon (4-fold symmetry loops seamlessly every 5s)
+    quadrant = (
+        '<path d="M-210 -475 A520 520 0 0 1 110 -508" fill="none" '
+        'stroke="#9f80f5" stroke-width="58" stroke-linecap="round" />'
+        '<path d="M40 -408 A410 410 0 0 1 265 -312" fill="none" '
+        'stroke="#a587f7" stroke-width="44" stroke-linecap="round" />'
+        '<path d="M-125 -548 A562 562 0 0 1 42 -560" fill="none" '
+        'stroke="#cbb6ff" stroke-width="22" stroke-linecap="round" '
+        'opacity="0.72" />'
+        '<ellipse cx="-140" cy="-468" rx="54" ry="30" '
+        'transform="rotate(-16 -140 -468)" fill="#8e6de8" />'
+        '<ellipse cx="-146" cy="-473" rx="38" ry="18" '
+        'transform="rotate(-16 -146 -473)" fill="#9c7df2" opacity="0.7" />'
+        '<ellipse cx="148" cy="-494" rx="34" ry="19" '
+        'transform="rotate(17 148 -494)" fill="#8e6de8" />'
+        '<circle cx="28" cy="-452" r="22" fill="#8f6ee9" opacity="0.85" />'
+        '<circle cx="242" cy="-418" r="28" fill="#cbb6ff" opacity="0.52" />'
+        '<circle cx="-265" cy="-392" r="18" fill="#8e6de8" opacity="0.8" />'
+    )
+    surface = "".join(
+        f'<g transform="rotate({deg})">{quadrant}</g>'
+        for deg in (0, 90, 180, 270)
+    )
+    cx_h, cy_h, r_h = 450, 1930, 600
     body.append(
-        f'  <g{_anim("sp-launch", 1.4, 0.3, "cubic-bezier(.2,.8,.2,1)")}>'
-        + _planet("horizon", 450, 1930, 600, LILAC, "#a283f7", bands=6)
-        + "</g>"
+        f'  <g{_anim("sp-launch", 1.2, 0.25, "cubic-bezier(.2,.8,.2,1)")}>'
+        f'<clipPath id="clip-horizon">'
+        f'<circle cx="{cx_h}" cy="{cy_h}" r="{r_h}" /></clipPath>'
+        f'<circle cx="{cx_h}" cy="{cy_h}" r="{r_h + 22}" fill="none" '
+        'stroke="rgba(255,255,255,0.22)" stroke-width="3" '
+        'stroke-dasharray="3 16" stroke-linecap="round"'
+        f'{_loop("sp-orbit", 12, 0, "linear")} />'
+        f'<circle cx="{cx_h}" cy="{cy_h}" r="{r_h}" fill="{LILAC}" />'
+        '<g clip-path="url(#clip-horizon)">'
+        f'<g transform="translate({cx_h} {cy_h})">'
+        '<g class="horizon-spin" style="transform-origin: 0px 0px; '
+        f'animation: sp-spin 20s linear 0s infinite both;">{surface}</g></g>'
+        f'<circle cx="{cx_h}" cy="{cy_h}" r="{r_h - 8}" fill="none" '
+        'stroke="#e1d6ff" stroke-width="16" opacity="0.48" />'
+        f'<circle cx="{cx_h + 210}" cy="{cy_h + 180}" r="{r_h}" '
+        f'fill="{NAVY}" opacity="0.16" /></g></g>'
     )
     pw, ph = 250, 84
     body.append(
