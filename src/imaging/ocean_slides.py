@@ -77,7 +77,7 @@ _EXTRA_CSS = """
     0% { opacity: 0; transform: translateY(0); }
     12% { opacity: 0.9; }
     85% { opacity: 0.7; }
-    100% { opacity: 0; transform: translateY(-760px); }
+    100% { opacity: 0; transform: translateY(-820px); }
   }
   @keyframes oc-swim {
     from { transform: translateX(-260px); }
@@ -96,8 +96,8 @@ _EXTRA_CSS = """
     50% { transform: rotate(6deg); }
   }
   @keyframes oc-ray {
-    0%, 100% { opacity: 0.45; }
-    50% { opacity: 1; }
+    0%, 100% { opacity: 0.35; transform: translateX(-14px); }
+    50% { opacity: 0.95; transform: translateX(14px); }
   }
   @keyframes oc-bob {
     0%, 100% { transform: translateY(0); }
@@ -107,7 +107,24 @@ _EXTRA_CSS = """
     0% { opacity: 0; transform: scale(0.2); }
     35% { opacity: 1; }
     80% { opacity: 1; transform: scale(1); }
-    100% { opacity: 0; transform: scale(1.1); }
+    100% { opacity: 0; transform: scale(1.12); }
+  }
+  @keyframes oc-glow {
+    0%, 100% { opacity: 0.35; transform: scale(0.92); }
+    50% { opacity: 0.95; transform: scale(1.08); }
+  }
+  @keyframes oc-step {
+    0% { opacity: 0; }
+    1% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes oc-final {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes oc-check {
+    from { stroke-dashoffset: 46; }
+    to { stroke-dashoffset: 0; }
   }
 """
 
@@ -115,6 +132,16 @@ _SOFT_SHADOW = (
     '    <filter id="soft" x="-20%" y="-30%" width="140%" height="170%">'
     '<feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#06264a" '
     'flood-opacity="0.28" /></filter>'
+    '\n    <linearGradient id="ray-g" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#c8ffff" stop-opacity="0.22" />'
+    '<stop offset="0.65" stop-color="#7ef2f5" stop-opacity="0.07" />'
+    '<stop offset="1" stop-color="#7ef2f5" stop-opacity="0" />'
+    "</linearGradient>"
+    '\n    <radialGradient id="bio-aura">'
+    '<stop offset="0" stop-color="#7ef9ff" stop-opacity="0.42" />'
+    '<stop offset="0.6" stop-color="#3fd0d4" stop-opacity="0.14" />'
+    '<stop offset="1" stop-color="#3fd0d4" stop-opacity="0" />'
+    "</radialGradient>"
 )
 _GREY = (
     '    <filter id="grey"><feColorMatrix type="matrix" values="'
@@ -128,6 +155,77 @@ _GREY = (
 
 def _css(fonts: PosterFonts, weights: tuple[int, ...]) -> str:
     return _font_face_css(fonts, weights) + _EXTRA_CSS
+
+
+def _step_anim(dur: float, delay: float) -> str:
+    return (f' style="animation:oc-step {dur:.3f}s steps(1, end) '
+            f'{delay:.3f}s 1 both;"')
+
+
+def _final_anim(delay: float) -> str:
+    return (f' style="animation:oc-final 0.01s steps(1, end) '
+            f'{delay:.3f}s 1 both;"')
+
+
+def _count_up(
+    target: int,
+    fmt,
+    x: float,
+    y: float,
+    size: float,
+    color: str,
+    delay: float,
+    duration: float = 0.85,
+    steps: int = 8,
+    weight: int = 900,
+    anchor: str = "start",
+    extra: str = "",
+) -> str:
+    """Pure-CSS ease-out count-up using steps(1, end); ends on target."""
+    if target <= 0:
+        return _text(x, y, fmt(target), size, color, weight, anchor, extra)
+    vals: list[int] = []
+    for k in range(steps):
+        frac = 1.0 - (1.0 - k / steps) ** 2.2
+        v = int(round(target * frac))
+        if v < target and (not vals or v != vals[-1]):
+            vals.append(v)
+    if not vals:
+        return _text(x, y, fmt(target), size, color, weight, anchor, extra)
+    dt = duration / len(vals)
+    parts = []
+    for idx, v in enumerate(vals):
+        t0 = delay + idx * dt
+        parts.append(
+            f'<g{_step_anim(dt + 0.015, t0)}>'
+            + _text(x, y, fmt(v), size, color, weight, anchor, extra)
+            + "</g>"
+        )
+    parts.append(
+        f'<g{_final_anim(delay + duration)}>'
+        + _text(x, y, fmt(target), size, color, weight, anchor, extra)
+        + "</g>"
+    )
+    return "".join(parts)
+
+
+def _bio_motes(seed: int, count: int = 10) -> list[str]:
+    """Softly pulsing bioluminescent plankton motes (circles only)."""
+    colors = ("#9bf6ff", "#a0f0e6", YELLOW, WHITE)
+    out = []
+    for i in range(count):
+        k = (i * 13 + seed * 5) % 17
+        x = 65 + (i * 193 + seed * 71) % 770
+        y = 220 + (i * 257 + seed * 113) % 1080
+        r = 3.5 + (k % 3) * 1.8
+        col = colors[i % len(colors)]
+        out.append(
+            f'  <g{_loop("oc-glow", 2.6 + (k % 4) * 0.5, -(k * 0.3))}>'
+            f'<circle cx="{x}" cy="{y}" r="{r * 2.4:.1f}" fill="{col}" '
+            'opacity="0.22" />'
+            f'<circle cx="{x}" cy="{y}" r="{r:.1f}" fill="{col}" /></g>'
+        )
+    return out
 
 
 def _sea_gradient(stops: Sequence[tuple[float, str]]) -> str:
@@ -166,16 +264,17 @@ def _surface(bands: Sequence[tuple[float, float, str, float]]) -> list[str]:
 
 
 def _rays() -> list[str]:
-    """Translucent light wedges from the surface."""
+    """Shimmering translucent caustic light shafts from the surface."""
     out = []
     for i, (x, w, spread) in enumerate((
-        (150, 70, 170), (400, 50, 120), (640, 80, 190), (820, 40, 110),
+        (110, 82, 195), (305, 64, 150), (500, 74, 175),
+        (685, 86, 200), (835, 50, 125),
     )):
         out.append(
-            f'  <g{_loop("oc-ray", 5 + i, -i * 1.7)}>'
+            f'  <g{_loop("oc-ray", 4.6 + i * 0.9, -i * 1.4, "ease-in-out")}>'
             f'<polygon points="{x - w / 2} 0 {x + w / 2} 0 '
-            f'{x + w / 2 + spread} 1250 {x - w / 2 + spread * 0.4} 1250" '
-            'fill="rgba(255,255,255,0.07)" /></g>'
+            f'{x + w / 2 + spread} 1340 {x - w / 2 + spread * 0.35} 1340" '
+            'fill="url(#ray-g)" /></g>'
         )
     return out
 
@@ -195,16 +294,17 @@ def _bubble(cx: float, cy: float, r: float, stroke: float = 3) -> str:
     )
 
 
-def _rising_bubbles(seed: int, count: int = 9) -> list[str]:
+def _rising_bubbles(seed: int, count: int = 15) -> list[str]:
     """Small bubbles rising on a loop from the seabed."""
     out = []
     for i in range(count):
-        k = (i * 7 + seed * 3) % 11
-        x = 40 + i * 820 / max(1, count - 1) + (k - 5) * 6
-        r = 7 + k % 4 * 4
+        k = (i * 7 + seed * 3) % 13
+        x = 36 + i * 828 / max(1, count - 1) + (k - 6) * 5
+        r = 6 + k % 4 * 4
+        y0 = SEABED_Y - 15 - (k % 3) * 80
         out.append(
-            f'  <g transform="translate({x:.0f} {SEABED_Y - 20})">'
-            f'<g{_loop("oc-bubble", 6 + k % 4, -(k * 0.7), "linear")}>'
+            f'  <g transform="translate({x:.0f} {y0})">'
+            f'<g{_loop("oc-bubble", 5.5 + k % 4, -(k * 0.65), "linear")}>'
             + _bubble(0, 0, r, 2) + "</g></g>"
         )
     return out
@@ -333,6 +433,7 @@ def _sea(icons_dir: Path, text: SlideText, fonts: PosterFonts, index: int,
         (88, 10, "rgba(255,255,255,0.14)", 5.5),
     ))
     body += _rising_bubbles(seed)
+    body += _bio_motes(seed, 8)
     defs = _sea_gradient(((0, TURQUOISE), (0.5, "#1a8fb5"), (1, DEEP)))
     return body, defs
 
@@ -366,6 +467,11 @@ def build_cover_svg(
     body += _centered(lines, 420, size, WHITE, 0.3)
 
     cy, r = 420 + size * 1.08 + 300, 230
+    body.append(
+        f'  <g{_loop("oc-glow", 3.4, 0.2, "ease-in-out")}>'
+        f'<circle cx="450" cy="{cy:.1f}" r="{r + 78}" '
+        'fill="url(#bio-aura)" /></g>'
+    )
     body.append(_big_bubble(450, cy, r, 0.6))
     year = text.fill(text.year)
     year_px = _fit(year, fonts.black, 190, 2 * r - 80, -0.03)
@@ -406,10 +512,12 @@ def build_cover_svg(
 # ------------------------------------------------------------- image_2
 
 
-def _stat_card(y: float, tint: str, glyph: str, label: str, value: str,
+def _stat_card(y: float, tint: str, glyph: str, label: str, amount: int,
                value_color: str, fonts: PosterFonts, delay: float) -> str:
     x, w, h = 70, 760, 170
+    value = format_money(amount)
     value_px = _fit(value, fonts.black, 66, w - 230, -0.02)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g class="in"{_anim("rc-rise", 0.6, delay)}>'
         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="85" '
@@ -418,8 +526,8 @@ def _stat_card(y: float, tint: str, glyph: str, label: str, value: str,
         + _text(x + 90, y + h / 2 + 17, glyph, 48, WHITE, anchor="middle")
         + _text(x + 175, y + 66, label, 24, MUTED, 600,
                 extra=' letter-spacing="2"')
-        + _text(x + 172, y + 132, value, value_px, value_color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _count_up(amount, format_money, x + 172, y + 132, value_px,
+                    value_color, delay + 0.16, 0.78, 8, 900, "start", extra)
         + "</g>"
     )
 
@@ -434,7 +542,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: the order count inside a big bubble, savings and total
-    spend on white bubble cards."""
+    spend on white bubble cards with pure-CSS ease-out count-up."""
     body, bg = _sea(icons_dir, text, fonts, 1, 2)
     body += [
         _fish(1335, YELLOW, 0.8, 15, -4, back=True),
@@ -445,26 +553,33 @@ def build_spending_svg(
     body += _centered([title], 270, _fit(title, fonts.semibold, 46, TEXT_W),
                       WHITE, 0.25, weight=600)
     cx, cy, r = 450, 520, 200
+    body.append(
+        f'  <g{_loop("oc-glow", 3.4, 0.3, "ease-in-out")}>'
+        f'<circle cx="{cx}" cy="{cy}" r="{r + 75}" fill="url(#bio-aura)" />'
+        "</g>"
+    )
     body.append(_big_bubble(cx, cy, r, 0.4))
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 210, 2 * r - 60, -0.03)
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.6)}>'
         f'<g{_loop("oc-bob", 4.0, 1.2)}>'
-        + _text(cx, cy + 0.36 * count_px, count, count_px, WHITE,
-                anchor="middle",
-                extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        + _count_up(
+            data.order_count, format_count, cx, cy + 0.36 * count_px,
+            count_px, WHITE, 0.72, 0.88, 9, 900, "middle",
+            f' letter-spacing="{-0.03 * count_px:.2f}"',
+        )
         + "</g></g>"
     )
     body += _centered([subtitle], cy + r + 80,
                       _fit(subtitle, fonts.black, 52, TEXT_W), WHITE, 0.8)
     body.append(_stat_card(
         900, MINT, "%", text.fill(text.savings_label),
-        format_money(data.savings), MINT, fonts, 1.0,
+        data.savings, MINT, fonts, 1.0,
     ))
     body.append(_stat_card(
         1100, CORAL, "đ", text.fill(text.spend_label),
-        format_money(data.total_spend), DEEP, fonts, 1.2,
+        data.total_spend, DEEP, fonts, 1.2,
     ))
     body += _chrome(icons_dir, text, fonts, 1)
     defs = "\n".join((bg, _SOFT_SHADOW))
@@ -474,13 +589,20 @@ def build_spending_svg(
 # ------------------------------------------------------------- image_3
 
 
-def _check(cx: float, cy: float) -> str:
+def _check(cx: float, cy: float, draw_delay: float = 0.0) -> str:
+    extra = ""
+    if draw_delay > 0:
+        extra = (
+            ' stroke-dasharray="46" '
+            f'style="animation:oc-check 0.36s ease-out '
+            f'{draw_delay:.2f}s 1 both;"'
+        )
     return (
         f'<circle cx="{cx:g}" cy="{cy:g}" r="26" fill="{MINT}" '
         f'stroke="{WHITE}" stroke-width="4" />'
         f'<path d="M{cx - 10:g} {cy + 1:g} l7 7 l13 -15" fill="none" '
         f'stroke="{WHITE}" stroke-width="5.5" stroke-linecap="round" '
-        'stroke-linejoin="round" />'
+        f'stroke-linejoin="round"{extra} />'
     )
 
 
@@ -495,7 +617,7 @@ def build_network_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 3: "n/6 chuỗi MWG" and one bubble badge per chain; visited
-    ones bright with the logo and a check, the rest faint and grey."""
+    ones light up sequentially with pearl glow and drawn check."""
     unknown = set(visited) - set(CHAINS)
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
@@ -505,7 +627,9 @@ def build_network_svg(
     size = min(_fit(line, fonts.black, 62, TEXT_W) for line in lines)
     body += _centered(lines, 238, size, WHITE, 0.25)
 
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    n_lit = len(visited_set)
+    total = len(CHAINS)
+    count = f"{n_lit}/{total}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
@@ -514,15 +638,37 @@ def build_network_svg(
     count_w = _text_width(count, fonts.black, count_px, -3)
     unit_w = _text_width(unit, fonts.semibold, unit_px) if unit else 0
     left = 450 - (count_w + (20 + unit_w if unit else 0)) / 2
+    step_t0, step_dt = 0.78, 0.24
+    if n_lit == 0:
+        counter_svg = _text(left, 500, count, count_px, YELLOW,
+                            extra=' letter-spacing="-3"')
+    else:
+        pieces = []
+        for k in range(n_lit):
+            t0 = 0.5 if k == 0 else step_t0 + (k - 1) * step_dt
+            t1 = step_t0 + k * step_dt
+            pieces.append(
+                f'<g{_step_anim(t1 - t0 + 0.015, t0)}>'
+                + _text(left, 500, f"{k}/{total}", count_px, YELLOW,
+                        extra=' letter-spacing="-3"')
+                + "</g>"
+            )
+        pieces.append(
+            f'<g{_final_anim(step_t0 + (n_lit - 1) * step_dt)}>'
+            + _text(left, 500, count, count_px, YELLOW,
+                    extra=' letter-spacing="-3"')
+            + "</g>"
+        )
+        counter_svg = "".join(pieces)
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.5)}>'
-        + _text(left, 500, count, count_px, YELLOW,
-                extra=' letter-spacing="-3"')
+        + counter_svg
         + (_text(left + count_w + 20, 492, unit, unit_px, WHITE, 600)
            if unit else "")
         + "</g>"
     )
 
+    lit_idx = 0
     for i, chain in enumerate(CHAINS):
         lit = chain in visited_set
         cx, cy = BADGE_X[i % 2], BADGE_Y[i // 2]
@@ -531,7 +677,12 @@ def build_network_svg(
         logo_w = min(2 * BADGE_R - 50, 74 / ratio)
         state = "lit" if lit else "dim"
         if lit:
+            t_in = step_t0 + lit_idx * step_dt
+            lit_idx += 1
             badge = (
+                f'<g{_loop("oc-glow", 3.0, t_in + 0.4, "ease-in-out")}>'
+                f'<circle cx="{cx}" cy="{cy}" r="{BADGE_R + 28}" '
+                'fill="url(#bio-aura)" /></g>'
                 f'<circle cx="{cx}" cy="{cy}" r="{BADGE_R}" fill="{WHITE}" '
                 'filter="url(#soft)" />'
                 + _image_centered(logo, cx, cy, logo_w)
@@ -539,9 +690,12 @@ def build_network_svg(
                 f'{cx - 30} {cy - 80}" fill="none" '
                 'stroke="rgba(63,208,212,0.55)" stroke-width="7" '
                 'stroke-linecap="round" />'
-                + _check(cx + 84, cy - 84)
+                + f'<g class="in"{_anim("rc-pop", 0.35, t_in + 0.14)}>'
+                + _check(cx + 84, cy - 84, draw_delay=t_in + 0.24)
+                + "</g>"
             )
         else:
+            t_in = 0.72 + i * 0.1
             badge = (
                 f'<circle cx="{cx}" cy="{cy}" r="{BADGE_R}" '
                 'fill="rgba(255,255,255,0.1)" '
@@ -552,7 +706,7 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-pop", 0.55, 0.8 + i * 0.12)}>'
+            f'{_anim("rc-pop", 0.55, t_in)}>'
             f'<g{_loop("oc-bob", 3.6 + i % 3 * 0.5, 1.6 + i * 0.3)}>'
             f'{badge}</g></g>'
         )
@@ -613,6 +767,12 @@ def build_top_chain_svg(
         raise ValueError(f"Unknown chain: {chain!r}")
     body, bg = _sea(icons_dir, text, fonts, 3, 4)
     body.append(_fish(1000, PURPLE, 0.7, 18, -7, back=True))
+    body += [
+        _burst(150, 560, 68, "#8ef9ff", 0.4),
+        _burst(755, 590, 74, YELLOW, 1.2),
+        _burst(240, 1180, 56, "#a8f0f2", 1.8),
+        _burst(670, 1190, 60, CORAL, 0.9),
+    ]
     lines = _wrap(text.fill(text.top_chain_title), fonts.black, 54,
                   TEXT_W)[:2]
     body += _centered(lines, 245, 54, WHITE, 0.25, step=1.2)
@@ -622,6 +782,10 @@ def build_top_chain_svg(
     logo = brands_dir / f"{chain}.png"
     ratio = _image_ratio(str(logo))
     logo_w = min(w - 120, (h - 100) / ratio)
+    body.append(
+        f'  <g{_loop("oc-glow", 3.2, 0.2, "ease-in-out")}>'
+        f'<circle cx="450" cy="{cy}" r="310" fill="url(#bio-aura)" /></g>'
+    )
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.6)}>'
         f'<g{_loop("oc-bob", 3.6, 1.4)}>'
@@ -634,6 +798,9 @@ def build_top_chain_svg(
     px, py = 450 + w / 2 - 20, cy - h / 2 - 10
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.55, 1.1)}>'
+        f'<g{_loop("oc-glow", 2.4, 1.7, "ease-in-out")}>'
+        f'<circle cx="{px}" cy="{py}" r="88" fill="{CORAL}" opacity="0.24" />'
+        "</g>"
         f'<circle cx="{px}" cy="{py}" r="72" fill="#fff4f2" '
         f'stroke="{CORAL}" stroke-width="6" />'
         f'<path d="M{px - 44} {py - 14} A46 46 0 0 1 {px - 14} {py - 44}" '
@@ -725,8 +892,15 @@ def build_outro_svg(
         _burst(190, 270, 90, CORAL, 0.4),
         _burst(700, 250, 105, YELLOW, 1.2),
         _burst(460, 330, 60, "#a8f0f2", 2.0),
+        _burst(135, 760, 64, "#8ef9ff", 0.7),
+        _burst(770, 810, 72, "#a8f0f2", 1.5),
     ]
-    body += _rising_bubbles(5, 7)
+    body += _rising_bubbles(5, 13)
+    body += _bio_motes(5, 10)
+    body.append(
+        f'  <g{_loop("oc-glow", 3.2, 0.2, "ease-in-out")}>'
+        '<circle cx="450" cy="790" r="320" fill="url(#bio-aura)" /></g>'
+    )
 
     title = text.fill(text.outro_title)
     year = text.fill(text.next_year)
