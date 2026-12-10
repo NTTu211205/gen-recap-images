@@ -1,6 +1,7 @@
 # The 5 recap slides as an original tabletop board game: felt table
-# backgrounds, a winding path of coloured spaces, flat pawns, dice and game
-# cards with coloured headers. No 3D artwork.
+# backgrounds, a winding path of coloured spaces, bouncy flat pawns,
+# rolling dice, game cards with coloured headers, golden trophy shine and
+# festive confetti. No 3D artwork.
 #   image_1  cover: "Cùng MWG nhìn lại", the year on a season card, a path
 #            of spaces leading to the "BẮT ĐẦU NÀO" start square, a pawn
 #            and two dice
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from src.imaging.recap_slides import (
     CANVAS_H,
@@ -52,6 +53,7 @@ __all__ = [
 RED = "#e74c3c"
 BLUE = "#3498db"
 YELLOW = "#f1c40f"
+GOLD_LIGHT = "#ffe57f"
 GREEN = "#2ecc71"
 DEEP_GREEN = "#1e9e55"
 PURPLE = "#8e44ad"
@@ -76,9 +78,11 @@ CHAIN_COLORS = (BLUE, RED, GREEN, ORANGE, PURPLE, YELLOW)
 
 _EXTRA_CSS = """
   @keyframes bg-hop {
-    0%, 100% { transform: translateY(0); }
-    40% { transform: translateY(-34px); }
-    60% { transform: translateY(-34px); }
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    12% { transform: translateY(3px) scale(1.08, 0.9); }
+    45% { transform: translateY(-38px) scale(0.95, 1.07); }
+    58% { transform: translateY(-34px) scale(0.97, 1.04); }
+    85% { transform: translateY(2px) scale(1.06, 0.93); }
   }
   @keyframes bg-advance {
     0% { transform: translate(var(--step), 0); }
@@ -86,8 +90,15 @@ _EXTRA_CSS = """
     100% { transform: none; }
   }
   @keyframes bg-tumble {
-    from { opacity: 0; transform: rotate(-220deg) scale(0.4); }
-    to { opacity: 1; transform: none; }
+    0% { opacity: 0; transform: rotate(-260deg) scale(0.35); }
+    72% { opacity: 1; transform: rotate(14deg) scale(1.08); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes bg-rattle {
+    0%, 80%, 100% { transform: rotate(0deg) translateY(0); }
+    85% { transform: rotate(-7deg) translateY(-5px); }
+    90% { transform: rotate(7deg) translateY(-3px); }
+    95% { transform: rotate(-4deg) translateY(-1px); }
   }
   @keyframes bg-flip {
     0% { transform: scaleX(0); }
@@ -96,6 +107,28 @@ _EXTRA_CSS = """
   @keyframes bg-fall {
     from { transform: translateY(-120px) rotate(0deg); }
     to { transform: translateY(1750px) rotate(420deg); }
+  }
+  @keyframes bg-shine {
+    0%, 100% { transform: scale(0.55) rotate(0deg); opacity: 0.35; }
+    50% { transform: scale(1.22) rotate(35deg); opacity: 1; }
+  }
+  @keyframes bg-tile-glow {
+    0% { transform: scale(0.94); opacity: 0; }
+    45% { transform: scale(1.05); opacity: 0.95; }
+    100% { transform: scale(1.1); opacity: 0; }
+  }
+  @keyframes bg-nudge {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(8px); }
+  }
+  @keyframes bg-step {
+    0% { opacity: 0; }
+    1% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes bg-step-last {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
   }
 """
 
@@ -108,11 +141,16 @@ def _css(fonts: PosterFonts, weights: tuple[int, ...]) -> str:
 
 
 def _felt(index: int) -> tuple[list[str], str]:
-    """Felt table: flat colour, a faint dot weave and a soft vignette."""
+    """Felt table: flat colour, faint dot weave, warm lamp spotlight and
+    a soft vignette."""
     defs = (
         '    <pattern id="felt" width="24" height="24" '
         'patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.6" '
         'fill="rgba(255,255,255,0.07)" /></pattern>\n'
+        '    <radialGradient id="lamp" cx="0.5" cy="0.36" r="0.58">'
+        '<stop offset="0" stop-color="#fff8e7" stop-opacity="0.16" />'
+        '<stop offset="1" stop-color="#fff8e7" stop-opacity="0" />'
+        "</radialGradient>\n"
         '    <radialGradient id="vignette" cx="0.5" cy="0.45" r="0.75">'
         '<stop offset="0.6" stop-color="#000" stop-opacity="0" />'
         '<stop offset="1" stop-color="#000" stop-opacity="0.35" />'
@@ -122,10 +160,76 @@ def _felt(index: int) -> tuple[list[str], str]:
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
         f'fill="{FELT[index]}" />',
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="url(#felt)" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="url(#lamp)" />',
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
         'fill="url(#vignette)" />',
     ]
     return body, defs
+
+
+def _sparkle(cx: float, cy: float, r: float, delay: float,
+             color: str = GOLD_LIGHT) -> str:
+    """Four-point tabletop star sparkle."""
+    d = (
+        f"M0 {-r:.1f} Q0 0 {r:.1f} 0 Q0 0 0 {r:.1f} "
+        f"Q0 0 {-r:.1f} 0 Q0 0 0 {-r:.1f} Z"
+    )
+    return (
+        f'  <g transform="translate({cx:.1f} {cy:.1f})">'
+        f'<g class="in"{_loop("bg-shine", 2.4 + (cx % 1.4), delay)}>'
+        f'<path d="{d}" fill="{color}" /></g></g>'
+    )
+
+
+def _count_frames(target: int, formatter: Callable[[int], str],
+                  steps: int = 8) -> list[str]:
+    """Ease-out sequence ending on the exact formatted target."""
+    if target <= 0:
+        return [formatter(0)]
+    out: list[str] = []
+    for k in range(steps):
+        t = k / (steps - 1)
+        val = (
+            target if k == steps - 1
+            else round(target * (1 - (1 - t) ** 2.4))
+        )
+        s = formatter(val)
+        if not out or out[-1] != s:
+            out.append(s)
+    if out[-1] != formatter(target):
+        out[-1] = formatter(target)
+    return out
+
+
+def _count_up_text(
+    x: float, y: float, target: int, formatter: Callable[[int], str],
+    size: float, fill: str, start: float, duration: float,
+    anchor: str = "start", extra: str = "", steps: int = 8,
+) -> str:
+    """Pure-CSS ease-out count-up using steps(1, end); final frame holds."""
+    frames = _count_frames(target, formatter, steps)
+    if len(frames) == 1:
+        return _text(x, y, frames[0], size, fill, anchor=anchor, extra=extra)
+    slot = duration / (len(frames) - 1)
+    layers = []
+    for i, label in enumerate(frames):
+        t0 = start + i * slot
+        if i < len(frames) - 1:
+            anim = (
+                f' style="animation: bg-step {slot:.2f}s steps(1, end) '
+                f'{t0:.2f}s 1 both;"'
+            )
+        else:
+            anim = (
+                f' style="animation: bg-step-last 0.01s steps(1, end) '
+                f'{t0:.2f}s 1 both;"'
+            )
+        layers.append(
+            f'<g{anim}>'
+            + _text(x, y, label, size, fill, anchor=anchor, extra=extra)
+            + "</g>"
+        )
+    return "".join(layers)
 
 
 def _header(icons_dir: Path, text: SlideText, index: int,
@@ -186,7 +290,7 @@ _PIPS = {
 
 def _die(cx: float, cy: float, size: float, value: int, rotation: float,
          delay: float, face: str = CREAM) -> str:
-    """Flat die showing `value`, tumbling in."""
+    """Flat die showing `value`, tumbling in with periodic lively rattle."""
     x, y = -size / 2, -size / 2
     pips = "".join(
         f'<circle cx="{x + px * size:.1f}" cy="{y + py * size:.1f}" '
@@ -196,11 +300,12 @@ def _die(cx: float, cy: float, size: float, value: int, rotation: float,
     return (
         f'  <g transform="translate({cx:g} {cy:g}) rotate({rotation:g})">'
         f'<g class="in"{_anim("bg-tumble", 0.8, delay)}>'
+        f'<g class="in"{_loop("bg-rattle", 3.4, delay + 1.0)}>'
         f'<rect x="{x + 6:.1f}" y="{y + 8:.1f}" width="{size}" '
         f'height="{size}" rx="{size * 0.2:.1f}" fill="{SHADOW}" />'
         f'<rect x="{x:.1f}" y="{y:.1f}" width="{size}" height="{size}" '
         f'rx="{size * 0.2:.1f}" fill="{face}" />'
-        f"{pips}</g></g>"
+        f"{pips}</g></g></g>"
     )
 
 
@@ -262,6 +367,20 @@ def _cream_lines(lines: Sequence[str], x: float, top: float, size: float,
     ]
 
 
+def _confetti_layer(pieces: Sequence[tuple[float, float, str]]) -> list[str]:
+    """Falling festive tabletop confetti."""
+    out = []
+    for i, (x, delay, color) in enumerate(pieces):
+        w, h = (14, 26) if i % 2 else (18, 18)
+        out.append(
+            f'  <g transform="translate({x} 0)"><g class="in"'
+            f'{_loop("bg-fall", 5.5 + i % 3, delay, "linear")}>'
+            f'<rect x="{-w / 2}" y="{-h / 2}" width="{w}" height="{h}" '
+            f'rx="3" fill="{color}" /></g></g>'
+        )
+    return out
+
+
 # ------------------------------------------------------------- image_1
 
 
@@ -274,7 +393,7 @@ def build_cover_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 1: the title, the year on a season card, a winding path of
-    spaces ending at the start square with a hopping pawn and dice."""
+    spaces ending at the start square with a bouncy pawn and rolling dice."""
     body, defs = _felt(0)
     body.append(_header(icons_dir, text, 0, fonts))
     lines = text.lines(text.cover_title)[:2]
@@ -297,6 +416,11 @@ def build_cover_svg(
                 extra=f' letter-spacing="{-0.03 * year_px:.2f}"')
         + "</g></g>"
     )
+    body += [
+        _sparkle(115, 515, 16, 0.9),
+        _sparkle(795, 535, 18, 1.5),
+        _sparkle(810, 770, 14, 2.0),
+    ]
 
     # Winding path: row 1 left -> right, a turn, row 2 right -> left
     size, step = 80, 96
@@ -333,17 +457,18 @@ def build_cover_svg(
         f'rx="11" fill="{GREEN}" />'
         + _text(sx + 50, sy + 120 + (sh + 30) / 2 + 14, label, label_px, INK,
                 extra=' letter-spacing="1"')
-        + f'<path d="M{sx + start_w - 66:.1f} {sy + 120 + (sh + 30) / 2} '
+        + f'<g{_loop("bg-nudge", 1.3, 1.9)}>'
+        f'<path d="M{sx + start_w - 66:.1f} {sy + 120 + (sh + 30) / 2} '
         f'h34 m-14 -14 l14 14 l-14 14" fill="none" stroke="{RED}" '
         'stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />'
-        "</g>"
+        "</g></g>"
     )
     # Pawn hopping on the first space of row 2's end, dice on the right
     px, py = MARGIN + 8 + 2 * step + size / 2, 860 + 2 * step + size - 8
     body.append(
         f'  <g class="in"{_anim("rc-drop", 0.5, 1.5)}>'
-        f'<g{_loop("bg-hop", 1.1, 2.0)}>' + _pawn(px, py, RED, 0.95)
-        + "</g></g>"
+        f'<g class="in"{_loop("bg-hop", 1.05, 2.0)}>'
+        + _pawn(px, py, RED, 0.95) + "</g></g>"
     )
     body += [
         _die(640, 1270, 96, 2, -14, 1.6),
@@ -356,13 +481,15 @@ def build_cover_svg(
 # ------------------------------------------------------------- image_2
 
 
-def _stat_card(y: float, header: str, label: str, value: str,
+def _stat_card(y: float, header: str, label: str, amount: int,
                value_color: str, glyph: str, fonts: PosterFonts,
                rotation: float, delay: float) -> str:
     w, h = CANVAS_W - 2 * MARGIN, 250
     x = MARGIN
     cx = x + w / 2
+    value = format_money(amount)
     value_px = _fit(value, fonts.black, 84, w - 200, -0.02)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g transform="rotate({rotation} {cx} {y + h / 2})">'
         f'<g class="in"{_anim("bg-flip", 0.55, delay)}>'
@@ -372,9 +499,11 @@ def _stat_card(y: float, header: str, label: str, value: str,
         + f'<circle cx="{x + 92}" cy="{y + 70 + 92}" r="52" '
         f'fill="{header}" />'
         + _text(x + 92, y + 70 + 92 + 17, glyph, 50, CREAM, anchor="middle")
-        + _text(x + 172, y + 70 + 92 + 0.36 * value_px, value, value_px,
-                value_color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _count_up_text(
+            x + 172, y + 70 + 92 + 0.36 * value_px, amount, format_money,
+            value_px, value_color, delay + 0.18, 0.75, anchor="start",
+            extra=extra, steps=7,
+        )
         + "</g></g>"
     )
 
@@ -388,38 +517,44 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: dice and the order count, then savings and total spend
-    on game cards flipping in."""
+    """Slide 2: energetic dice + ease-out count-up on the order count,
+    then savings and total spend on game cards flipping in."""
     body, defs = _felt(1)
     body.append(_header(icons_dir, text, 1, fonts))
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 250, 560, -0.03)
+    count_extra = f' letter-spacing="{-0.03 * count_px:.2f}"'
     body += _cream_lines([title], MARGIN, 280,
                          _fit(title, fonts.semibold, 48, 540), 0.25,
                          weight=600)
     count_base = 300 + 0.78 * count_px
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.45)}>'
-        + _text(MARGIN - 6, count_base, count, count_px, YELLOW,
-                extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        + _count_up_text(
+            MARGIN - 6, count_base, data.order_count, format_count,
+            count_px, YELLOW, 0.48, 0.95, anchor="start", extra=count_extra,
+            steps=9,
+        )
         + "</g>"
     )
     body += _cream_lines([subtitle], MARGIN, count_base + 80,
                          _fit(subtitle, fonts.black, 52,
-                              CANVAS_W - 2 * MARGIN), 0.7)
+                              CANVAS_W - 2 * MARGIN), 0.75)
     body += [
         _die(730, 300, 104, 5, 14, 0.5),
         _die(780, 440, 84, 3, -10, 0.65),
+        _sparkle(640, 225, 15, 1.0),
+        _sparkle(830, 365, 14, 1.7),
     ]
     body.append(_stat_card(
         800, GREEN, text.fill(text.savings_label),
-        format_money(data.savings), DEEP_GREEN, "%", fonts, -2, 1.0,
+        data.savings, DEEP_GREEN, "%", fonts, -2, 1.0,
     ))
     body.append(_stat_card(
         1100, RED, text.fill(text.spend_label),
-        format_money(data.total_spend), INK, "đ", fonts, 2, 1.25,
+        data.total_spend, INK, "đ", fonts, 2, 1.25,
     ))
     body += _track(1)
     return _svg(width, height, body, defs, _css(fonts, (600, 900)))
@@ -428,15 +563,57 @@ def build_spending_svg(
 # ------------------------------------------------------------- image_3
 
 
-def _check(cx: float, cy: float, r: float = 24) -> str:
+def _check(cx: float, cy: float, r: float = 24, delay: float = 0.0) -> str:
+    """Green check disc with a drawn cream checkmark."""
     return (
+        f'<g class="in"{_anim("rc-pop", 0.4, delay)}>'
         f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{GREEN}" '
         f'stroke="{CREAM}" stroke-width="4" />'
         f'<path d="M{cx - r * 0.42:.1f} {cy + 1:.1f} l{r * 0.3:.1f} '
         f'{r * 0.3:.1f} l{r * 0.55:.1f} {-r * 0.6:.1f}" fill="none" '
         f'stroke="{CREAM}" stroke-width="{r * 0.24:.1f}" '
-        'stroke-linecap="round" stroke-linejoin="round" />'
+        'stroke-linecap="round" stroke-linejoin="round" '
+        'stroke-dasharray="44" stroke-dashoffset="44"'
+        f'{_anim("rc-draw", 0.36, delay + 0.12, "ease-out")} /></g>'
     )
+
+
+def _stepped_board_counter(
+    x: float, y: float, total: int, visited_delays: list[float],
+) -> str:
+    """Pure-CSS stepped counter 0/6 -> 1/6 -> ... -> n/6 synced to tiles."""
+    n = len(visited_delays)
+    if n == 0:
+        return _text(x, y, f"0/{total}", 112, YELLOW,
+                     extra=' letter-spacing="-2"')
+    layers = []
+    t_first = visited_delays[0]
+    layers.append(
+        f'<g style="animation: bg-step {t_first:.2f}s steps(1, end) '
+        '0.00s 1 both;">'
+        + _text(x, y, f"0/{total}", 112, YELLOW,
+                extra=' letter-spacing="-2"')
+        + "</g>"
+    )
+    for k, delay in enumerate(visited_delays, start=1):
+        label = f"{k}/{total}"
+        if k < n:
+            dur = max(0.08, visited_delays[k] - delay)
+            anim = (
+                f' style="animation: bg-step {dur:.2f}s steps(1, end) '
+                f'{delay:.2f}s 1 both;"'
+            )
+        else:
+            anim = (
+                f' style="animation: bg-step-last 0.01s steps(1, end) '
+                f'{delay:.2f}s 1 both;"'
+            )
+        layers.append(
+            f'<g{anim}>'
+            + _text(x, y, label, 112, YELLOW, extra=' letter-spacing="-2"')
+            + "</g>"
+        )
+    return "".join(layers)
 
 
 def build_network_svg(
@@ -449,8 +626,8 @@ def build_network_svg(
     visited: Sequence[str],
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 3: a board of 6 property cards, one per chain; the visited
-    chains are owned: logo, token and check."""
+    """Slide 3: a board of 6 property cards, sequential tile light-up with
+    bouncy pawns, drawn checks and stepped 0/6 -> n/6 counter."""
     unknown = set(visited) - set(CHAINS)
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
@@ -467,17 +644,26 @@ def build_network_svg(
                for line in lines)
     body += _cream_lines(lines, MARGIN, 250, size, 0.25)
 
+    lit_delays: dict[str, float] = {}
+    visited_order: list[float] = []
+    for chain in CHAINS:
+        if chain in visited_set:
+            t_lit = 1.05 + len(visited_order) * 0.28
+            lit_delays[chain] = t_lit
+            visited_order.append(t_lit)
+
     count = f"{len(visited_set)}/{len(CHAINS)}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
     )
     count_w = _text_width(count, fonts.black, 112, -2)
+    counter_y = 250 + size * 1.08 + 140
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.5)}>'
-        + _text(MARGIN, 250 + size * 1.08 + 140, count, 112, YELLOW,
-                extra=' letter-spacing="-2"')
-        + (_text(MARGIN + count_w + 22, 250 + size * 1.08 + 132, unit, 42,
+        + _stepped_board_counter(MARGIN, counter_y, len(CHAINS),
+                                 visited_order)
+        + (_text(MARGIN + count_w + 22, counter_y - 8, unit, 42,
                  CREAM, 600) if unit else "")
         + "</g>"
     )
@@ -491,14 +677,23 @@ def build_network_svg(
         body_cy = y + 54 + (CARD_H - 54) / 2
         state = "lit" if lit else "dim"
         if lit:
+            t_lit = lit_delays[chain]
             card = (
-                _card_shape(x, y, CARD_W, CARD_H, CHAIN_COLORS[i], 54)
+                f'<g class="in"{_anim("bg-tile-glow", 0.7, t_lit)}>'
+                f'<rect x="{x - 7}" y="{y - 7}" width="{CARD_W + 14}" '
+                f'height="{CARD_H + 14}" rx="30" fill="none" '
+                f'stroke="{YELLOW}" stroke-width="6" /></g>'
+                + _card_shape(x, y, CARD_W, CARD_H, CHAIN_COLORS[i], 54)
                 + _text(x + 28, y + 37, f"Ô {i + 1:02d}", 24, CREAM, 600,
                         extra=' letter-spacing="3"')
                 + _image_centered(logo, x + CARD_W / 2, body_cy - 8, logo_w)
+                + f'<g class="in"{_loop("bg-hop", 1.3 + (i % 3) * 0.2, t_lit)}'
+                + ">"
                 + _pawn(x + 44, y + CARD_H - 14, CHAIN_COLORS[i], 0.42)
-                + _check(x + CARD_W - 30, y + 27, 22)
+                + "</g>"
+                + _check(x + CARD_W - 30, y + 27, 22, t_lit + 0.05)
             )
+            card_delay = 0.75 + i * 0.09
         else:
             card = (
                 f'<rect x="{x + 1.5}" y="{y + 1.5}" width="{CARD_W - 3}" '
@@ -516,15 +711,22 @@ def build_network_svg(
                                   logo_w * 0.92,
                                   ' filter="url(#grey)" opacity="0.4"')
             )
+            card_delay = 0.8 + i * 0.12
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("bg-flip", 0.5, 0.8 + i * 0.12)}>{card}</g>'
+            f'{_anim("bg-flip", 0.5, card_delay)}>{card}</g>'
         )
     body += _track(2)
     return _svg(width, height, body, defs, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_4
+
+
+_WIN_CONFETTI = (
+    (110, -0.5, YELLOW), (240, -2.8, CREAM), (680, -1.4, YELLOW),
+    (800, -3.7, ORANGE), (390, -4.6, GREEN), (540, -2.1, BLUE),
+)
 
 
 def _trophy(cx: float, cy: float, s: float, color: str = YELLOW) -> str:
@@ -540,7 +742,7 @@ def _trophy(cx: float, cy: float, s: float, color: str = YELLOW) -> str:
         f'<rect x="-6" y="16" width="12" height="12" fill="{color}" />'
         f'<rect x="-18" y="28" width="36" height="8" rx="3" '
         f'fill="{color}" />'
-        '<path d="M-12 -24 V-8" stroke="rgba(255,255,255,0.6)" '
+        '<path d="M-12 -24 V-8" stroke="rgba(255,255,255,0.75)" '
         'stroke-width="5" stroke-linecap="round" />'
         "</g>"
     )
@@ -558,11 +760,18 @@ def build_top_chain_svg(
     orders: int,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 4: the winner's card (trophy header, logo), the "#1"
-    rosette, the chain's name and order count."""
+    """Slide 4: the winner's card with golden trophy shine and celebratory
+    confetti, the "#1" rosette, the chain's name and order count."""
     if chain not in CHAINS:
         raise ValueError(f"Unknown chain: {chain!r}")
     body, defs = _felt(3)
+    defs += (
+        '\n    <radialGradient id="trophy-glow" cx="0.5" cy="0.5" r="0.5">'
+        '<stop offset="0" stop-color="#ffe57f" stop-opacity="0.45" />'
+        '<stop offset="1" stop-color="#ffe57f" stop-opacity="0" />'
+        "</radialGradient>"
+    )
+    body += _confetti_layer(_WIN_CONFETTI)
     body.append(_header(icons_dir, text, 3, fonts))
     lines = _wrap(text.fill(text.top_chain_title), fonts.black, 56,
                   CANVAS_W - 2 * MARGIN)[:2]
@@ -574,6 +783,10 @@ def build_top_chain_svg(
     ratio = _image_ratio(str(logo))
     logo_w = min(w - 140, 170 / ratio)
     body.append(
+        f'  <circle cx="450" cy="{y + 120}" r="360" fill="url(#trophy-glow)"'
+        f'{_anim("rc-fade", 0.7, 0.4, "linear")} />'
+    )
+    body.append(
         f'  <g transform="rotate(-2 450 {y + h / 2})">'
         f'<g class="in"{_anim("bg-flip", 0.6, 0.5)}>'
         + _card_shape(x, y, w, h, YELLOW, 110)
@@ -581,6 +794,12 @@ def build_top_chain_svg(
         + _image_centered(logo, 450, y + 110 + (h - 110) / 2, logo_w)
         + "</g></g>"
     )
+    body += [
+        _sparkle(365, y + 48, 16, 0.9, CREAM),
+        _sparkle(535, y + 52, 18, 1.4, CREAM),
+        _sparkle(135, y + 200, 16, 1.8, GOLD_LIGHT),
+        _sparkle(775, y + 290, 18, 1.2, GOLD_LIGHT),
+    ]
     # "#1" rosette with ribbon tails
     rx, ry = x + w - 30, y + 20
     petals = "".join(
@@ -626,8 +845,8 @@ def build_top_chain_svg(
     )
     body += [
         f'  <g class="in"{_anim("rc-drop", 0.5, 1.8)}>'
-        f'<g{_loop("bg-hop", 1.2, 2.4)}>' + _pawn(150, 1330, YELLOW, 0.9)
-        + "</g></g>",
+        f'<g class="in"{_loop("bg-hop", 1.1, 2.3)}>'
+        + _pawn(150, 1330, YELLOW, 0.9) + "</g></g>",
         _die(760, 1290, 88, 1, 12, 1.9),
     ]
     body += _track(3)
@@ -641,7 +860,8 @@ _CONFETTI = (
     (90, 0, RED), (190, -2.1, YELLOW), (300, -4.3, BLUE), (420, -1.2, GREEN),
     (520, -3.4, PURPLE), (630, -0.6, ORANGE), (730, -2.8, YELLOW),
     (820, -5.0, RED), (140, -5.6, GREEN), (370, -3.0, ORANGE),
-    (580, -4.8, BLUE), (770, -1.7, PURPLE),
+    (580, -4.8, BLUE), (770, -1.7, PURPLE), (250, -0.9, GOLD_LIGHT),
+    (480, -2.4, CREAM), (690, -4.0, RED), (850, -1.1, GREEN),
 )
 
 
@@ -653,8 +873,8 @@ def build_outro_svg(
     fonts: PosterFonts,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 5: the finish line: checkered banner, falling confetti, the
-    greeting and the finish square with the MWG logo."""
+    """Slide 5: the finish line: checkered banner, rich confetti shower,
+    golden trophy sparkles, the greeting and finish square with pawns."""
     body, defs = _felt(4)
     defs += (
         '\n    <pattern id="checker" width="40" height="40" '
@@ -662,16 +882,13 @@ def build_outro_svg(
         f'<rect width="40" height="40" fill="{CREAM}" />'
         f'<rect width="20" height="20" fill="{INK}" />'
         f'<rect x="20" y="20" width="20" height="20" fill="{INK}" />'
-        "</pattern>"
+        "</pattern>\n"
+        '    <radialGradient id="win-aura" cx="0.5" cy="0.5" r="0.5">'
+        '<stop offset="0" stop-color="#f1c40f" stop-opacity="0.32" />'
+        '<stop offset="1" stop-color="#f1c40f" stop-opacity="0" />'
+        "</radialGradient>"
     )
-    for i, (x, delay, color) in enumerate(_CONFETTI):
-        w, h = (14, 26) if i % 2 else (18, 18)
-        body.append(
-            f'  <g transform="translate({x} 0)"><g class="in"'
-            f'{_loop("bg-fall", 6 + i % 3, delay, "linear")}>'
-            f'<rect x="{-w / 2}" y="{-h / 2}" width="{w}" height="{h}" '
-            f'rx="3" fill="{color}" /></g></g>'
-        )
+    body += _confetti_layer(_CONFETTI)
     body.append(_header(icons_dir, text, 4, fonts))
     body.append(
         f'  <g class="left"{_anim("rc-wipe", 0.7, 0.3)}>'
@@ -683,6 +900,10 @@ def build_outro_svg(
     wish = text.fill(text.outro_wish)
     title_px = _fit(title, fonts.black, 82, CANVAS_W - 2 * MARGIN, -0.02)
     year_px = _fit(year, fonts.black, 300, CANVAS_W - 2 * MARGIN, -0.04)
+    body.append(
+        f'  <circle cx="450" cy="610" r="320" fill="url(#win-aura)"'
+        f'{_anim("rc-fade", 0.7, 0.6, "linear")} />'
+    )
     body += _cream_lines([title], 450, 440, title_px, 0.5, anchor="middle")
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.75)}>'
@@ -691,6 +912,12 @@ def build_outro_svg(
                 extra=f' letter-spacing="{-0.04 * year_px:.2f}"')
         + "</g>"
     )
+    body += [
+        _sparkle(120, 560, 20, 0.8, GOLD_LIGHT),
+        _sparkle(785, 575, 22, 1.3, GOLD_LIGHT),
+        _sparkle(155, 1020, 16, 1.9, CREAM),
+        _sparkle(750, 1015, 18, 1.1, GOLD_LIGHT),
+    ]
     wish_px = _fit(wish, fonts.semibold, 36, CANVAS_W - 2 * MARGIN,
                    min_size=26)
     body += _cream_lines([wish], 450, 460 + 0.8 * year_px + 90, wish_px,
@@ -714,7 +941,7 @@ def build_outro_svg(
                                      (640, GREEN), (750, PURPLE))):
         body.append(
             f'  <g class="in"{_anim("rc-drop", 0.45, 1.5 + i * 0.12)}>'
-            f'<g{_loop("bg-hop", 1.0 + i * 0.15, 2.0 + i * 0.2)}>'
+            f'<g class="in"{_loop("bg-hop", 0.95 + i * 0.14, 2.0 + i * 0.2)}>'
             + _pawn(px, 1300, color, 0.8) + "</g></g>"
         )
     body += _track(4)
