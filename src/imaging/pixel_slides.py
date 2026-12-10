@@ -203,6 +203,14 @@ _EXTRA_CSS = """
     70% { opacity: 1; transform: scale(1); }
     100% { opacity: 0; transform: scale(1.1); }
   }
+  @keyframes px-step-on {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes px-step-hold {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
 """
 
 
@@ -375,11 +383,12 @@ def _ground() -> list[str]:
 
 
 def _hud(icons_dir: Path, index: int, text: SlideText) -> list[str]:
-    """MWG logo box (left), "STAGE n/5" and 3 hearts (right)."""
+    """MWG logo box (left), "STAGE n/5", 3 hearts and blinking cursor."""
     stage = f"STAGE {index + 1}/{SLIDE_COUNT}"
     hearts = "".join(
         _sprite(HEART, 690 + i * 66, 118, 8) for i in range(3)
     )
+    recap = f"RECAP {text.fill(text.year)}"
     return [
         f'  <g{_anim("rc-fade", 0.4, 0.05, "steps(3, end)")}>'
         + _box(40, 40, 230, 96, WHITE)
@@ -389,10 +398,51 @@ def _hud(icons_dir: Path, index: int, text: SlideText) -> list[str]:
         + hearts
         + "</g>",
         f'  <g{_anim("rc-fade", 0.4, 0.15, "steps(3, end)")}>'
-        + _stext(48, 178, f"RECAP {text.fill(text.year)}", 22,
-                 GOLD, "start", 600, offset=3, extra=' letter-spacing="3"')
+        + _stext(48, 178, recap, 22, GOLD, "start", 600, offset=3,
+                 extra=' letter-spacing="3"')
+        + f'<g class="px"{_loop("px-blink", 0.9, 0.4, "linear")}>'
+        f'<rect x="{48 + len(recap) * 16 + 10}" y="158" width="12" '
+        f'height="22" fill="{CYAN}" /></g>'
         + "</g>",
     ]
+
+
+def _countup_values(target: int, steps: int = 8) -> list[int]:
+    """Ease-out integer progression ending at target."""
+    if target <= 0:
+        return [0]
+    vals: list[int] = [0]
+    for i in range(1, steps):
+        frac = 1 - (1 - i / steps) ** 2
+        v = int(round(target * frac))
+        if v > vals[-1] and v < target:
+            vals.append(v)
+    vals.append(target)
+    return vals
+
+
+def _stepped_frames(
+    frames: Sequence[str], start: float, dur: float,
+) -> str:
+    """Pure-CSS steps(1, end) sequence holding the final frame."""
+    if len(frames) <= 1:
+        return frames[0] if frames else ""
+    slot = dur / (len(frames) - 1)
+    parts = []
+    for i, content in enumerate(frames[:-1]):
+        t = start + i * slot
+        style = (
+            f' style="opacity:0;animation:px-step-on {slot:.3f}s '
+            f'steps(1, end) {t:.3f}s 1;"'
+        )
+        parts.append(f"<g{style}>{content}</g>")
+    t_end = start + (len(frames) - 1) * slot
+    end_style = (
+        f' style="opacity:0;animation:px-step-hold 0.01s '
+        f'steps(1, end) {t_end:.3f}s 1 forwards;"'
+    )
+    parts.append(f"<g{end_style}>{frames[-1]}</g>")
+    return "".join(parts)
 
 
 def _xp_bar(index: int) -> str:
@@ -486,6 +536,12 @@ def build_cover_svg(
     for i in range(5):
         body.append(_coin(450 - 2.5 * 120 + i * 120 + (120 - coin_w) / 2,
                           year_y + 70, 10, 1.0 + i * 0.1))
+    body += [
+        _star_sprite(110, 420, 8, 0.2),
+        _star_sprite(760, 480, 9, 0.7),
+        _star_sprite(90, 980, 7, 1.1),
+        _star_sprite(775, 960, 8, 1.4),
+    ]
 
     # Start prompt: blinking arrow + label in a dialog box
     label = text.fill(text.cover_ribbon)
@@ -510,19 +566,34 @@ def build_cover_svg(
 # ------------------------------------------------------------- image_2
 
 
-def _stat_box(y: float, sprite: Sequence[str], label: str, value: str,
-              color: str, fonts: PosterFonts, delay: float) -> str:
-    x, w, h = 70, 760, 190
+def _stat_box(y: float, sprite: Sequence[str], label: str, amount: int,
+              color: str, bar_color: str, fill_pct: float,
+              fonts: PosterFonts, delay: float) -> str:
+    x, w, h = 70, 760, 198
     sw, sh = _sprite_size(sprite, 9)
-    value_px = _fit(value, fonts.black, 70, w - 230, -0.01)
+    final = format_money(amount)
+    value_px = _fit(final, fonts.black, 70, w - 230, -0.01)
+    vals = _countup_values(max(0, int(amount)), steps=6)
+    frames = [
+        _text(x + 178, y + 136, format_money(v), value_px, color,
+              extra=f' letter-spacing="{-0.01 * value_px:.2f}"')
+        for v in vals
+    ]
+    bar_x, bar_y, bar_w, bar_h = x + 178, y + 154, w - 216, 18
+    fill_w = max(24.0, (bar_w - 8) * fill_pct)
     return (
         f'  <g class="in"{_anim("px-pop", 0.45, delay, "steps(5, end)")}>'
         + _box(x, y, w, h, WHITE)
         + _sprite(sprite, x + 50 + (100 - sw) / 2, y + (h - sh) / 2, 9)
-        + _text(x + 180, y + 74, label, 28, SLATE, extra=' letter-spacing="3"')
-        + _text(x + 178, y + 150, value, value_px, color,
-                extra=f' letter-spacing="{-0.01 * value_px:.2f}"')
-        + "</g>"
+        + _text(x + 180, y + 62, label, 26, SLATE, extra=' letter-spacing="3"')
+        + _stepped_frames(frames, delay + 0.25, 0.7)
+        + f'<g class="px">'
+        f'<rect x="{bar_x}" y="{bar_y}" width="{bar_w}" height="{bar_h}" '
+        f'fill="{NIGHT}" />'
+        f'<rect class="left" x="{bar_x + 4}" y="{bar_y + 4}" '
+        f'width="{fill_w:.1f}" height="{bar_h - 8}" fill="{bar_color}"'
+        f'{_anim("px-fill", 0.75, delay + 0.2, "steps(6, end)")} />'
+        "</g></g>"
     )
 
 
@@ -536,7 +607,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: day level with clouds, the order count huge with a hard
-    shadow, savings and total spend in dialog boxes."""
+    shadow, savings and total spend in dialog boxes with HP/XP bars."""
     body = _day_sky()
     body += _ground()
     body += _hud(icons_dir, 1, text)
@@ -546,24 +617,35 @@ def build_spending_svg(
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 270, TEXT_W, -0.03)
     count_y = 370 + 0.74 * count_px
+    count_vals = _countup_values(max(0, int(data.order_count)), steps=8)
+    count_frames = [
+        _stext(450, count_y, format_count(v), count_px, GOLD, offset=12,
+               extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        for v in count_vals
+    ]
     body += [
         f'  <g class="in"{_anim("px-pop", 0.4, 0.25, "steps(4, end)")}>'
         + _stext(450, 300, title, _fit(title, fonts.black, 52, TEXT_W),
                  WHITE)
         + "</g>",
         f'  <g class="in"{_anim("px-pop", 0.5, 0.5, "steps(5, end)")}>'
-        + _stext(450, count_y, count, count_px, GOLD, offset=12,
-                 extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        + _stepped_frames(count_frames, 0.65, 0.85)
         + "</g>",
         f'  <g class="in"{_anim("px-pop", 0.4, 0.8, "steps(4, end)")}>'
         + _stext(450, count_y + 86, subtitle,
                  _fit(subtitle, fonts.black, 54, TEXT_W), WHITE)
         + "</g>",
+        _star_sprite(110, 460, 8, 0.4),
+        _star_sprite(760, 440, 8, 0.9),
     ]
-    body.append(_stat_box(860, COIN, text.fill(text.savings_label),
-                          format_money(data.savings), GREEN, fonts, 1.1))
-    body.append(_stat_box(1090, BAG, text.fill(text.spend_label),
-                          format_money(data.total_spend), RED, fonts, 1.35))
+    body.append(_stat_box(
+        850, COIN, text.fill(text.savings_label), data.savings,
+        GREEN, LIME, 0.72, fonts, 1.1,
+    ))
+    body.append(_stat_box(
+        1090, BAG, text.fill(text.spend_label), data.total_spend,
+        RED, ORANGE, 0.94, fonts, 1.35,
+    ))
     body.append(_xp_bar(1))
     return _svg(width, height, body, css=_css(fonts))
 
@@ -607,7 +689,8 @@ def build_network_svg(
             + _stext(450, 290 + i * size * 1.12, line, size, WHITE)
             + "</g>"
         )
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    lit_count = len(visited_set)
+    count = f"{lit_count}/{len(CHAINS)}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
@@ -616,26 +699,42 @@ def build_network_svg(
     count_w = _text_width(count, fonts.black, count_px)
     unit_w = _text_width(unit, fonts.black, unit_px) if unit else 0
     left = 450 - (count_w + (24 + unit_w if unit else 0)) / 2
+    count_frames = [
+        _stext(left, 520, f"{k}/{len(CHAINS)}", count_px, GOLD, "start",
+               offset=8)
+        for k in range(lit_count + 1)
+    ]
+    count_svg = (
+        _stepped_frames(count_frames, 0.85, max(0.35, lit_count * 0.22))
+        if lit_count > 0 else count_frames[0]
+    )
     body.append(
         f'  <g class="in"{_anim("px-pop", 0.45, 0.5, "steps(5, end)")}>'
-        + _stext(left, 520, count, count_px, GOLD, "start", offset=8)
+        + count_svg
         + (_stext(left + count_w + 24, 512, unit, unit_px, WHITE, "start")
            if unit else "")
         + "</g>"
     )
-    # 6-block bar
+    # 6-block bar: each unlocked block pops in with its stage-clear slot
     bx, bw = 150, 600
     block_w = (bw - 32 - 5 * 10) / 6
-    blocks = "".join(
-        f'<rect x="{bx + 16 + i * (block_w + 10):.1f}" y="586" '
-        f'width="{block_w:.1f}" height="28" '
-        f'fill="{LIME if i < len(visited_set) else NIGHT}" />'
-        for i in range(len(CHAINS))
-    )
+    blocks = []
+    for i in range(len(CHAINS)):
+        lit_blk = i < lit_count
+        anim = (
+            _anim("px-fill", 0.28, 0.85 + i * 0.22, "steps(4, end)")
+            if lit_blk else ""
+        )
+        cls = ' class="left"' if lit_blk else ""
+        blocks.append(
+            f'<rect{cls} x="{bx + 16 + i * (block_w + 10):.1f}" y="586" '
+            f'width="{block_w:.1f}" height="28" '
+            f'fill="{LIME if lit_blk else NIGHT}"{anim} />'
+        )
     body.append(
-        f'  <g{_anim("px-fill", 0.8, 0.7, "steps(6, end)")} class="left">'
+        f'  <g{_anim("rc-fade", 0.35, 0.65, "steps(3, end)")}>'
         + _box(bx, 570, bw, 60, NIGHT, WHITE, None, 6)
-        + f'<g class="px">{blocks}</g></g>'
+        + f'<g class="px">{"".join(blocks)}</g></g>'
     )
 
     ordered = [c for c in CHAINS if c in visited_set] + [
@@ -651,13 +750,20 @@ def build_network_svg(
         logo_w = min(SLOT_W - 110, (SLOT_H - 70) / ratio)
         state = "lit" if lit else "dim"
         if lit:
+            delay = 0.85 + i * 0.22
+            check_pop = (
+                f'<g class="in"'
+                f'{_anim("px-pop", 0.3, delay + 0.14, "steps(3, end)")}>'
+                + _sprite(CHECK, x + SLOT_W - cw - 18, y + 18, 7) + "</g>"
+            )
             slot = (
                 _box(x, y, SLOT_W, SLOT_H, WHITE, NIGHT, NIGHT)
                 + _image_centered(logo, x + SLOT_W / 2 - 16, y + SLOT_H / 2,
                                   logo_w)
-                + _sprite(CHECK, x + SLOT_W - cw - 18, y + 18, 7)
+                + check_pop
             )
         else:
+            delay = 0.72 + i * 0.08
             slot = (
                 _box(x, y, SLOT_W, SLOT_H, NIGHT, SLATE, None)
                 + _image_centered(logo, x + SLOT_W / 2 - 16, y + SLOT_H / 2,
@@ -668,7 +774,7 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("px-pop", 0.35, 0.9 + i * 0.12, "steps(4, end)")}>'
+            f'{_anim("px-pop", 0.35, delay, "steps(4, end)")}>'
             f"{slot}</g>"
         )
     body.append(_xp_bar(2))
@@ -818,6 +924,8 @@ def build_outro_svg(
         _burst(170, 380, RED, GOLD, 0.2),
         _burst(730, 370, CYAN, WHITE, 1.0),
         _burst(450, 320, LIME, GOLD, 1.7),
+        _burst(140, 880, ORANGE, GOLD, 0.65, 2.8),
+        _burst(760, 860, CYAN, LIME, 1.35, 2.8),
     ]
     body += _ground()
     body += _hud(icons_dir, 4, text)
