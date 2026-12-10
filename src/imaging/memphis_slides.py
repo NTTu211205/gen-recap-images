@@ -77,14 +77,42 @@ _EXTRA_CSS = """
     25% { transform: translateX(6px) rotate(2deg); }
     75% { transform: translateX(-6px) rotate(-2deg); }
   }
+  @keyframes mp-drift {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    33% { transform: translate(5px, -10px) rotate(4deg); }
+    66% { transform: translate(-4px, -5px) rotate(-3deg); }
+  }
+  @keyframes mp-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.07); }
+  }
   @keyframes mp-slide {
     from { transform: translateX(0); }
     to { transform: translateX(-60px); }
   }
   @keyframes mp-turn { to { transform: rotate(360deg); } }
+  @keyframes mp-turn-rev { to { transform: rotate(-360deg); } }
   @keyframes mp-block {
     from { transform: scaleX(0); }
     to { transform: none; }
+  }
+  @keyframes mp-badge-pop {
+    0% { opacity: 0; transform: scale(0) rotate(-35deg); }
+    65% { opacity: 1; transform: scale(1.24) rotate(8deg); }
+    100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  }
+  @keyframes mp-burst-pop {
+    0% { opacity: 0; transform: scale(0.15) rotate(-45deg); }
+    70% { opacity: 1; transform: scale(1.1) rotate(6deg); }
+    100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  }
+  @keyframes mp-slot {
+    0%, 100% { opacity: 0; }
+    0.5%, 99.5% { opacity: 1; }
+  }
+  @keyframes mp-hold {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
   }
 """
 
@@ -189,9 +217,93 @@ def _cylinder(cx: float, top: float, w: float, h: float, fill: str) -> str:
     )
 
 
-def _pop(content: str, delay: float, spin: bool = False) -> str:
+def _pop(content: str, delay: float, spin: bool = False,
+         drift: bool = False) -> str:
     name = "mp-spin-in" if spin else "rc-pop"
-    return f'  <g class="in"{_anim(name, 0.6, delay)}>{content}</g>'
+    inner = content
+    if drift:
+        dur = 3.2 + (delay * 7 % 1.4)
+        inner = (f'<g class="in"{_loop("mp-drift", dur, delay + 0.6)}>'
+                 f'{content}</g>')
+    return f'  <g class="in"{_anim(name, 0.6, delay)}>{inner}</g>'
+
+
+def _ease_out_values(target: int, steps: int = 8) -> list[int]:
+    """Monotonic ease-out integer sequence from 0 to target."""
+    if target <= 0:
+        return [0]
+    vals: list[int] = []
+    for i in range(steps):
+        p = i / (steps - 1)
+        v = target if i == steps - 1 else round(target * (1 - (1 - p) ** 2))
+        if not vals or v > vals[-1]:
+            vals.append(v)
+    if vals[-1] != target:
+        vals.append(target)
+    return vals
+
+
+def _step_css(name: str, dur: float, delay: float) -> str:
+    return (
+        f' style="animation: {name} {dur:.2f}s steps(1, end) '
+        f'{delay:.2f}s 1 both;"'
+    )
+
+
+def _count_up_shadow(x: float, baseline: float, target: int, size: float,
+                     fill: str, delay: float, duration: float = 0.85,
+                     offset: float = 9, tracking: float = -0.04) -> str:
+    """Big shadowed number counting up via pure-CSS steps(1, end)."""
+    vals = _ease_out_values(target, 8)
+    extra = f' letter-spacing="{tracking * size:.2f}"'
+    if len(vals) <= 1:
+        return _shadow_text(x, baseline, format_count(target), size, fill,
+                            delay, offset=offset, tracking=tracking)
+    parts: list[str] = []
+    m = len(vals)
+    times = [delay + duration * ((i / (m - 1)) ** 1.35) for i in range(m)]
+    for i, val in enumerate(vals):
+        label = format_count(val)
+        glyphs = (
+            _text(x + offset, baseline + offset, label, size, BLACK,
+                  extra=extra)
+            + _text(x, baseline, label, size, fill, extra=extra)
+        )
+        if i < m - 1:
+            dur = max(0.04, times[i + 1] - times[i])
+            parts.append(
+                f'<g{_step_css("mp-slot", dur, times[i])}>{glyphs}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("mp-hold", 0.01, times[i])}>{glyphs}</g>'
+            )
+    return (f'  <g class="in"{_anim("rc-pop", 0.55, delay)}>'
+            + "".join(parts) + "</g>")
+
+
+def _count_up_text(x: float, baseline: float, target: int, fmt,
+                   size: float, fill: str, delay: float,
+                   duration: float = 0.8, extra: str = "") -> str:
+    """Single-layer count-up text using pure-CSS steps(1, end)."""
+    vals = _ease_out_values(target, 8)
+    if len(vals) <= 1:
+        return _text(x, baseline, fmt(target), size, fill, extra=extra)
+    parts: list[str] = []
+    m = len(vals)
+    times = [delay + duration * ((i / (m - 1)) ** 1.35) for i in range(m)]
+    for i, val in enumerate(vals):
+        node = _text(x, baseline, fmt(val), size, fill, extra=extra)
+        if i < m - 1:
+            dur = max(0.04, times[i + 1] - times[i])
+            parts.append(
+                f'<g{_step_css("mp-slot", dur, times[i])}>{node}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("mp-hold", 0.01, times[i])}>{node}</g>'
+            )
+    return "".join(parts)
 
 
 def _confetti(items: Sequence[tuple], delay: float = 0.6) -> list[str]:
@@ -205,11 +317,19 @@ def _confetti(items: Sequence[tuple], delay: float = 0.6) -> list[str]:
                      f'stroke="{c}" stroke-width="6" />')
         elif kind == "dot":
             shape = f'<circle cx="{x}" cy="{y}" r="{s}" fill="{c}" />'
+        elif kind == "plus":
+            shape = (
+                f'<g transform="rotate({r} {x} {y})">'
+                f'<rect x="{x - s}" y="{y - 4}" width="{2 * s}" '
+                f'height="8" rx="4" fill="{c}" />'
+                f'<rect x="{x - 4}" y="{y - s}" width="8" '
+                f'height="{2 * s}" rx="4" fill="{c}" /></g>'
+            )
         else:  # bar
             shape = (f'<rect x="{x - s}" y="{y - 5}" width="{2 * s}" '
                      f'height="10" rx="5" fill="{c}" '
                      f'transform="rotate({r} {x} {y})" />')
-        out.append(_pop(shape, delay + i * 0.05, spin=True))
+        out.append(_pop(shape, delay + i * 0.05, spin=True, drift=True))
     return out
 
 
@@ -247,8 +367,10 @@ def _block_line(x: float, baseline: float, value: str, size: float,
     h = size * 1.12
     return (
         f'  <g class="left"{_anim("mp-block", 0.45, delay)}>'
+        f'<rect x="{left + 8:.1f}" y="{top + 8:.1f}" width="{w:.1f}" '
+        f'height="{h:.1f}" fill="{BLACK}" />'
         f'<rect x="{left:.1f}" y="{top:.1f}" width="{w:.1f}" '
-        f'height="{h:.1f}" fill="{block}" /></g>\n'
+        f'height="{h:.1f}" fill="{block}" {_o(3.5)} /></g>\n'
         f'  <g class="in"{_anim("rc-rise", 0.5, delay + 0.15)}>'
         + _text(x, baseline, value, size, color, anchor=anchor,
                 extra=f' letter-spacing="{-0.015 * size:.2f}"')
@@ -285,13 +407,16 @@ def build_cover_svg(
     colour blocks, the year and the start button."""
     body = _bg(OFF)
     body += [
-        _pop(f'<circle cx="680" cy="390" r="175" fill="{PINK}" {_o()} />'
+        _pop(f'<circle cx="694" cy="404" r="175" fill="{BLACK}" />'
+             f'<circle cx="680" cy="390" r="175" fill="{PINK}" {_o()} />'
              '<circle cx="680" cy="390" r="175" fill="url(#mp-dots)" '
              'opacity="0.35" />', 0.2),
-        _pop(_triangle(220, 360, 120, 12, TEAL), 0.35, spin=True),
-        _pop(f'<rect x="380" y="170" width="120" height="120" '
-             f'fill="url(#mp-stripes)" {_o(4)} />', 0.5),
-        _pop(_cylinder(810, 560, 90, 130, YELLOW), 0.55),
+        _pop(_triangle(220, 360, 120, 12, TEAL), 0.35, spin=True, drift=True),
+        _pop(f'<rect x="392" y="182" width="120" height="120" '
+             f'fill="{YELLOW}" {_o(4)} />'
+             '<rect x="380" y="170" width="120" height="120" '
+             f'fill="url(#mp-stripes)" {_o(4)} />', 0.5, drift=True),
+        _pop(_cylinder(810, 560, 90, 130, YELLOW), 0.55, drift=True),
         _squiggle(70, 610, 520, PURPLE, delay=0.4),
         f'  <g{_anim("rc-fade", 0.4, 0.7, "linear")}>'
         + _zigzag(540, 640, 220, BLACK) + "</g>",
@@ -315,7 +440,10 @@ def build_cover_svg(
     bx, by = MARGIN, year_base + 90
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 1.4)}>'
-        f'<rect x="{bx + 14}" y="{by + 14}" width="{bw:.1f}" '
+        f'<g class="in"{_loop("mp-pulse", 2.4, 2.0)}>'
+        f'<rect x="{bx + 18}" y="{by + 18}" width="{bw:.1f}" '
+        f'height="{bh}" fill="{PINK}" {_o(3)} />'
+        f'<rect x="{bx + 10}" y="{by + 10}" width="{bw:.1f}" '
         f'height="{bh}" fill="url(#mp-stripes)" />'
         f'<rect x="{bx}" y="{by}" width="{bw:.1f}" height="{bh}" '
         f'fill="{BLACK}" />'
@@ -323,13 +451,14 @@ def build_cover_svg(
                 extra=' letter-spacing="2"')
         + f'<g class="in"{_loop("mp-wiggle", 1.6, 2.0)}>'
         + _triangle(bx + bw - 50, by + bh / 2, 24, 90, PINK, outline=False)
-        + "</g></g>"
+        + "</g></g></g>"
     )
     body += _confetti((
         ("ring", 820, 210, 22, TEAL, 0), ("dot", 120, 200, 12, PINK, 0),
         ("bar", 560, 300, 26, BLACK, 30), ("tri", 790, 1180, 26, PINK, 20),
         ("bar", 800, 1460, 30, TEAL, -30), ("dot", 700, 1300, 10, PURPLE, 0),
-        ("ring", 860, 900, 18, PINK, 0),
+        ("ring", 860, 900, 18, PINK, 0), ("plus", 140, 520, 18, PURPLE, 18),
+        ("plus", 760, 1020, 16, YELLOW, 12),
     ), 0.9)
     return _svg(width, height, body, _patterns(), _css(fonts, (600, 900)))
 
@@ -338,24 +467,32 @@ def build_cover_svg(
 
 
 def _stat_card(cx: float, cy: float, rotation: float, band: str,
-               glyph: str, label: str, value: str, value_color: str,
+               glyph: str, label: str, raw_value: int, value_color: str,
                fonts: PosterFonts, delay: float) -> str:
     w, h = 780, 200
+    value = format_money(raw_value)
     value_px = _fit(value, fonts.black, 70, w - 230, -0.02)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g transform="translate({cx} {cy}) rotate({rotation})">'
         f'<g class="in"{_anim("rc-pop", 0.6, delay)}>'
-        f'<rect x="{-w / 2 + 16}" y="{-h / 2 + 16}" width="{w}" '
+        f'<rect x="{-w / 2 + 20}" y="{-h / 2 + 20}" width="{w}" '
+        f'height="{h}" fill="{BLACK}" />'
+        f'<rect x="{-w / 2 + 10}" y="{-h / 2 + 10}" width="{w}" '
         f'height="{h}" fill="url(#mp-stripes)" />'
         f'<rect x="{-w / 2}" y="{-h / 2}" width="{w}" height="{h}" '
         f'fill="{WHITE}" {_o()} />'
         f'<rect x="{-w / 2}" y="{-h / 2}" width="150" height="{h}" '
         f'fill="{band}" {_o()} />'
+        f'<g class="left"{_anim("mp-block", 0.65, delay + 0.2)}>'
+        f'<rect x="{-w / 2 + 154}" y="{h / 2 - 16}" width="{w - 158}" '
+        f'height="12" fill="{band}" opacity="0.55" /></g>'
         + _text(-w / 2 + 75, 26, glyph, 76, BLACK, anchor="middle")
         + _text(-w / 2 + 190, -30, label, 26, BLACK, 600,
                 extra=' letter-spacing="3"')
-        + _text(-w / 2 + 186, 54, value, value_px, value_color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _count_up_text(-w / 2 + 186, 54, raw_value, format_money,
+                         value_px, value_color, delay + 0.15, 0.75,
+                         extra=extra)
         + "</g></g>"
     )
 
@@ -374,12 +511,13 @@ def build_spending_svg(
     body = _bg(YELLOW, terrazzo=False)
     body.append(
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
-        'fill="url(#mp-dots)" opacity="0.12" />'
+        'fill="url(#mp-dots)" opacity="0.14" />'
     )
     body += [
-        _pop(f'<circle cx="760" cy="740" r="100" fill="{TEAL}" {_o()} />',
-             0.3),
-        _pop(_triangle(760, 1480, 90, -14, PINK), 0.4, spin=True),
+        _pop(f'<circle cx="770" cy="750" r="100" fill="{BLACK}" />'
+             f'<circle cx="760" cy="740" r="100" fill="{TEAL}" {_o()} />',
+             0.3, drift=True),
+        _pop(_triangle(760, 1480, 90, -14, PINK), 0.4, spin=True, drift=True),
         _squiggle(60, 1500, 420, BLACK, amp=14, step=40, width=8,
                   delay=0.5),
     ]
@@ -392,10 +530,10 @@ def build_spending_svg(
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 300, TEXT_W - 20, -0.04)
     count_base = 330 + 0.76 * count_px
-    body.append(_shadow_text(MARGIN, count_base, count, count_px, PURPLE,
-                             0.45))
+    body.append(_count_up_shadow(MARGIN, count_base, data.order_count,
+                                 count_px, PURPLE, 0.45, 0.85))
     body.append(
-        f'  <g class="in"{_anim("rc-rise", 0.5, 0.7)}>'
+        f'  <g class="in"{_anim("rc-rise", 0.5, 0.75)}>'
         + _text(MARGIN, count_base + 92, subtitle,
                 _fit(subtitle, fonts.black, 56, TEXT_W), BLACK,
                 extra=' letter-spacing="-0.8"')
@@ -403,15 +541,16 @@ def build_spending_svg(
     )
     body.append(_stat_card(
         450, 1030, -2, TEAL, "%", text.fill(text.savings_label),
-        format_money(data.savings), BLACK, fonts, 1.0,
+        data.savings, BLACK, fonts, 1.0,
     ))
     body.append(_stat_card(
         450, 1280, 2, PINK, "đ", text.fill(text.spend_label),
-        format_money(data.total_spend), PURPLE, fonts, 1.25,
+        data.total_spend, PURPLE, fonts, 1.25,
     ))
     body += _confetti((
         ("ring", 120, 860, 20, PURPLE, 0), ("bar", 820, 1130, 26, BLACK, 40),
-        ("dot", 640, 300, 12, PINK, 0),
+        ("dot", 640, 300, 12, PINK, 0), ("plus", 790, 420, 18, WHITE, 15),
+        ("tri", 110, 1440, 20, PURPLE, -18),
     ), 1.5)
     return _svg(width, height, body, _patterns(), _css(fonts, (600, 900)))
 
@@ -419,13 +558,47 @@ def build_spending_svg(
 # ------------------------------------------------------------- image_3
 
 
-def _check_badge(cx: float, cy: float) -> str:
+def _check_badge(cx: float, cy: float, delay: float) -> str:
     return (
+        f'<g class="in"{_anim("mp-badge-pop", 0.45, delay)}>'
         f'<circle cx="{cx}" cy="{cy}" r="26" fill="{BLACK}" />'
         f'<path d="M{cx - 11} {cy + 1} l7 8 l15 -17" fill="none" '
         f'stroke="{YELLOW}" stroke-width="6" stroke-linecap="round" '
-        'stroke-linejoin="round" />'
+        'stroke-linejoin="round" stroke-dasharray="40" '
+        f'stroke-dashoffset="40"{_anim("rc-draw", 0.35, delay + 0.12)} />'
+        "</g>"
     )
+
+
+def _stepped_ratio(x: float, baseline: float, total: int,
+                   hit_times: Sequence[float], size: float,
+                   fill: str, base_delay: float, offset: float = 7) -> str:
+    """Stepped 0/6 -> 1/6 -> ... -> n/6 synced with visited cards."""
+    extra = f' letter-spacing="{-0.04 * size:.2f}"'
+    n = len(hit_times)
+    if n == 0:
+        return _shadow_text(x, baseline, f"0/{total}", size, fill,
+                            base_delay, offset=offset)
+    times = [base_delay] + list(hit_times)
+    parts: list[str] = []
+    for k in range(n + 1):
+        label = f"{k}/{total}"
+        glyphs = (
+            _text(x + offset, baseline + offset, label, size, BLACK,
+                  extra=extra)
+            + _text(x, baseline, label, size, fill, extra=extra)
+        )
+        if k < n:
+            dur = max(0.05, times[k + 1] - times[k])
+            parts.append(
+                f'<g{_step_css("mp-slot", dur, times[k])}>{glyphs}</g>'
+            )
+        else:
+            parts.append(
+                f'<g{_step_css("mp-hold", 0.01, times[k])}>{glyphs}</g>'
+            )
+    return (f'  <g class="in"{_anim("rc-pop", 0.55, base_delay)}>'
+            + "".join(parts) + "</g>")
 
 
 def build_network_svg(
@@ -471,8 +644,11 @@ def build_network_svg(
     count_px = 140
     count_w = _text_width(count, fonts.black, count_px, -0.04 * count_px)
     count_base = 560
-    body.append(_shadow_text(MARGIN, count_base, count, count_px, YELLOW,
-                             0.5, offset=7))
+    hit_times = [
+        0.95 + i * 0.14 for i, c in enumerate(CHAINS) if c in visited_set
+    ]
+    body.append(_stepped_ratio(MARGIN, count_base, len(CHAINS), hit_times,
+                               count_px, YELLOW, 0.5, offset=7))
     if unit:
         body.append(_block_line(
             MARGIN + count_w + 48, count_base - 14, unit,
@@ -487,15 +663,18 @@ def build_network_svg(
         ratio = _image_ratio(str(logo))
         logo_w = min(CARD_W - 90, (CARD_H - 70) / ratio)
         state = "lit" if lit else "dim"
+        card_delay = 0.85 + i * 0.14
         if lit:
             card = (
-                f'<rect x="{x + 10}" y="{y + 10}" width="{CARD_W}" '
+                f'<rect x="{x + 14}" y="{y + 14}" width="{CARD_W}" '
+                f'height="{CARD_H}" fill="{YELLOW}" {_o(3)} />'
+                f'<rect x="{x + 8}" y="{y + 8}" width="{CARD_W}" '
                 f'height="{CARD_H}" fill="{BLACK}" />'
                 f'<rect x="{x}" y="{y}" width="{CARD_W}" height="{CARD_H}" '
                 f'fill="{WHITE}" {_o(4)} />'
                 + _image_centered(logo, x + CARD_W / 2, y + CARD_H / 2,
                                   logo_w)
-                + _check_badge(x + CARD_W - 6, y + 6)
+                + _check_badge(x + CARD_W - 6, y + 6, card_delay + 0.18)
             )
         else:
             card = (
@@ -508,7 +687,7 @@ def build_network_svg(
             )
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-pop", 0.5, 0.9 + i * 0.1)}>{card}</g>'
+            f'{_anim("rc-pop", 0.5, card_delay)}>{card}</g>'
         )
     defs = _patterns() + (
         '\n    <filter id="grey"><feColorMatrix type="matrix" values="'
@@ -539,16 +718,20 @@ def build_top_chain_svg(
         raise ValueError(f"Unknown chain: {chain!r}")
     body = _bg(PURPLE, terrazzo=False)
     body += [
-        _pop(f'<circle cx="450" cy="780" r="290" fill="{YELLOW}" {_o()} />'
+        f'  <g class="in"{_loop("mp-turn-rev", 42, 0, "linear")}>'
+        f'<circle cx="450" cy="780" r="392" fill="none" stroke="{YELLOW}" '
+        'stroke-width="4" stroke-dasharray="18 22" opacity="0.5" /></g>',
+        _pop(f'<circle cx="464" cy="794" r="290" fill="{BLACK}" />'
+             f'<circle cx="450" cy="780" r="290" fill="{YELLOW}" {_o()} />'
              '<circle cx="450" cy="780" r="290" fill="url(#mp-dots)" '
-             'opacity="0.18" />', 0.3),
+             'opacity="0.22" />', 0.3),
         f'  <g class="in"{_loop("mp-turn", 30, 0, "linear")}>'
         '<circle cx="450" cy="780" r="350" fill="none" stroke="#111111" '
         'stroke-width="6" stroke-dasharray="4 26" stroke-linecap="round" />'
         "</g>",
-        _pop(_triangle(120, 990, 70, -10, TEAL), 0.5, spin=True),
+        _pop(_triangle(120, 990, 70, -10, TEAL), 0.5, spin=True, drift=True),
         _pop(f'<rect x="700" y="1000" width="110" height="110" '
-             f'fill="url(#mp-stripes)" {_o(4)} />', 0.55),
+             f'fill="url(#mp-stripes)" {_o(4)} />', 0.55, drift=True),
         _squiggle(MARGIN, 1470, 780, YELLOW, delay=0.5),
     ]
     body += _header(icons_dir, text, 3, fonts)
@@ -580,10 +763,12 @@ def build_top_chain_svg(
     body.append(
         '  <g transform="translate(720 600) rotate(10)">'
         f'<g class="in"{_anim("mp-spin-in", 0.6, 1.1)}>'
+        f'<g class="in"{_loop("mp-pulse", 2.2, 1.8)}>'
+        f'<circle cx="10" cy="10" r="82" fill="{BLACK}" />'
         f'<circle r="82" fill="{PINK}" {_o()} />'
         + _text(0, 24, "#1", 72, BLACK, anchor="middle",
                 extra=' letter-spacing="-2"')
-        + "</g></g>"
+        + "</g></g></g>"
     )
     name_px = _fit(chain_label, fonts.black, 90, TEXT_W - 20, -0.02)
     body.append(_shadow_text(450, 1200, chain_label, name_px, WHITE, 1.35,
@@ -614,23 +799,27 @@ def build_top_chain_svg(
 
 def _burst(cx: float, cy: float, r: float, colors: Sequence[str],
            delay: float) -> str:
-    """Confetti burst: triangles and bars radiating out."""
+    """Confetti burst: triangles, bars and inner sparks radiating out."""
     parts = []
-    for k in range(10):
-        a = math.radians(k * 36)
+    for k in range(12):
+        a = math.radians(k * 30)
         x, y = cx + r * math.cos(a), cy + r * math.sin(a)
         c = colors[k % len(colors)]
-        if k % 2:
-            parts.append(_triangle(x, y, 16, k * 36 + 90, c, outline=False))
-        else:
+        if k % 3 == 0:
+            parts.append(_triangle(x, y, 16, k * 30 + 90, c, outline=False))
+        elif k % 3 == 1:
             parts.append(
                 f'<rect x="{x - 18:.1f}" y="{y - 5:.1f}" width="36" '
                 f'height="10" rx="5" fill="{c}" '
-                f'transform="rotate({k * 36} {x:.1f} {y:.1f})" />'
+                f'transform="rotate({k * 30} {x:.1f} {y:.1f})" />'
+            )
+        else:
+            parts.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="{c}" />'
             )
     return (
-        f'  <g class="in"{_anim("mp-spin-in", 0.8, delay)}>'
-        f'<g class="in"{_loop("mp-turn", 24, delay + 1, "linear")}>'
+        f'  <g class="in"{_anim("mp-burst-pop", 0.75, delay)}>'
+        f'<g class="in"{_loop("mp-turn", 24, delay + 0.9, "linear")}>'
         + "".join(parts) + "</g></g>"
     )
 
@@ -647,14 +836,17 @@ def build_outro_svg(
     block, the new year with a black copy, the wish on black."""
     body = _bg(PINK)
     body += [
-        _burst(190, 360, 110, (YELLOW, BLACK, TEAL), 0.3),
-        _burst(730, 420, 90, (PURPLE, YELLOW, WHITE), 0.6),
-        _pop(f'<circle cx="190" cy="360" r="40" fill="{YELLOW}" {_o()} />',
-             0.4),
-        _pop(f'<circle cx="730" cy="420" r="32" fill="{TEAL}" {_o()} />',
-             0.7),
-        _pop(_cylinder(140, 1300, 110, 150, TEAL), 0.8),
-        _pop(_triangle(780, 1340, 90, 14, YELLOW), 0.9, spin=True),
+        _burst(190, 360, 118, (YELLOW, BLACK, TEAL), 0.3),
+        _burst(730, 420, 98, (PURPLE, YELLOW, WHITE), 0.55),
+        _burst(450, 1320, 128, (YELLOW, TEAL, WHITE), 0.8),
+        _pop(f'<circle cx="196" cy="366" r="40" fill="{BLACK}" />'
+             f'<circle cx="190" cy="360" r="40" fill="{YELLOW}" {_o()} />',
+             0.4, drift=True),
+        _pop(f'<circle cx="736" cy="426" r="32" fill="{BLACK}" />'
+             f'<circle cx="730" cy="420" r="32" fill="{TEAL}" {_o()} />',
+             0.7, drift=True),
+        _pop(_cylinder(140, 1300, 110, 150, TEAL), 0.8, drift=True),
+        _pop(_triangle(780, 1340, 90, 14, YELLOW), 0.9, spin=True, drift=True),
         _squiggle(300, 1480, 360, BLACK, amp=14, step=40, width=8,
                   delay=0.5),
     ]
@@ -671,17 +863,21 @@ def build_outro_svg(
                              anchor="middle"))
     wish_px = _fit(wish, fonts.semibold, 34, TEXT_W - 60, min_size=26)
     ww = _text_width(wish, fonts.semibold, wish_px) + 60
+    wh = wish_px + 46
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 1.5)}>'
+        f'<rect x="{450 - ww / 2 + 10:.1f}" y="{year_base + 60:.1f}" '
+        f'width="{ww:.1f}" height="{wh:.1f}" fill="{YELLOW}" {_o(3)} />'
         f'<rect x="{450 - ww / 2:.1f}" y="{year_base + 50:.1f}" '
-        f'width="{ww:.1f}" height="{wish_px + 46:.1f}" fill="{BLACK}" />'
-        + _text(450, year_base + 50 + (wish_px + 46) / 2 + wish_px * 0.36,
+        f'width="{ww:.1f}" height="{wh:.1f}" fill="{BLACK}" />'
+        + _text(450, year_base + 50 + wh / 2 + wish_px * 0.36,
                 wish, wish_px, WHITE, 600, "middle")
         + "</g>"
     )
     body += _confetti((
         ("ring", 450, 260, 24, BLACK, 0), ("dot", 860, 640, 12, YELLOW, 0),
         ("bar", 80, 620, 26, PURPLE, 30), ("tri", 560, 1300, 22, PURPLE, 0),
-        ("dot", 420, 1380, 10, WHITE, 0),
-    ), 1.6)
+        ("dot", 420, 1380, 10, WHITE, 0), ("plus", 120, 900, 18, YELLOW, 20),
+        ("plus", 810, 960, 16, TEAL, -15), ("tri", 450, 180, 18, WHITE, 24),
+    ), 1.55)
     return _svg(width, height, body, _patterns(), _css(fonts, (600, 900)))
