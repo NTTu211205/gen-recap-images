@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "cro": {
+      "commit": "e3c5fbbd53ff1d45fd9e868025a78f23064383e3",
+      "computedHash": "cc8040529654755144b4dedce5f075ead4667969978257596a05fa4282a5b42f",
+      "skillPath": "skills/cro/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "image": {
+      "commit": "e3c5fbbd53ff1d45fd9e868025a78f23064383e3",
+      "computedHash": "97ffb6d97131e3278f7922ec79893e6fb67f2eb4c91fb7e5e77b0140a8373604",
+      "skillPath": "skills/image/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

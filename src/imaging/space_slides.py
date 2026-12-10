@@ -192,7 +192,21 @@ _EXTRA_CSS = """
   }
   @keyframes sp-aura {
     from { opacity: 0; }
-    to { opacity: 0.34; }
+    to { opacity: 0.42; }
+  }
+  @keyframes sp-sheen {
+    0%, 100% { transform: translateX(-460px) skewX(-20deg); opacity: 0; }
+    14% { opacity: 0.9; }
+    46% { transform: translateX(980px) skewX(-20deg); opacity: 0.9; }
+    52% { opacity: 0; }
+  }
+  @keyframes sp-pulse-sun {
+    0%, 100% { transform: scale(1); opacity: 0.24; }
+    50% { transform: scale(1.1); opacity: 0.42; }
+  }
+  @keyframes sp-bar-fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
   }
   @keyframes sp-flame {
     0%, 100% { transform: scaleY(1); }
@@ -319,36 +333,122 @@ def _counter_text(
 
 
 def _sky_defs() -> str:
-    return (
-        '    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{SKY_TOP}" />'
-        f'<stop offset="1" stop-color="{SKY_BOTTOM}" /></linearGradient>'
-    )
+    return "\n".join((
+        '    <linearGradient id="bg" x1="0" y1="0" x2="0.2" y2="1">'
+        '<stop offset="0%" stop-color="#060921" />'
+        '<stop offset="38%" stop-color="#110e42" />'
+        '<stop offset="72%" stop-color="#221364" />'
+        '<stop offset="100%" stop-color="#100a36" /></linearGradient>',
+        '    <radialGradient id="neb-a" cx="50%" cy="50%" r="50%">'
+        '<stop offset="0%" stop-color="#7c3aed" stop-opacity="0.34" />'
+        '<stop offset="55%" stop-color="#4338ca" stop-opacity="0.12" />'
+        '<stop offset="100%" stop-color="#060921" stop-opacity="0" />'
+        "</radialGradient>",
+        '    <radialGradient id="neb-b" cx="50%" cy="50%" r="50%">'
+        '<stop offset="0%" stop-color="#06b6d4" stop-opacity="0.22" />'
+        '<stop offset="60%" stop-color="#1d4ed8" stop-opacity="0.08" />'
+        '<stop offset="100%" stop-color="#060921" stop-opacity="0" />'
+        "</radialGradient>",
+        '    <radialGradient id="neb-c" cx="50%" cy="50%" r="50%">'
+        '<stop offset="0%" stop-color="#ec4899" stop-opacity="0.22" />'
+        '<stop offset="100%" stop-color="#060921" stop-opacity="0" />'
+        "</radialGradient>",
+        '    <linearGradient id="gold-foil" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0%" stop-color="#fff9cf" />'
+        '<stop offset="46%" stop-color="#ffd54f" />'
+        '<stop offset="100%" stop-color="#ff9924" /></linearGradient>',
+        '    <linearGradient id="glass-card" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0%" stop-color="#2f3586" stop-opacity="0.82" />'
+        '<stop offset="100%" stop-color="#151952" stop-opacity="0.94" />'
+        "</linearGradient>",
+        '    <linearGradient id="sheen-grad" x1="0" y1="0" x2="1" y2="0">'
+        '<stop offset="0%" stop-color="#ffffff" stop-opacity="0" />'
+        '<stop offset="50%" stop-color="#ffffff" stop-opacity="0.28" />'
+        '<stop offset="100%" stop-color="#ffffff" stop-opacity="0" />'
+        "</linearGradient>",
+        '    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">'
+        '<feGaussianBlur stdDeviation="7" result="b" />'
+        '<feMerge><feMergeNode in="b" />'
+        '<feMergeNode in="SourceGraphic" /></feMerge></filter>',
+    ))
 
 
-def _sky(seed: str, count: int = 46, twinkle: int = 7) -> list[str]:
-    """The background and a deterministic star field; a few twinkle."""
-    body = [f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
-            'fill="url(#bg)" />']
+def _sky(seed: str, count: int = 52, twinkle: int = 9) -> list[str]:
+    """Deep cosmos sky with soft nebula clouds, constellations and stars."""
+    body = [
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="url(#bg)" />',
+        '  <circle cx="140" cy="340" r="420" fill="url(#neb-a)" />',
+        '  <circle cx="810" cy="760" r="390" fill="url(#neb-b)" />',
+        '  <circle cx="220" cy="1320" r="380" fill="url(#neb-c)" />',
+    ]
     digest = hashlib.sha256(seed.encode("utf-8")).digest() * 8
-    stars = []
+    coords: list[tuple[float, float]] = []
+    stars: list[str] = []
     for i in range(count):
         x = 20 + digest[2 * i] / 255 * 860
         y = 20 + digest[2 * i + 1] / 255 * 1560
-        r = 1.4 + (digest[i + 90] % 4) * 0.6
-        opacity = 0.35 + (digest[i + 60] % 6) * 0.1
-        star = (f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r:.1f}" '
-                f'fill="{WHITE}" opacity="{opacity:.2f}" />')
+        coords.append((x, y))
+        r = 1.3 + (digest[i + 90] % 4) * 0.55
+        opacity = 0.32 + (digest[i + 60] % 6) * 0.1
         if i < twinkle:
+            d = (
+                f"M{x:.0f} {y - r * 3.2:.1f} L{x + r * 0.8:.1f} "
+                f"{y - r * 0.8:.1f} L{x + r * 3.2:.1f} {y:.0f} "
+                f"L{x + r * 0.8:.1f} {y + r * 0.8:.1f} L{x:.0f} "
+                f"{y + r * 3.2:.1f} L{x - r * 0.8:.1f} {y + r * 0.8:.1f} "
+                f"L{x - r * 3.2:.1f} {y:.0f} L{x - r * 0.8:.1f} "
+                f"{y - r * 0.8:.1f} Z"
+            )
             stars.append(
                 '  <g class="in"'
-                f'{_loop("sp-twinkle", 2.2 + i % 3 * 0.5, i * 0.35)}>'
-                f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r + 1.6:.1f}" '
-                f'fill="{WHITE}" /></g>'
+                f'{_loop("sp-twinkle", 2.4 + i % 3 * 0.5, i * 0.35)}>'
+                f'<path d="{d}" fill="{WHITE}" opacity="0.9" /></g>'
             )
         else:
-            stars.append("  " + star)
+            stars.append(
+                f'  <circle cx="{x:.0f}" cy="{y:.0f}" r="{r:.1f}" '
+                f'fill="{WHITE}" opacity="{opacity:.2f}" />'
+            )
+    # faint constellation hairlines linking 4 nearby background stars
+    const = "".join(
+        f'<line x1="{coords[i][0]:.0f}" y1="{coords[i][1]:.0f}" '
+        f'x2="{coords[i + 1][0]:.0f}" y2="{coords[i + 1][1]:.0f}" '
+        'stroke="rgba(255,255,255,0.08)" stroke-width="1.2" />'
+        for i in range(10, 14)
+    )
+    body.append(f'  <g class="constellation">{const}</g>')
     return body + stars
+
+
+def _sunburst(cx: float, cy: float, r_in: float, r_out: float,
+              rays: int = 18, color: str = SUN, opacity: float = 0.12) -> str:
+    """Subtle rotating Art Deco sunray halo behind hero elements."""
+    spokes = "".join(
+        f'<line x1="{math.cos(a) * r_in:.1f}" y1="{math.sin(a) * r_in:.1f}" '
+        f'x2="{math.cos(a) * r_out:.1f}" y2="{math.sin(a) * r_out:.1f}" '
+        f'stroke="{color}" stroke-width="{2.5 if i % 2 == 0 else 1.2}" '
+        'stroke-linecap="round" />'
+        for i in range(rays)
+        for a in (2 * math.pi * i / rays,)
+    )
+    return (
+        f'  <g transform="translate({cx:g} {cy:g})" opacity="{opacity}">'
+        '<g style="transform-origin: 0px 0px; '
+        f'animation: sp-spin 42s linear 0s infinite both;">{spokes}</g></g>'
+    )
+
+
+def _sheen_clip(cid: str, x: float, y: float, w: float, h: float,
+                rx: float, delay: float) -> str:
+    return (
+        f'<clipPath id="{cid}"><rect x="{x:.1f}" y="{y:.1f}" '
+        f'width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" /></clipPath>'
+        f'<g clip-path="url(#{cid})">'
+        f'<rect x="{x:.1f}" y="{y - 20:.1f}" width="180" '
+        f'height="{h + 40:.1f}" fill="url(#sheen-grad)" '
+        f'style="animation: sp-sheen 4.4s ease-in-out {delay:.2f}s '
+        'infinite both;" /></g>'
+    )
 
 
 def _planet(pid: str, cx: float, cy: float, r: float, color: str,
@@ -553,7 +653,9 @@ def _header(icons_dir: Path, text: SlideText, fonts: PosterFonts) -> str:
     return (
         f'  <g class="in"{_anim("rc-drop", 0.5, 0.1)}>'
         f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" '
-        f'rx="{h / 2}" fill="rgba(255,255,255,0.12)" />'
+        f'rx="{h / 2}" fill="rgba(255,255,255,0.1)" '
+        'stroke="rgba(255,255,255,0.24)" stroke-width="2" />'
+        + _sheen_clip("hdr-sheen", x, y, w, h, h / 2, 1.2)
         + _image_centered(icons_dir / "mwg_logo.png", x + 28 + logo_w / 2,
                           y + h / 2, logo_w)
         + _text(x + 28 + logo_w + 16, y + h / 2 + 9, label, 26, WHITE, 600)
@@ -596,17 +698,24 @@ def _burst(x: float, y: float, r: float, color: str, delay: float) -> str:
     rays = []
     for k in range(12):
         a = math.radians(k * 30)
+        a2 = math.radians(k * 30 + 15)
         rays.append(
-            f'<path d="M{math.cos(a) * r * 0.35:.1f} '
-            f'{math.sin(a) * r * 0.35:.1f} L{math.cos(a) * r * 0.8:.1f} '
-            f'{math.sin(a) * r * 0.8:.1f}" stroke="{color}" stroke-width="6" '
+            f'<path d="M{math.cos(a) * r * 0.3:.1f} '
+            f'{math.sin(a) * r * 0.3:.1f} L{math.cos(a) * r * 0.84:.1f} '
+            f'{math.sin(a) * r * 0.84:.1f}" stroke="{color}" stroke-width="6" '
             'stroke-linecap="round" />'
+            f'<path d="M{math.cos(a2) * r * 0.22:.1f} '
+            f'{math.sin(a2) * r * 0.22:.1f} L{math.cos(a2) * r * 0.52:.1f} '
+            f'{math.sin(a2) * r * 0.52:.1f}" stroke="{WHITE}" '
+            'stroke-width="3.2" stroke-linecap="round" opacity="0.85" />'
             f'<circle cx="{math.cos(a) * r:.1f}" cy="{math.sin(a) * r:.1f}" '
             f'r="4.5" fill="{color}" />'
         )
-    return (f'  <g transform="translate({x} {y})"><g class="in"'
-            f'{_loop("sp-burst", 2.8, delay, "ease-out")}>'
-            + "".join(rays) + "</g></g>")
+    return (
+        f'  <g transform="translate({x} {y})"><g class="in"'
+        f'{_loop("sp-burst", 2.8, delay, "ease-out")}>'
+        f'<g filter="url(#glow)">{"".join(rays)}</g></g></g>'
+    )
 
 
 # ------------------------------------------------------------- image_1
@@ -640,11 +749,17 @@ def build_cover_svg(
                               0.3 + i * 0.12))
     year = text.fill(text.year)
     year_px = _fit(year, fonts.black, 300, TEXT_W, -0.04)
+    year_y = 470 + size * 1.08 + 70 + 0.74 * year_px
+    body.append(_sunburst(450, year_y - year_px * 0.35, 180, 390, 20, SUN,
+                          0.12))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.8, 0.7)}>'
-        + _text(450, 470 + size * 1.08 + 70 + 0.74 * year_px, year, year_px,
-                SUN, anchor="middle",
-                extra=f' letter-spacing="{-0.04 * year_px:.2f}"')
+        + _text(450, year_y + 10, year, year_px, NAVY, anchor="middle",
+                extra=' opacity="0.45"'
+                f' letter-spacing="{-0.04 * year_px:.2f}"')
+        + _text(450, year_y, year, year_px, "url(#gold-foil)", anchor="middle",
+                extra=' filter="url(#glow)"'
+                f' letter-spacing="{-0.04 * year_px:.2f}"')
         + "</g>"
     )
     # Start pill (placed behind the zooming rocket for depth at the end)
@@ -656,8 +771,11 @@ def build_cover_svg(
     bx = x + w - 14 - 34
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.55, 1.35)}>'
+        f'<rect x="{x:.1f}" y="{y + 10}" width="{w:.1f}" height="{h}" '
+        f'rx="{h / 2}" fill="{NAVY}" opacity="0.45" />'
         f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" '
         f'rx="{h / 2}" fill="{WHITE}" />'
+        + _sheen_clip("start-sheen", x, y, w, h, h / 2, 1.8)
         + _text(x + 46, y + h / 2 + 11, label, 32, NAVY, 600,
                 extra=' letter-spacing="3"')
         + f'<circle cx="{bx:.1f}" cy="{y + h / 2}" r="34" fill="{CORAL}" />'
@@ -701,14 +819,27 @@ def _mission_panel(y: float, planet: str, label: str, amount: int,
         size=value_px, fill=color,
         extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
     )
+    bar_w = 500
     node = (
         f'  <g class="in"{_anim("rc-rise", 0.6, delay)}>'
+        f'<rect x="{x}" y="{y + 12}" width="{w}" height="{h}" rx="40" '
+        f'fill="#030514" opacity="0.48" />'
         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="40" '
-        f'fill="{PANEL}" />'
-        + _planet(pid, x + 98, y + h / 2, 46, planet, band, WHITE, -18, 2)
-        + _text(x + 196, y + 78, label, 26, LILAC, 600,
+        'fill="url(#glass-card)" stroke="rgba(255,255,255,0.22)" '
+        'stroke-width="2" />'
+        f'<rect x="{x + 18}" y="{y + 42}" width="7" height="{h - 84}" '
+        f'rx="3.5" fill="{planet}" filter="url(#glow)" />'
+        + _sheen_clip(f"sh-{pid}", x, y, w, h, 40, delay + 0.9)
+        + _planet(pid, x + 104, y + h / 2, 46, planet, band, WHITE, -18, 2)
+        + _text(x + 196, y + 72, label, 26, LILAC, 600,
                 extra=' letter-spacing="3"')
         + val_svg
+        + f'<rect x="{x + 194}" y="{y + h - 26}" width="{bar_w}" height="6" '
+        'rx="3" fill="rgba(255,255,255,0.1)" />'
+        f'<rect x="{x + 194}" y="{y + h - 26}" width="{bar_w}" height="6" '
+        f'rx="3" fill="{planet}" style="transform-origin: {x + 194}px '
+        f'{y + h - 23}px; animation: sp-bar-fill {count_dur:.2f}s ease-out '
+        f'{count_start:.2f}s 1 both;" />'
         + "</g>"
     )
     return css, node
@@ -745,10 +876,13 @@ def build_spending_svg(
         fill=SUN, anchor="middle",
         extra=f' letter-spacing="{-0.04 * count_px:.2f}"',
     )
+    body.append(_sunburst(450, count_base - count_px * 0.34, 130, 310, 16,
+                          SUN, 0.1))
     body.append(_centered(300, title, _fit(title, fonts.semibold, 44,
                                            TEXT_W), SOFT, 0.25, 600))
     body.append(
-        f'  <g class="in"{_anim("rc-pop", 0.7, 0.45)}>' + ord_svg + "</g>"
+        f'  <g class="in" filter="url(#glow)"{_anim("rc-pop", 0.7, 0.45)}>'
+        + ord_svg + "</g>"
     )
     body.append(_centered(count_base + 84, subtitle,
                           _fit(subtitle, fonts.black, 54, TEXT_W), WHITE,
@@ -816,12 +950,16 @@ def build_network_svg(
             'stroke-dasharray="2 14" stroke-linecap="round"'
             f'{_loop("sp-orbit", 10 + i * 4, 0, "linear")} /></g>'
         )
-    # The MWG sun
+    # The MWG sun with pulsing golden corona & rotating compass ticks
+    body.append(_sunburst(sx, sy, 92, 146, 24, SUN, 0.28))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.7, 0.5)}>'
-        f'<circle cx="{sx}" cy="{sy}" r="112" fill="{SUN}" opacity="0.16" />'
-        f'<circle cx="{sx}" cy="{sy}" r="96" fill="{SUN}" opacity="0.3" />'
-        f'<circle cx="{sx}" cy="{sy}" r="80" fill="{WHITE}" />'
+        f'<g class="in"{_loop("sp-pulse-sun", 2.8, 0.8)}>'
+        f'<circle cx="{sx}" cy="{sy}" r="126" fill="{SUN}" '
+        'filter="url(#glow)" /></g>'
+        f'<circle cx="{sx}" cy="{sy}" r="102" fill="{SUN}" opacity="0.32" />'
+        f'<circle cx="{sx}" cy="{sy}" r="82" fill="{WHITE}" '
+        f'stroke="{SUN}" stroke-width="4" />'
         + _image_centered(icons_dir / "mwg_logo.png", sx, sy, 126)
         + "</g>"
     )
@@ -830,6 +968,8 @@ def build_network_svg(
     lit_step = min(0.56, 2.55 / max(1, len(visited_set)))
     lit_index = 0
     tick_times: list[float] = []
+    beams: list[str] = []
+    stations_svg: list[str] = []
     for i, (chain, (orbit, angle)) in enumerate(zip(CHAINS, STATION_ANGLES)):
         lit = chain in visited_set
         px, py = _station_point(orbit, angle)
@@ -867,6 +1007,18 @@ def build_network_svg(
             t_lit = lit_start + lit_index * lit_step
             lit_index += 1
             tick_times.append(t_lit + 0.32)
+            dist = math.hypot(px - sx, py - sy)
+            ux, uy = (px - sx) / dist, (py - sy) / dist
+            bx1, by1 = sx + ux * 86, sy + uy * 86
+            bx2, by2 = px - ux * 54, py - uy * 54
+            blen = max(10.0, math.hypot(bx2 - bx1, by2 - by1))
+            beams.append(
+                f'  <path d="M{bx1:.1f} {by1:.1f} L{bx2:.1f} {by2:.1f}" '
+                f'stroke="{color}" stroke-width="4" stroke-linecap="round" '
+                f'opacity="0.72" stroke-dasharray="{blen:.1f}" '
+                f'stroke-dashoffset="{blen:.1f}"'
+                f'{_anim("rc-draw", 0.42, t_lit - 0.12, "ease-out")} />'
+            )
             glow_wave = (
                 f'<rect class="in" x="{x - 2:.1f}" y="{y - 2:.1f}" '
                 f'width="{BADGE_W + 4}" height="{BADGE_H + 4}" '
@@ -878,7 +1030,7 @@ def build_network_svg(
                 f'<rect x="{x - 5:.1f}" y="{y - 5:.1f}" '
                 f'width="{BADGE_W + 10}" height="{BADGE_H + 10}" '
                 f'rx="{(BADGE_H + 10) / 2}" fill="none" stroke="{color}" '
-                'stroke-width="10"'
+                'stroke-width="10" filter="url(#glow)"'
                 f'{_anim("sp-aura", 0.65, t_lit, "ease-in-out")} />'
             )
             lit_face = (
@@ -912,10 +1064,12 @@ def build_network_svg(
         fly_anim = _anim(
             f"sp-fly-{i}", 0.72, fly_delay, "cubic-bezier(.18,.82,.25,1)",
         )
-        body.append(
+        stations_svg.append(
             f'  <g class="in station {state}-{chain}"{fly_anim}>'
             f"{station}</g>"
         )
+    body.extend(beams)
+    body.extend(stations_svg)
 
     count = f"{len(visited_set)}/{len(CHAINS)}"
     unit = " ".join(
@@ -979,6 +1133,7 @@ def build_top_chain_svg(
         body.append(_centered(240 + i * 66, line, 56, WHITE, 0.25 + i * 0.1))
 
     cx, cy, r = 450, 870, 240
+    body.append(_sunburst(cx, cy, r + 26, r + 155, 22, MINT, 0.14))
     # flag planted on top of the planet
     fx, ftop = 610, 520
     body.append(
@@ -986,7 +1141,8 @@ def build_top_chain_svg(
         f'<path d="M{fx} {cy - r + 50} V{ftop}" stroke="{WHITE}" '
         'stroke-width="7" stroke-linecap="round" />'
         f'<path d="M{fx} {ftop} H{fx + 170} L{fx + 140} {ftop + 48} '
-        f'L{fx + 170} {ftop + 96} H{fx} Z" fill="{CORAL}" />'
+        f'L{fx + 170} {ftop + 96} H{fx} Z" fill="{CORAL}" '
+        'filter="url(#glow)" />'
         + _text(fx + 72, ftop + 68, "#1", 58, WHITE, anchor="middle",
                 extra=' letter-spacing="-1"')
         + "</g>"
@@ -1005,10 +1161,11 @@ def build_top_chain_svg(
         f'<g class="in"{_anim("rc-pop", 0.6, 0.9)}>'
         f'<g{_loop("rc-float", 3.4, 1.8)}>'
         f'<rect x="{-w / 2 + 10}" y="{-h / 2 + 14}" width="{w}" height="{h}" '
-        f'rx="36" fill="{NAVY}" opacity="0.35" />'
+        f'rx="36" fill="{NAVY}" opacity="0.45" />'
         f'<rect x="{-w / 2}" y="{-h / 2}" width="{w}" height="{h}" rx="36" '
-        f'fill="{WHITE}" />'
+        f'fill="{WHITE}" stroke="rgba(255,255,255,0.75)" stroke-width="3" />'
         + _image_centered(logo, 0, 0, logo_w)
+        + _sheen_clip("brand-sheen", -w / 2, -h / 2, w, h, 36, 1.5)
         + "</g></g></g>"
     )
     name_px = _fit(chain_label, fonts.black, 88, TEXT_W, -0.02)
@@ -1019,7 +1176,9 @@ def build_top_chain_svg(
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 1.65)}>'
         f'<rect x="{450 - pill_w / 2:.1f}" y="1300" width="{pill_w:.1f}" '
-        f'height="100" rx="50" fill="{SUN}" />'
+        'height="100" rx="50" fill="url(#gold-foil)" filter="url(#glow)" />'
+        + _sheen_clip("top-pill-sheen", 450 - pill_w / 2, 1300, pill_w, 100,
+                      50, 2.2)
         + _text(450, 1366, label, pill_px, NAVY, anchor="middle")
         + "</g>"
     )
@@ -1056,9 +1215,11 @@ def build_outro_svg(
         "</g>"
     )
     body += [
-        _burst(170, 420, 90, CORAL, 0.6),
-        _burst(740, 470, 76, SUN, 1.5),
-        _burst(700, 230, 52, MINT, 2.2),
+        _burst(155, 410, 96, CORAL, 0.35),
+        _burst(755, 455, 86, SUN, 1.05),
+        _burst(700, 215, 62, MINT, 1.65),
+        _burst(220, 220, 56, "#38bdf8", 2.15),
+        _burst(450, 520, 74, LILAC, 0.8),
         _header(icons_dir, text, fonts),
     ]
     title = text.fill(text.outro_title)
@@ -1068,10 +1229,17 @@ def build_outro_svg(
     year_px = _fit(year, fonts.black, 300, TEXT_W, -0.04)
     body.append(_centered(800, title, title_px, WHITE, 0.4))
     year_base = 830 + 0.76 * year_px
+    body.append(_sunburst(450, year_base - year_px * 0.35, 150, 360, 20, SUN,
+                          0.1))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.8, 0.7)}>'
-        + _text(450, year_base, year, year_px, SUN, anchor="middle",
-                extra=f' letter-spacing="{-0.04 * year_px:.2f}"')
+        + _text(450, year_base + 10, year, year_px, NAVY, anchor="middle",
+                extra=' opacity="0.45"'
+                f' letter-spacing="{-0.04 * year_px:.2f}"')
+        + _text(450, year_base, year, year_px, "url(#gold-foil)",
+                anchor="middle",
+                extra=' filter="url(#glow)"'
+                f' letter-spacing="{-0.04 * year_px:.2f}"')
         + "</g>"
     )
     wish_px = _fit(wish, fonts.semibold, 36, TEXT_W, min_size=26)
