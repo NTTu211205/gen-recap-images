@@ -83,14 +83,41 @@ _EXTRA_CSS = """
     0%, 100% { transform: rotate(-4deg); }
     50% { transform: rotate(4deg); }
   }
+  @keyframes fk-lotus {
+    0%, 100% { transform: rotate(-2.5deg) translateY(0); }
+    50% { transform: rotate(2.5deg) translateY(-5px); }
+  }
   @keyframes fk-swim {
-    0%, 100% { transform: translateX(-10px) rotate(-3deg); }
-    50% { transform: translateX(10px) rotate(3deg); }
+    0%, 100% { transform: translateX(-12px) rotate(-3deg); }
+    50% { transform: translateX(12px) rotate(3deg); }
   }
   @keyframes fk-spin { to { transform: rotate(360deg); } }
   @keyframes fk-spark {
-    0%, 100% { opacity: 0.2; }
-    50% { opacity: 1; }
+    0%, 100% { opacity: 0.2; transform: scale(0.75); }
+    50% { opacity: 1; transform: scale(1.18); }
+  }
+  @keyframes fk-burst {
+    0% { opacity: 0; transform: scale(0.25); }
+    35% { opacity: 0.95; transform: scale(1.05); }
+    75% { opacity: 0.55; transform: scale(1.22); }
+    100% { opacity: 0; transform: scale(1.35); }
+  }
+  @keyframes fk-step {
+    0% { opacity: 0; }
+    1% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes fk-final {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes fk-check {
+    from { stroke-dashoffset: 44; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes fk-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
   }
 """
 
@@ -102,9 +129,108 @@ def _css(fonts: PosterFonts, weights: tuple[int, ...]) -> str:
     return _font_face_css(fonts, weights) + _EXTRA_CSS
 
 
+def _step_anim(dur: float, delay: float) -> str:
+    return (f' style="animation:fk-step {dur:.3f}s steps(1, end) '
+            f'{delay:.3f}s 1 both;"')
+
+
+def _final_anim(delay: float) -> str:
+    return (f' style="animation:fk-final 0.01s steps(1, end) '
+            f'{delay:.3f}s 1 both;"')
+
+
+def _count_up(
+    target: int,
+    fmt,
+    x: float,
+    y: float,
+    size: float,
+    color: str,
+    delay: float,
+    duration: float = 0.85,
+    steps: int = 8,
+    weight: int = 900,
+    anchor: str = "start",
+    extra: str = "",
+) -> str:
+    """Pure-CSS ease-out count-up using steps(1, end); ends on target."""
+    if target <= 0:
+        return _text(x, y, fmt(target), size, color, weight, anchor, extra)
+    vals: list[int] = []
+    for k in range(steps):
+        frac = 1.0 - (1.0 - k / steps) ** 2.2
+        v = int(round(target * frac))
+        if v < target and (not vals or v != vals[-1]):
+            vals.append(v)
+    if not vals:
+        return _text(x, y, fmt(target), size, color, weight, anchor, extra)
+    dt = duration / len(vals)
+    parts = []
+    for idx, v in enumerate(vals):
+        t0 = delay + idx * dt
+        parts.append(
+            f'<g{_step_anim(dt + 0.015, t0)}>'
+            + _text(x, y, fmt(v), size, color, weight, anchor, extra)
+            + "</g>"
+        )
+    parts.append(
+        f'<g{_final_anim(delay + duration)}>'
+        + _text(x, y, fmt(target), size, color, weight, anchor, extra)
+        + "</g>"
+    )
+    return "".join(parts)
+
+
+def _gold_sparks(points: Sequence[tuple[float, float, float, float]]
+                 ) -> list[str]:
+    """Twinkling gold woodblock star accents."""
+    out = []
+    for cx, cy, r, delay in points:
+        d = (f"M{cx} {cy - r} L{cx + r * 0.28:.1f} {cy - r * 0.28:.1f} "
+             f"L{cx + r} {cy} L{cx + r * 0.28:.1f} {cy + r * 0.28:.1f} "
+             f"L{cx} {cy + r} L{cx - r * 0.28:.1f} {cy + r * 0.28:.1f} "
+             f"L{cx - r} {cy} L{cx - r * 0.28:.1f} {cy - r * 0.28:.1f} Z")
+        out.append(
+            f'  <g{_loop("fk-spark", 2.4, delay, "ease-in-out")}>'
+            f'<path d="{d}" fill="{YELLOW}" stroke="{INK}" '
+            'stroke-width="1.5" /></g>'
+        )
+    return out
+
+
+def _firework(cx: float, cy: float, r: float, delay: float) -> str:
+    """Festive vermilion-gold woodblock firework starburst."""
+    rays = []
+    for i in range(12):
+        ang = math.radians(i * 30)
+        x1, y1 = cx + r * 0.28 * math.cos(ang), cy + r * 0.28 * math.sin(ang)
+        x2, y2 = cx + r * math.cos(ang), cy + r * math.sin(ang)
+        col = RED if i % 2 == 0 else YELLOW
+        rays.append(
+            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+            f'stroke="{col}" stroke-width="5" stroke-linecap="round" />'
+            f'<circle cx="{x2:.1f}" cy="{y2:.1f}" r="4.5" fill="{col}" />'
+        )
+    return (
+        f'  <g{_loop("fk-burst", 2.8, delay, "ease-out")}>'
+        f'<circle cx="{cx}" cy="{cy}" r="{r * 0.16:.1f}" fill="{YELLOW}" />'
+        + "".join(rays)
+        + "</g>"
+    )
+
+
 def _defs(*extra: str) -> str:
-    """Woodcut roughen filter (outlines only) and the meander pattern."""
+    """Woodcut roughen filter, warm dó paper gradient and meander pattern."""
     return "\n".join((
+        '    <radialGradient id="do-paper" cx="50%" cy="42%" r="68%">'
+        '<stop offset="0" stop-color="#f7ecd2" />'
+        '<stop offset="0.65" stop-color="#efe2c4" />'
+        '<stop offset="1" stop-color="#dfc898" />'
+        "</radialGradient>",
+        '    <radialGradient id="sun-glow">'
+        '<stop offset="0" stop-color="#f7d560" stop-opacity="0.55" />'
+        '<stop offset="1" stop-color="#d4a017" stop-opacity="0" />'
+        "</radialGradient>",
         '    <filter id="wood" x="-5%" y="-5%" width="110%" height="110%">'
         '<feTurbulence type="fractalNoise" baseFrequency="0.05" '
         'numOctaves="1" seed="7" result="n" />'
@@ -180,9 +306,11 @@ def _header(icons_dir: Path, index: int, text: SlideText) -> str:
 
 def _cartouche(cx: float, cy: float, w: float, h: float, fill: str,
                trim: str = YELLOW) -> str:
-    """Caption cartouche: filled rect, black outline, thin inner trim."""
+    """Caption cartouche: offset ink shadow, filled rect, inner trim."""
     x, y = cx - w / 2, cy - h / 2
     return (
+        f'<rect x="{x + 7:.1f}" y="{y + 8:.1f}" width="{w:.1f}" '
+        f'height="{h:.1f}" rx="6" fill="rgba(43,43,43,0.16)" />'
         f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
         f'rx="6" fill="{fill}" stroke="{INK}" stroke-width="5" '
         'filter="url(#wood)" />'
@@ -335,18 +463,26 @@ def _seal(cx: float, cy: float, r: float, label: str, size: float,
     )
 
 
-def _check_seal(cx: float, cy: float) -> str:
+def _check_seal(cx: float, cy: float, draw_delay: float = 0.0) -> str:
+    extra = ""
+    if draw_delay > 0:
+        extra = (
+            ' stroke-dasharray="44" '
+            f'style="animation:fk-check 0.36s ease-out '
+            f'{draw_delay:.2f}s 1 both;"'
+        )
     return (
         f'<circle cx="{cx}" cy="{cy}" r="24" fill="{RED}" {_o(3)} />'
         f'<path d="M{cx - 10} {cy + 1} l7 7 l13 -15" fill="none" '
         f'stroke="{PAPER_LIGHT}" stroke-width="5" stroke-linecap="round" '
-        'stroke-linejoin="round" />'
+        f'stroke-linejoin="round"{extra} />'
     )
 
 
 def _base(icons_dir: Path, index: int, text: SlideText) -> list[str]:
     body = [
-        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{PAPER}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#do-paper)" />',
         _fibres(),
     ]
     body += _frame()
@@ -380,6 +516,8 @@ def build_cover_svg(
     body = _base(icons_dir, 0, text)
     mx, my, mr = 450, 470, 205
     body += [
+        f'  <circle cx="{mx}" cy="{my}" r="{mr + 75}" '
+        'fill="url(#sun-glow)" />',
         f'  <g class="in"{_anim("fk-stamp", 0.7, 0.3)}>'
         f'<circle cx="{mx}" cy="{my}" r="{mr}" fill="{YELLOW}" {_o(5)} '
         'filter="url(#wood)" />'
@@ -393,9 +531,15 @@ def build_cover_svg(
         + f'<circle cx="{mx}" cy="{my}" r="1" fill="none" />'
         + "</g></g>",
         f'  <g{_anim("rc-fade", 0.6, 0.9, "linear")}>'
-        + _lotus(mx - 160, my + 190, 0.8) + _lotus(mx + 160, my + 190, 0.8)
-        + "</g>",
+        f'<g{_loop("fk-lotus", 4.2, 0.2, "ease-in-out")}>'
+        + _lotus(mx - 160, my + 190, 0.8) + "</g>"
+        f'<g{_loop("fk-lotus", 4.6, 1.0, "ease-in-out")}>'
+        + _lotus(mx + 160, my + 190, 0.8) + "</g></g>",
     ]
+    body += _gold_sparks((
+        (170, 320, 16, 0.2), (735, 310, 18, 0.8),
+        (138, 1080, 14, 1.2), (762, 1090, 16, 0.5),
+    ))
     lines = text.lines(text.cover_title)[:2]
     size = min(_fit(line, fonts.black, 86, TEXT_W) for line in lines)
     for i, line in enumerate(lines):
@@ -439,11 +583,13 @@ def build_cover_svg(
 
 
 def _amount_row(cy: float, badge: str, badge_fill: str, label: str,
-                value: str, value_color: str, fonts: PosterFonts,
+                amount: int, value_color: str, fonts: PosterFonts,
                 delay: float) -> str:
     w, h = 700, 160
     x = 450 - w / 2
+    value = format_money(amount)
     value_px = _fit(value, fonts.black, 66, w - 210, -0.02)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g class="in"{_anim("fk-stamp", 0.5, delay)}>'
         + _cartouche(450, cy, w, h, PAPER_LIGHT, YELLOW)
@@ -452,8 +598,8 @@ def _amount_row(cy: float, badge: str, badge_fill: str, label: str,
         + _text(x + 82, cy + 16, badge, 44, PAPER_LIGHT, anchor="middle")
         + _text(x + 156, cy - 22, label, 26, INK, 600,
                 extra=' letter-spacing="3"')
-        + _text(x + 154, cy + 46, value, value_px, value_color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _count_up(amount, format_money, x + 154, cy + 46, value_px,
+                    value_color, delay + 0.16, 0.78, 8, 900, "start", extra)
         + "</g>"
     )
 
@@ -474,30 +620,43 @@ def build_spending_svg(
     subtitle = text.fill(text.orders_subtitle)
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 220, 560, -0.03)
+    body += _gold_sparks((
+        (114, 330, 15, 0.3), (786, 330, 15, 0.9),
+        (114, 580, 13, 1.3), (786, 580, 13, 0.6),
+    ))
     body += [
         _centered(272, title, _fit(title, fonts.semibold, 46, TEXT_W), INK,
                   0.25, 600),
         f'  <g class="in"{_anim("fk-stamp", 0.6, 0.45)}>'
         + _cartouche(450, 450, 660, 280, RED)
-        + _text(450, 450 + 0.36 * count_px, count, count_px, PAPER_LIGHT,
-                anchor="middle",
-                extra=f' letter-spacing="{-0.03 * count_px:.2f}"')
+        + _count_up(
+            data.order_count, format_count, 450, 450 + 0.36 * count_px,
+            count_px, PAPER_LIGHT, 0.62, 0.88, 9, 900, "middle",
+            f' letter-spacing="{-0.03 * count_px:.2f}"',
+        )
         + "</g>",
         _centered(680, subtitle, _fit(subtitle, fonts.black, 54, TEXT_W),
                   INK, 0.7),
     ]
     body.append(_amount_row(
         830, "%", GREEN, text.fill(text.savings_label),
-        format_money(data.savings), GREEN, fonts, 1.0,
+        data.savings, GREEN, fonts, 1.0,
     ))
     body.append(_amount_row(
         1020, "đ", RED, text.fill(text.spend_label),
-        format_money(data.total_spend), RED, fonts, 1.2,
+        data.total_spend, RED, fonts, 1.2,
     ))
     body += [
         f'  <g class="in"{_anim("rc-rise", 0.6, 1.5)}>'
-        + _lotus(220, 1330, 1.0) + _lotus(450, 1300, 1.25)
-        + _lotus(680, 1330, 1.0) + "</g>",
+        '<ellipse cx="450" cy="1445" rx="310" ry="44" fill="none" '
+        f'stroke="{INDIGO}" stroke-width="2" stroke-dasharray="14 14" '
+        'opacity="0.22" />'
+        f'<g{_loop("fk-lotus", 4.4, 0.2, "ease-in-out")}>'
+        + _lotus(220, 1330, 1.0) + "</g>"
+        f'<g{_loop("fk-lotus", 5.0, 0.8, "ease-in-out")}>'
+        + _lotus(450, 1300, 1.25) + "</g>"
+        f'<g{_loop("fk-lotus", 4.2, 1.3, "ease-in-out")}>'
+        + _lotus(680, 1330, 1.0) + "</g></g>",
         f'  <g class="in"{_loop("fk-swim", 4.0, 1.8)}>'
         + _carp(330, 1450, 0.9, 0, RED, YELLOW)
         + _carp(590, 1440, 0.8, 180, INDIGO, PAPER_LIGHT)
@@ -532,22 +691,49 @@ def build_network_svg(
         body.append(_centered(262 + i * size * 1.12, line, size, INK,
                               0.25 + i * 0.1))
 
-    count = f"{len(visited_set)}/{len(CHAINS)}"
+    n_lit = len(visited_set)
+    total = len(CHAINS)
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
                           text.fill(text.network_footer)) if part
     )
     ch = 170 if unit else 130
+    cy_num = 480 + (8 if unit else 34)
+    step_t0, step_dt = 0.78, 0.24
+    if n_lit == 0:
+        counter_svg = _text(450, cy_num, f"0/{total}", 96, YELLOW,
+                            anchor="middle", extra=' letter-spacing="-2"')
+    else:
+        pieces = []
+        for k in range(n_lit):
+            t0 = 0.5 if k == 0 else step_t0 + (k - 1) * step_dt
+            t1 = step_t0 + k * step_dt
+            pieces.append(
+                f'<g{_step_anim(t1 - t0 + 0.015, t0)}>'
+                + _text(450, cy_num, f"{k}/{total}", 96, YELLOW,
+                        anchor="middle", extra=' letter-spacing="-2"')
+                + "</g>"
+            )
+        pieces.append(
+            f'<g{_final_anim(step_t0 + (n_lit - 1) * step_dt)}>'
+            + _text(450, cy_num, f"{n_lit}/{total}", 96, YELLOW,
+                    anchor="middle", extra=' letter-spacing="-2"')
+            + "</g>"
+        )
+        counter_svg = "".join(pieces)
+    body += _gold_sparks((
+        (165, 480, 16, 0.3), (735, 480, 16, 1.0),
+    ))
     body.append(
         f'  <g class="in"{_anim("fk-stamp", 0.6, 0.5)}>'
         + _cartouche(450, 480, 420, ch, INDIGO, PAPER_LIGHT)
-        + _text(450, 480 + (8 if unit else 34), count, 96, YELLOW,
-                anchor="middle", extra=' letter-spacing="-2"')
+        + counter_svg
         + (_text(450, 480 + 60, unit, _fit(unit, fonts.semibold, 34, 340),
                  PAPER_LIGHT, 600, "middle") if unit else "")
         + "</g>"
     )
 
+    lit_idx = 0
     for i, chain in enumerate(CHAINS):
         lit = chain in visited_set
         x, y = SLOT_X[i % 2], SLOT_Y[i // 2]
@@ -557,11 +743,17 @@ def build_network_svg(
         cx, cy = x + SLOT_W / 2, y + SLOT_H / 2
         state = "lit" if lit else "dim"
         if lit:
+            t_seal = step_t0 + lit_idx * step_dt
+            lit_idx += 1
             slot = (
                 _cartouche(cx, cy, SLOT_W, SLOT_H, PAPER_LIGHT, YELLOW)
                 + _image_centered(logo, cx, cy, logo_w)
-                + _check_seal(x + SLOT_W - 14, y + 14)
+                + f'<g class="in"{_anim("fk-stamp", 0.4, t_seal)}>'
+                + _check_seal(x + SLOT_W - 14, y + 14,
+                              draw_delay=t_seal + 0.15)
+                + "</g>"
             )
+            t_card = max(0.62, t_seal - 0.14)
         else:
             slot = (
                 f'<rect x="{x}" y="{y}" width="{SLOT_W}" height="{SLOT_H}" '
@@ -570,9 +762,10 @@ def build_network_svg(
                 + _image_centered(logo, cx, cy, logo_w,
                                   ' filter="url(#grey)" opacity="0.35"')
             )
+            t_card = 0.72 + i * 0.1
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("fk-stamp", 0.45, 0.8 + i * 0.12)}>{slot}</g>'
+            f'{_anim("fk-stamp", 0.45, t_card)}>{slot}</g>'
         )
     body += [
         f'  <g class="in"{_loop("fk-swim", 5.0, 1.0)}>'
@@ -583,7 +776,8 @@ def build_network_svg(
         f'  <g class="top"{_loop("fk-sway", 4.6, 1.1)}>'
         + _bamboo(760, 1520, 260, 3) + "</g>",
         f'  <g{_anim("rc-fade", 0.6, 1.6, "linear")}>'
-        + _lotus(450, 1440, 0.9) + "</g>",
+        f'<g{_loop("fk-lotus", 4.5, 0.4, "ease-in-out")}>'
+        + _lotus(450, 1440, 0.9) + "</g></g>",
     ]
     defs = _defs(
         '    <filter id="grey"><feColorMatrix type="matrix" values="'
@@ -621,12 +815,21 @@ def build_top_chain_svg(
 
     mx, my, mr = 450, 700, 240
     body.append(
+        f'  <circle cx="{mx}" cy="{my}" r="{mr + 88}" '
+        'fill="url(#sun-glow)" />'
+    )
+    body += _gold_sparks((
+        (140, 480, 18, 0.2), (760, 520, 16, 0.9),
+        (148, 920, 16, 1.4), (754, 910, 18, 0.6),
+    ))
+    body.append(
         f'  <g class="in"{_anim("fk-stamp", 0.7, 0.45)}>'
         f'<circle cx="{mx}" cy="{my}" r="{mr}" fill="{YELLOW}" {_o(5)} '
         'filter="url(#wood)" />'
+        f'<g{_loop("fk-spin", 32, 0, "linear")}>'
         f'<circle cx="{mx}" cy="{my}" r="{mr - 20}" fill="none" '
         f'stroke="{INK}" stroke-width="2.5" stroke-dasharray="3 9" />'
-        "</g>"
+        "</g></g>"
     )
     for i, a in enumerate(range(0, 360, 45)):
         bx = mx + (mr - 44) * math.cos(math.radians(a))
@@ -649,8 +852,9 @@ def build_top_chain_svg(
     )
     body.append(
         f'  <g class="in"{_anim("fk-stamp", 0.5, 1.3)}>'
+        f'<g{_loop("fk-pulse", 2.2, 1.9, "ease-in-out")}>'
         + _seal(mx + 200, my - 190, 70, "#1", 60)
-        + "</g>"
+        + "</g></g>"
     )
     name_px = _fit(chain_label, fonts.black, 88, TEXT_W, -0.02)
     body.append(_centered(1060, chain_label, name_px, INK, 1.5))
@@ -688,9 +892,17 @@ def build_outro_svg(
     year in a red cartouche and the wish."""
     body = _base(icons_dir, 4, text)
     body += [
+        _firework(295, 250, 78, 0.3),
+        _firework(605, 260, 74, 1.1),
+        _firework(175, 760, 62, 1.6),
+        _firework(725, 760, 62, 0.8),
         _firecrackers(170, 160, 6, 0.4),
         _firecrackers(730, 160, 6, 1.0),
     ]
+    body += _gold_sparks((
+        (135, 920, 16, 0.3), (765, 920, 16, 1.0),
+        (160, 1170, 14, 1.4), (740, 1170, 14, 0.6),
+    ))
     for i, (x, y, s, fill) in enumerate((
         (330, 300, 1.2, PINK), (450, 250, 1.5, RED), (570, 300, 1.2, PINK),
         (390, 400, 0.9, PAPER_LIGHT), (510, 400, 0.9, PAPER_LIGHT),
@@ -724,7 +936,10 @@ def build_outro_svg(
     body.append(_centered(1132, wish, wish_px, INK, 1.8, 600))
     body += [
         f'  <g{_anim("rc-fade", 0.6, 2.0, "linear")}>'
-        + _lotus(250, 1320, 1.0) + _lotus(650, 1320, 1.0) + "</g>",
+        f'<g{_loop("fk-lotus", 4.4, 0.3, "ease-in-out")}>'
+        + _lotus(250, 1320, 1.0) + "</g>"
+        f'<g{_loop("fk-lotus", 4.8, 1.1, "ease-in-out")}>'
+        + _lotus(650, 1320, 1.0) + "</g></g>",
         f'  <g class="in"{_anim("fk-stamp", 0.5, 2.1)}>'
         + _cartouche(450, 1330, 260, 100, PAPER_LIGHT, RED)
         + _image_centered(icons_dir / "mwg_logo.png", 450, 1330, 170)
