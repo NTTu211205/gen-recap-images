@@ -1,6 +1,6 @@
 # The 5 recap slides in a botanical line-art style: soft cream / sage
 # paper, deep forest-green line drawings of leaves, ferns and eucalyptus
-# framing the content, a few flat terracotta / butter flowers and berries.
+# framing the content, warm gold-foil accents, drifting pollen and petals.
 #   image_1  cover: "Cùng MWG nhìn lại", the year, an outlined start pill
 #   image_2  the order count, savings and total spend on cream cards
 #   image_3  "n/6 chuỗi MWG" and the 6 chain logos on oval cards, the
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from src.imaging.recap_slides import (
     CANVAS_H,
@@ -51,6 +51,7 @@ SAGE = "#dfe7d6"
 FOREST = "#234133"
 TERRA = "#d0805f"
 BUTTER = "#f1d48a"
+GOLD = "#c9963b"
 PAPER = "#fbf8f1"
 LEAF_ON_SAGE = "#eef2e6"
 MUTED = "rgba(35,65,51,0.6)"
@@ -66,10 +67,65 @@ CARD_Y = (575, 770, 965)
 
 _EXTRA_CSS = """
   @keyframes bo-sway {
-    0%, 100% { transform: rotate(-2deg); }
-    50% { transform: rotate(2deg); }
+    0%, 100% { transform: rotate(-2.4deg); }
+    50% { transform: rotate(2.4deg); }
+  }
+  @keyframes bo-drift {
+    0%, 100% { transform: translate(0, 0) scale(0.85); opacity: 0.25; }
+    50% { transform: translate(12px, -22px) scale(1.15); opacity: 0.85; }
+  }
+  @keyframes bo-petal {
+    0% { transform: translate(0, -18px) rotate(-14deg); opacity: 0; }
+    20% { opacity: 0.85; }
+    80% { opacity: 0.7; }
+    100% { transform: translate(26px, 95px) rotate(32deg); opacity: 0; }
+  }
+  @keyframes bo-twinkle {
+    0%, 100% { transform: scale(0.55) rotate(0deg); opacity: 0.35; }
+    50% { transform: scale(1.18) rotate(22deg); opacity: 1; }
+  }
+  @keyframes bo-halo {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes bo-shimmer {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 0.95; }
+  }
+  @keyframes bo-bloom {
+    0% { transform: scale(0.92); opacity: 0; }
+    45% { transform: scale(1.06); opacity: 0.85; }
+    100% { transform: scale(1.12); opacity: 0; }
+  }
+  @keyframes bo-nudge {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(6px); }
+  }
+  @keyframes bo-step {
+    0% { opacity: 0; }
+    1% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes bo-step-last {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
   }
 """
+
+_BASE_DEFS = (
+    '    <radialGradient id="bo-glow" cx="50%" cy="42%" r="60%">'
+    '<stop offset="0%" stop-color="#fffdf7" stop-opacity="0.72" />'
+    '<stop offset="65%" stop-color="#f1d48a" stop-opacity="0.14" />'
+    '<stop offset="100%" stop-color="#234133" stop-opacity="0.06" />'
+    "</radialGradient>\n"
+    '    <linearGradient id="bo-foil" x1="0%" y1="0%" x2="100%" y2="100%">'
+    '<stop offset="0%" stop-color="#b8842e" />'
+    '<stop offset="35%" stop-color="#f4dc96" />'
+    '<stop offset="55%" stop-color="#d49e42" />'
+    '<stop offset="78%" stop-color="#faecc0" />'
+    '<stop offset="100%" stop-color="#b47e28" />'
+    "</linearGradient>"
+)
 
 
 # ------------------------------------------------------------------ helpers
@@ -133,7 +189,7 @@ def _sprig(x: float, y: float, length: float, angle: float, leaves: int,
     )
     return (
         f'  <g transform="translate({x} {y}) rotate({angle})">'
-        f'<g{_loop("bo-sway", 5.0 + (x % 3), delay + 1.2)}>'
+        f'<g{_loop("bo-sway", 4.6 + (x % 3), delay + 1.1)}>'
         + "".join(parts) + "</g></g>"
     )
 
@@ -173,8 +229,58 @@ def _berries(cx: float, cy: float, delay: float) -> str:
     )
 
 
+def _sparkle(cx: float, cy: float, r: float, delay: float,
+             fill: str = "url(#bo-foil)") -> str:
+    """Four-point botanical gold star that twinkles in place."""
+    d = (
+        f"M0 {-r:.1f} Q0 0 {r:.1f} 0 Q0 0 0 {r:.1f} "
+        f"Q0 0 {-r:.1f} 0 Q0 0 0 {-r:.1f} Z"
+    )
+    return (
+        f'  <g transform="translate({cx:.1f} {cy:.1f})">'
+        f'<g class="in"{_loop("bo-twinkle", 3.2 + (cx % 1.7), delay)}>'
+        f'<path d="{d}" fill="{fill}" stroke="{FOREST}" '
+        'stroke-width="1" stroke-linejoin="round" /></g></g>'
+    )
+
+
+def _pollen(points: Sequence[tuple[float, float, float, float]]) -> list[str]:
+    """Drifting golden pollen specks (x, y, radius, delay)."""
+    return [
+        f'  <g transform="translate({x:.1f} {y:.1f})">'
+        f'<g{_loop("bo-drift", 4.4 + (i % 3) * 0.9, delay)}>'
+        f'<circle cx="0" cy="0" r="{r:.1f}" fill="{GOLD}" opacity="0.7" />'
+        "</g></g>"
+        for i, (x, y, r, delay) in enumerate(points)
+    ]
+
+
+def _petals(points: Sequence[tuple[float, float, float, str]]) -> list[str]:
+    """Softly falling botanical petals (x, y, delay, fill)."""
+    return [
+        f'  <g transform="translate({x:.1f} {y:.1f})">'
+        f'<g{_loop("bo-petal", 5.8 + (i % 3) * 1.1, delay, "ease-in-out")}>'
+        f'<ellipse cx="0" cy="0" rx="8" ry="14" fill="{fill}" '
+        f'stroke="{FOREST}" stroke-width="1.2" opacity="0.85" />'
+        "</g></g>"
+        for i, (x, y, delay, fill) in enumerate(points)
+    ]
+
+
+def _editorial_frame(delay: float = 0.2) -> str:
+    """Delicate botanical double-line editorial border (path, not rect)."""
+    return (
+        f'  <g{_anim("rc-fade", 0.8, delay, "linear")}>'
+        '<path d="M36 36 H864 V1564 H36 Z" fill="none" '
+        f'stroke="{FOREST}" stroke-width="1.2" opacity="0.22" />'
+        '<path d="M48 48 H852 V1552 H48 Z" fill="none" '
+        f'stroke="{GOLD}" stroke-width="1" opacity="0.38" />'
+        "</g>"
+    )
+
+
 def _divider(cx: float, y: float, width: float, delay: float) -> str:
-    """Thin rule with a pair of small leaves in the middle."""
+    """Thin rule with a pair of small leaves and a gold berry in the middle."""
     half = width / 2
     return (
         f'  <g{_anim("rc-fade", 0.6, delay, "linear")}>'
@@ -185,8 +291,67 @@ def _divider(cx: float, y: float, width: float, delay: float) -> str:
         f'{_leaf(26, BUTTER)}</g>'
         f'<g transform="translate({cx:g} {y + 4:g}) rotate(62)">'
         f'{_leaf(26, BUTTER)}</g>'
-        f'<circle cx="{cx:g}" cy="{y + 4:g}" r="4" fill="{TERRA}" />'
+        f'<circle cx="{cx:g}" cy="{y + 4:g}" r="4.5" fill="url(#bo-foil)" '
+        f'stroke="{FOREST}" stroke-width="1.2" />'
         "</g>"
+    )
+
+
+def _count_frames(target: int, formatter: Callable[[int], str],
+                  steps: int = 8) -> list[str]:
+    """Ease-out sequence ending on the exact formatted target."""
+    if target <= 0:
+        return [formatter(0)]
+    out: list[str] = []
+    for k in range(steps):
+        t = k / (steps - 1)
+        val = (
+            target if k == steps - 1
+            else round(target * (1 - (1 - t) ** 2.4))
+        )
+        s = formatter(val)
+        if not out or out[-1] != s:
+            out.append(s)
+    if out[-1] != formatter(target):
+        out[-1] = formatter(target)
+    return out
+
+
+def _count_up_text(
+    x: float, y: float, target: int, formatter: Callable[[int], str],
+    size: float, fill: str, start: float, duration: float,
+    anchor: str = "middle", extra: str = "", steps: int = 8,
+) -> str:
+    """Pure-CSS ease-out count-up using steps(1, end); final frame holds."""
+    frames = _count_frames(target, formatter, steps)
+    if len(frames) == 1:
+        return (
+            f'  <g class="in"{_anim("rc-pop", 0.65, start)}>'
+            + _text(x, y, frames[0], size, fill, anchor=anchor, extra=extra)
+            + "</g>"
+        )
+    slot = duration / (len(frames) - 1)
+    layers = []
+    for i, label in enumerate(frames):
+        t0 = start + i * slot
+        if i < len(frames) - 1:
+            anim = (
+                f' style="animation: bo-step {slot:.2f}s steps(1, end) '
+                f'{t0:.2f}s 1 both;"'
+            )
+        else:
+            anim = (
+                f' style="animation: bo-step-last 0.01s steps(1, end) '
+                f'{t0:.2f}s 1 both;"'
+            )
+        layers.append(
+            f'<g{anim}>'
+            + _text(x, y, label, size, fill, anchor=anchor, extra=extra)
+            + "</g>"
+        )
+    return (
+        f'  <g class="in"{_anim("rc-pop", 0.65, start)}>'
+        + "".join(layers) + "</g>"
     )
 
 
@@ -210,8 +375,12 @@ def _header(icons_dir: Path, text: SlideText, index: int) -> str:
 
 
 def _background(color: str) -> list[str]:
-    return [f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
-            f'fill="{color}" />']
+    return [
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{color}" />',
+        f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
+        'fill="url(#bo-glow)" />',
+        _editorial_frame(),
+    ]
 
 
 def _centered(y: float, value: str, size: float, color: str, delay: float,
@@ -248,8 +417,8 @@ def build_cover_svg(
     fonts: PosterFonts,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 1: cream paper framed by sprigs, the title, the year and an
-    outlined start pill."""
+    """Slide 1: cream paper framed by sprigs, the title, the year with
+    warm gold-foil highlight and an outlined start pill."""
     body = _background(CREAM)
     body += [
         _sprig(-10, 470, 340, 32, 7, 0.2, PAPER, bend=-1.0),
@@ -259,8 +428,20 @@ def build_cover_svg(
         _flower(205, 300, 18, BUTTER, 1.3),
         _berries(705, 300, 1.4),
         _flower(745, 1215, 20, TERRA, 1.5, BUTTER),
+        _sparkle(165, 695, 13, 1.0),
+        _sparkle(750, 625, 11, 1.7),
+        _sparkle(190, 1175, 10, 2.2),
         _header(icons_dir, text, 0),
     ]
+    body += _pollen((
+        (135, 520, 3.5, 0.4), (775, 490, 4.0, 1.1),
+        (250, 1040, 3.0, 1.8), (695, 960, 3.5, 0.7),
+        (450, 445, 3.0, 2.3),
+    ))
+    body += _petals((
+        (210, 410, 0.6, BUTTER), (720, 740, 2.1, TERRA),
+        (165, 960, 3.4, BUTTER),
+    ))
     lines = text.lines(text.cover_title)[:2]
     size = min(_fit(line, fonts.black, 86, TEXT_W - 40) for line in lines)
     for i, line in enumerate(lines):
@@ -271,6 +452,15 @@ def build_cover_svg(
     year = text.fill(text.year)
     year_px = _fit(year, fonts.black, 270, TEXT_W, -0.03)
     year_base = title_end + 110 + 0.72 * year_px
+    # Warm gold-foil shadow accent behind the forest-green hero year
+    body.append(
+        f'  <g class="in"{_anim("rc-rise", 0.65, 0.86)}>'
+        f'<g{_loop("bo-shimmer", 3.6, 1.6)}>'
+        + _text(456, year_base + 7, year, year_px, "url(#bo-foil)",
+                anchor="middle",
+                extra=f' letter-spacing="{-0.03 * year_px:.2f}"')
+        + "</g></g>"
+    )
     body.append(_centered(year_base, year, year_px, FOREST, 0.9,
                           tracking=-0.03))
 
@@ -285,33 +475,41 @@ def build_cover_svg(
         f'rx="{h / 2}" fill="{PAPER}" stroke="{FOREST}" stroke-width="2.5" />'
         + _text(x + 36, y + h / 2 + 11, label, 30, FOREST, 600,
                 extra=' letter-spacing="4"')
-        + f'<path d="M{x + w - 66:.1f} {y + h / 2:.1f} h30 m-10 -10 l10 10 '
+        + f'<g{_loop("bo-nudge", 2.0, 2.0)}>'
+        f'<path d="M{x + w - 66:.1f} {y + h / 2:.1f} h30 m-10 -10 l10 10 '
         f'l-10 10" fill="none" stroke="{FOREST}" stroke-width="2.6" '
-        'stroke-linecap="round" stroke-linejoin="round" />'
+        'stroke-linecap="round" stroke-linejoin="round" /></g>'
         "</g>"
     )
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _BASE_DEFS, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_2
 
 
-def _amount_card(y: float, glyph: str, label: str, value: str, color: str,
+def _amount_card(y: float, glyph: str, label: str, amount: int, color: str,
                  fonts: PosterFonts, delay: float) -> str:
     x, w, h = 90, 720, 160
     cy = y + h / 2
+    value = format_money(amount)
     value_px = _fit(value, fonts.black, 62, w - 190, -0.02)
+    extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g class="in"{_anim("rc-rise", 0.6, delay)}>'
         f'<rect x="{x}" y="{y:.1f}" width="{w}" height="{h}" rx="40" '
         f'fill="{PAPER}" stroke="{FOREST}" stroke-width="2" />'
+        f'<path d="M{x + 42} {y + 12:.1f} H{x + w - 42}" '
+        'stroke="url(#bo-foil)" stroke-width="2" stroke-linecap="round" '
+        'opacity="0.65" />'
         f'<circle cx="{x + 78}" cy="{cy:.1f}" r="44" fill="{SAGE}" '
         f'stroke="{FOREST}" stroke-width="2" />'
         + _text(x + 78, cy + 14, glyph, 40, FOREST, anchor="middle")
         + _text(x + 146, cy - 22, label, 22, MUTED, 600,
                 extra=' letter-spacing="3"')
-        + _text(x + 144, cy + 44, value, value_px, color,
-                extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
+        + _count_up_text(
+            x + 144, cy + 44, amount, format_money, value_px, color,
+            delay + 0.15, 0.75, anchor="start", extra=extra, steps=7,
+        )
         + "</g>"
     )
 
@@ -325,55 +523,109 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: sage paper, the order count big in forest green, savings
-    and total spend on cream cards, a garden along the bottom."""
+    """Slide 2: sage paper, ease-out count-up on the hero order count and
+    gold-accented savings/spend cards, a swaying garden along the bottom."""
     body = _background(SAGE)
     body += [
         _sprig(-10, 360, 240, 48, 5, 0.2, LEAF_ON_SAGE, bend=-1.0),
         _sprig(910, 360, 240, -48, 5, 0.3, LEAF_ON_SAGE, "round", 1.0, 40),
+        _sparkle(145, 455, 11, 1.1),
+        _sparkle(760, 470, 13, 1.6),
         _header(icons_dir, text, 1),
     ]
+    body += _pollen((
+        (170, 620, 3.5, 0.5), (740, 600, 3.5, 1.3),
+        (260, 1270, 3.0, 2.0), (650, 1290, 4.0, 0.9),
+    ))
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 250, TEXT_W, -0.04)
     count_base = 300 + 40 + 0.74 * count_px
+    count_extra = f' letter-spacing="{-0.04 * count_px:.2f}"'
     body += [
         _centered(305, title, _fit(title, fonts.semibold, 44, TEXT_W),
                   FOREST, 0.3, 600, 0),
-        f'  <g class="in"{_anim("rc-pop", 0.7, 0.5)}>'
-        + _text(450, count_base, count, count_px, FOREST, anchor="middle",
-                extra=f' letter-spacing="{-0.04 * count_px:.2f}"')
-        + "</g>",
+        # Warm gold-foil shadow glow behind the hero order count
+        f'  <g class="in"{_anim("rc-pop", 0.7, 0.48)}>'
+        f'<g{_loop("bo-shimmer", 3.4, 1.5)}>'
+        + _text(456, count_base + 7, count, count_px, "url(#bo-foil)",
+                anchor="middle", extra=count_extra)
+        + "</g></g>",
+        _count_up_text(
+            450, count_base, data.order_count, format_count, count_px,
+            FOREST, 0.5, 0.95, anchor="middle", extra=count_extra, steps=9,
+        ),
         _centered(count_base + 80, subtitle,
-                  _fit(subtitle, fonts.black, 50, TEXT_W), FOREST, 0.75),
+                  _fit(subtitle, fonts.black, 50, TEXT_W), FOREST, 0.85),
     ]
     cards_top = count_base + 140
     body.append(_amount_card(cards_top, "%", text.fill(text.savings_label),
-                             format_money(data.savings), FOREST, fonts,
-                             1.0))
+                             data.savings, FOREST, fonts, 1.05))
     body.append(_amount_card(cards_top + 190, "đ",
                              text.fill(text.spend_label),
-                             format_money(data.total_spend), TERRA, fonts,
-                             1.2))
+                             data.total_spend, TERRA, fonts, 1.3))
     body += _bottom_garden(LEAF_ON_SAGE, 1.3)
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _BASE_DEFS, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_3
 
 
 def _flower_check(cx: float, cy: float, delay: float) -> str:
-    """Butter disc with a forest check, the "visited" mark."""
+    """Butter disc with a forest check that draws itself in."""
     return (
         f'  <g transform="translate({cx} {cy})"><g class="in"'
         f'{_anim("rc-pop", 0.45, delay)}>'
         f'<circle r="24" fill="{BUTTER}" stroke="{FOREST}" '
         'stroke-width="2" />'
         f'<path d="M-10 1 l7 7 l13 -14" fill="none" stroke="{FOREST}" '
-        'stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />'
+        'stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" '
+        'stroke-dasharray="40" stroke-dashoffset="40"'
+        f'{_anim("rc-draw", 0.38, delay + 0.14, "ease-out")} />'
         "</g></g>"
     )
+
+
+def _stepped_network_counter(
+    left: float, y: float, total: int, visited_delays: list[float],
+    count_px: float,
+) -> str:
+    """Pure-CSS stepped counter 0/6 -> 1/6 -> ... -> n/6 synced to cards."""
+    n = len(visited_delays)
+    if n == 0:
+        return _text(left, y, f"0/{total}", count_px, TERRA,
+                     extra=' letter-spacing="-3"')
+    layers = []
+    # Initial 0/6 holds until the first visited card blooms
+    t_first = visited_delays[0]
+    layers.append(
+        f'<g style="animation: bo-step {t_first:.2f}s steps(1, end) '
+        '0.00s 1 both;">'
+        + _text(left, y, f"0/{total}", count_px, TERRA,
+                extra=' letter-spacing="-3"')
+        + "</g>"
+    )
+    for k, delay in enumerate(visited_delays, start=1):
+        label = f"{k}/{total}"
+        if k < n:
+            dur = max(0.08, visited_delays[k] - delay)
+            anim = (
+                f' style="animation: bo-step {dur:.2f}s steps(1, end) '
+                f'{delay:.2f}s 1 both;"'
+            )
+        else:
+            anim = (
+                f' style="animation: bo-step-last 0.01s steps(1, end) '
+                f'{delay:.2f}s 1 both;"'
+            )
+        layers.append(
+            f'<g{anim}>'
+            + _text(left, y, label, count_px, TERRA,
+                    extra=' letter-spacing="-3"')
+            + "</g>"
+        )
+    return "".join(layers)
 
 
 def build_network_svg(
@@ -386,8 +638,8 @@ def build_network_svg(
     visited: Sequence[str],
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 3: cream paper, "n/6 chuỗi MWG" and the 6 chain logos on oval
-    cards; visited ones outlined in green with a flower check."""
+    """Slide 3: cream paper, stepped 0/6 -> n/6 counter and the 6 chain
+    logos on oval cards; visited ones bloom in sequence with checks."""
     unknown = set(visited) - set(CHAINS)
     if unknown:
         raise ValueError(f"Unknown chains: {sorted(unknown)}")
@@ -400,6 +652,15 @@ def build_network_svg(
         body.append(_centered(272 + i * size * 1.12, line, size, FOREST,
                               0.25 + i * 0.1))
 
+    # Sequential bloom schedule for visited chains
+    bloom_delays: dict[str, float] = {}
+    visited_order: list[float] = []
+    for chain in CHAINS:
+        if chain in visited_set:
+            t_bloom = 1.05 + len(visited_order) * 0.28
+            bloom_delays[chain] = t_bloom
+            visited_order.append(t_bloom)
+
     count = f"{len(visited_set)}/{len(CHAINS)}"
     unit = " ".join(
         part for part in (text.fill(text.network_unit),
@@ -411,8 +672,8 @@ def build_network_svg(
     left = 450 - (count_w + (20 + unit_w if unit else 0)) / 2
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.5)}>'
-        + _text(left, 478, count, count_px, TERRA,
-                extra=' letter-spacing="-3"')
+        + _stepped_network_counter(left, 478, len(CHAINS), visited_order,
+                                   count_px)
         + (_text(left + count_w + 20, 470, unit, unit_px, FOREST, 600)
            if unit else "")
         + "</g>"
@@ -428,7 +689,13 @@ def build_network_svg(
         logo_w = min(CARD_W - 110, (CARD_H - 80) / ratio)
         state = "lit" if lit else "dim"
         if lit:
+            t_bloom = bloom_delays[chain]
             card = (
+                f'<g class="in"{_anim("bo-bloom", 0.75, t_bloom)}>'
+                f'<rect x="{x - 6}" y="{y - 6}" width="{CARD_W + 12}" '
+                f'height="{CARD_H + 12}" rx="{(CARD_H + 12) / 2}" '
+                f'fill="none" stroke="url(#bo-foil)" stroke-width="5" />'
+                "</g>"
                 f'<rect x="{x}" y="{y}" width="{CARD_W}" height="{CARD_H}" '
                 f'rx="{CARD_H / 2}" fill="{PAPER}" stroke="{FOREST}" '
                 'stroke-width="2.5" />'
@@ -436,7 +703,8 @@ def build_network_svg(
                                   logo_w)
             )
             checks.append(_flower_check(x + CARD_W - 40, y + 26,
-                                        1.3 + i * 0.12))
+                                        t_bloom + 0.08))
+            card_delay = 0.75 + i * 0.08
         else:
             card = (
                 f'<rect x="{x + 1}" y="{y + 1}" width="{CARD_W - 2}" '
@@ -447,11 +715,16 @@ def build_network_svg(
                                   logo_w,
                                   ' filter="url(#grey)" opacity="0.35"')
             )
+            card_delay = 0.8 + i * 0.1
         body.append(
             f'  <g class="in station {state}-{chain}"'
-            f'{_anim("rc-rise", 0.55, 0.8 + i * 0.1)}>{card}</g>'
+            f'{_anim("rc-rise", 0.55, card_delay)}>{card}</g>'
         )
     body += checks
+    body += _pollen((
+        (110, 1280, 3.5, 0.8), (790, 1260, 3.5, 1.7),
+        (450, 1245, 3.0, 2.4),
+    ))
     body += [
         _sprig(120, 1640, 340, 26, 6, 1.4, PAPER, bend=-1.0),
         _sprig(450, 1640, 250, 0, 5, 1.5, PAPER, "round", 1.0, 40),
@@ -460,6 +733,7 @@ def build_network_svg(
         _flower(610, 1385, 16, TERRA, 2.3, BUTTER),
     ]
     defs = (
+        _BASE_DEFS + "\n"
         '    <filter id="grey"><feColorMatrix type="matrix" values="'
         '.2 .5 .1 0 0  .2 .5 .1 0 0  .2 .5 .1 0 0  0 0 0 1 0" />'
         "</filter>"
@@ -482,8 +756,8 @@ def build_top_chain_svg(
     orders: int,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 4: sage paper, the chain's logo under a cream arch between
-    two laurel sprigs, the "#1" badge, its name and the order count."""
+    """Slide 4: sage paper, the chain's logo under a gold-trimmed cream arch
+    between two laurel sprigs, the "#1" badge, its name and order count."""
     if chain not in CHAINS:
         raise ValueError(f"Unknown chain: {chain!r}")
     body = _background(SAGE)
@@ -518,14 +792,17 @@ def build_top_chain_svg(
         f'  <g class="in"{_anim("rc-rise", 0.7, 0.7)}>'
         f'<path d="{arch}" fill="{PAPER}" stroke="{FOREST}" '
         'stroke-width="2.5" />'
-        f'<path d="{inner}" fill="none" stroke="rgba(35,65,51,0.35)" '
-        'stroke-width="1.5" />'
+        f'<path d="{inner}" fill="none" stroke="url(#bo-foil)" '
+        'stroke-width="2.4" opacity="0.8" />'
         + _image_centered(logo, 450, top + r + 70, logo_w)
         + "</g>"
     )
     body.append(
-        f'  <g transform="translate(450 {top})"><g class="in"'
-        f'{_anim("rc-pop", 0.55, 1.1)}>'
+        f'  <g transform="translate(450 {top})">'
+        f'<g{_loop("bo-halo", 18.0, 1.2, "linear")}>'
+        f'<circle cx="0" cy="0" r="70" fill="none" stroke="url(#bo-foil)" '
+        'stroke-width="2.4" stroke-dasharray="6 9" opacity="0.9" /></g>'
+        f'<g class="in"{_anim("rc-pop", 0.55, 1.1)}>'
         f'<circle r="58" fill="{TERRA}" stroke="{FOREST}" '
         'stroke-width="2.5" />'
         f'<circle r="48" fill="none" stroke="{PAPER}" stroke-width="1.5" />'
@@ -533,6 +810,16 @@ def build_top_chain_svg(
                 extra=' letter-spacing="-1"')
         + "</g></g>"
     )
+    body += [
+        _sparkle(175, 535, 12, 1.2),
+        _sparkle(725, 535, 12, 1.9),
+        _sparkle(190, 915, 10, 2.4),
+        _sparkle(710, 915, 10, 1.5),
+    ]
+    body += _pollen((
+        (135, 720, 3.5, 0.6), (765, 740, 3.5, 1.4),
+        (280, 1275, 3.0, 2.1), (620, 1290, 3.5, 1.0),
+    ))
     name_px = _fit(chain_label, fonts.black, 84, TEXT_W, -0.02)
     body.append(_centered(1080, chain_label, name_px, FOREST, 1.3,
                           tracking=-0.02))
@@ -556,7 +843,7 @@ def build_top_chain_svg(
         _flower(250, 1440, 18, BUTTER, 2.2),
         _berries(660, 1440, 2.3),
     ]
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _BASE_DEFS, _css(fonts, (600, 900)))
 
 
 # ------------------------------------------------------------- image_5
@@ -584,7 +871,7 @@ def build_outro_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 5: an apricot blossom branch in line art with butter petals,
-    the greeting, the new year in terracotta and the MWG pill."""
+    festive botanical sparkles, the greeting and gold-accented new year."""
     body = _background(CREAM)
     body.append(_header(icons_dir, text, 4))
     body.append('  <g transform="translate(0 70)">')
@@ -611,22 +898,45 @@ def build_outro_svg(
         )
     body.append("  </g>")
 
+    body += [
+        _sparkle(185, 420, 14, 1.3),
+        _sparkle(770, 560, 13, 1.8),
+        _sparkle(145, 960, 12, 2.2),
+        _sparkle(755, 940, 15, 1.5),
+        _sparkle(215, 1265, 11, 2.6),
+        _sparkle(690, 1255, 12, 2.0),
+    ]
+    body += _petals((
+        (260, 520, 0.9, BUTTER), (690, 680, 2.2, BUTTER),
+        (440, 620, 3.3, TERRA), (780, 810, 1.6, BUTTER),
+    ))
+    body += _pollen((
+        (165, 680, 3.5, 0.5), (735, 760, 3.5, 1.4),
+        (310, 1190, 3.0, 2.0), (595, 1210, 3.5, 1.1),
+    ))
+
     title = text.fill(text.outro_title)
     year = text.fill(text.next_year)
     wish = text.fill(text.outro_wish)
     title_px = _fit(title, fonts.black, 76, TEXT_W, -0.02)
     year_px = _fit(year, fonts.black, 250, TEXT_W, -0.03)
     wish_px = _fit(wish, fonts.semibold, 34, TEXT_W + 40, min_size=26)
+    year_base = 970 + 0.72 * year_px
     body += [
         _centered(880, title, title_px, FOREST, 1.2, tracking=-0.02),
         _divider(450, 930, 360, 1.4),
-        _centered(970 + 0.72 * year_px, year, year_px, TERRA, 1.5,
-                  tracking=-0.03),
-        _centered(970 + 0.72 * year_px + 80, wish, wish_px, FOREST, 1.8,
-                  600, 0),
+        # Warm gold-foil shadow accent behind the new year
+        f'  <g class="in"{_anim("rc-rise", 0.65, 1.46)}>'
+        f'<g{_loop("bo-shimmer", 3.4, 2.1)}>'
+        + _text(456, year_base + 7, year, year_px, "url(#bo-foil)",
+                anchor="middle",
+                extra=f' letter-spacing="{-0.03 * year_px:.2f}"')
+        + "</g></g>",
+        _centered(year_base, year, year_px, TERRA, 1.5, tracking=-0.03),
+        _centered(year_base + 80, wish, wish_px, FOREST, 1.8, 600, 0),
     ]
     pw, ph = 220, 72
-    py = 970 + 0.72 * year_px + 140
+    py = year_base + 140
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.5, 2.0)}>'
         f'<rect x="{450 - pw / 2}" y="{py:.1f}" width="{pw}" height="{ph}" '
@@ -638,4 +948,4 @@ def build_outro_svg(
         _sprig(80, 1660, 260, 34, 5, 2.0, PAPER, bend=-1.0),
         _sprig(820, 1660, 260, -34, 5, 2.1, PAPER, "round", 1.0, 40),
     ]
-    return _svg(width, height, body, css=_css(fonts, (600, 900)))
+    return _svg(width, height, body, _BASE_DEFS, _css(fonts, (600, 900)))
