@@ -282,10 +282,11 @@ class IntroRecapUnitTests(unittest.TestCase):
             POSTGRES_DB="d", POSTGRES_USER="u", POSTGRES_PASSWORD="p",
         )
         default = Settings(**db)
+        scoutie = BACKGROUND_DIR / "ScoutieSans-Italic-VariableFont_wght.ttf"
         self.assertEqual(default.font_paths(), {
-            "FONT_MEDIUM_FILE": BACKGROUND_DIR / "BeVietnamPro-Medium.ttf",
-            "FONT_SEMIBOLD_FILE": BACKGROUND_DIR / "BeVietnamPro-SemiBold.ttf",
-            "FONT_BLACK_FILE": BACKGROUND_DIR / "BeVietnamPro-Black.ttf",
+            "FONT_MEDIUM_FILE": scoutie,
+            "FONT_SEMIBOLD_FILE": scoutie,
+            "FONT_BLACK_FILE": scoutie,
         })
         svc = IntroRecapService.from_settings(default)
         self.assertEqual(svc.fonts, DEFAULT_POSTER_FONTS)
@@ -502,8 +503,10 @@ class IntroRecapUnitTests(unittest.TestCase):
         )
         self.assertIn(">TopZone<", svg)
         self.assertIn(">1.234 đơn hàng<", svg)
-        self.assertIn(">Chuỗi cửa hàng được bạn<", svg)
-        self.assertIn(">mua nhiều nhất<", svg)
+        # the title wraps by font width; check the words, not the split
+        words = " ".join(re.sub(r"<[^>]+>", " ", svg).split())
+        self.assertIn("Chuỗi cửa hàng được bạn", words)
+        self.assertIn("nhiều nhất", words)
         self.assertIn(">#1<", svg)
         self.assertIn('fill="url(#ht-blue)"', svg)
         # header logo + brand logo
