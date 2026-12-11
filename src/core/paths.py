@@ -10,7 +10,7 @@ BRANDS_DIR = BACKGROUND_DIR / "brands"
 # Slide fonts, each overridable in .env: Be Vietnam Pro (SIL OFL,
 # licenses/) in three weights.
 DEFAULT_FONT_FILES = {
-    "FONT_MEDIUM_FILE": "BeVietnamPro-Medium.ttf",
-    "FONT_SEMIBOLD_FILE": "BeVietnamPro-SemiBold.ttf",
-    "FONT_BLACK_FILE": "BeVietnamPro-Black.ttf",
+    "FONT_MEDIUM_FILE": "ScoutieSans-Italic-VariableFont_wght.ttf",
+    "FONT_SEMIBOLD_FILE": "ScoutieSans-Italic-VariableFont_wght.ttf",
+    "FONT_BLACK_FILE": "ScoutieSans-Italic-VariableFont_wght.ttf",
 }
