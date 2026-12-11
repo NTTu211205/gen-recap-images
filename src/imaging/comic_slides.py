@@ -99,8 +99,7 @@ _EXTRA_CSS = """
     75% { transform: translateX(3px); }
   }
   @keyframes cm-slot {
-    0%, 100% { opacity: 0; }
-    0.5%, 99.5% { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
   @keyframes cm-hold {
     0% { opacity: 0; }
@@ -207,9 +206,14 @@ def _ease_out_values(target: int, steps: int = 8) -> list[int]:
 
 
 def _step_css(name: str, dur: float, delay: float) -> str:
+    """One frame of a stepped count-up. The base opacity is 0 so a frame
+    stays hidden outside its own window even where <img> SVGs keep a
+    finished animation's fill (stacked numbers); only the final frame
+    (cm-hold) keeps its end state."""
+    fill = "forwards" if name == "cm-hold" else "none"
     return (
-        f' style="animation: {name} {dur:.2f}s steps(1, end) '
-        f'{delay:.2f}s 1 both;"'
+        f' style="opacity: 0; animation: {name} {dur:.2f}s steps(1, end) '
+        f'{delay:.2f}s 1 {fill};"'
     )
 
 
