@@ -4,7 +4,7 @@
 # the MWG logo pill.
 #   image_1  cover: geometric composition, "Cùng MWG nhìn lại", the year and
 #            a "BẮT ĐẦU NÀO" button
-#   image_2  the order count, then savings and total spend on a white panel
+#   image_2  the order count, then the total spend on a white panel
 #   image_3  a 6-segment ring "n/6 chuỗi" and the 6 chain logos, the ones the
 #            customer bought at checked
 #   image_4  the most bought chain: logo card in a spotlight, "#1" badge,
@@ -262,18 +262,19 @@ def build_cover_svg(
 
 def _stat_row(y: float, color: str, glyph: str, label: str, value: str,
               value_color: str, fonts: PosterFonts, delay: float) -> str:
-    """One row of the white panel: coloured disc with a glyph, a small
-    label and the amount."""
-    x = MARGIN + 40
-    value_px = _fit(value, fonts.black, 76, CANVAS_W - 2 * MARGIN - 200,
+    """The row of the white panel: coloured disc with a glyph, a small
+    label and the amount, centred on ``y``."""
+    x = MARGIN + 44
+    r = 58
+    value_px = _fit(value, fonts.black, 96, CANVAS_W - 2 * MARGIN - 290,
                     -0.02)
     return (
         f'  <g class="in"{_anim("rc-rise", 0.55, delay)}>'
-        f'<circle cx="{x + 44}" cy="{y}" r="44" fill="{color}" />'
-        + _text(x + 44, y + 16, glyph, 44, WHITE, anchor="middle")
-        + _text(x + 120, y - 30, label, 24, "rgba(16,25,53,0.6)", 600,
-                extra=' letter-spacing="3"')
-        + _text(x + 116, y + 46, value, value_px, value_color,
+        f'<circle cx="{x + r}" cy="{y}" r="{r}" fill="{color}" />'
+        + _text(x + r, y + 21, glyph, 58, WHITE, anchor="middle")
+        + _text(x + 2 * r + 40, y - 40, label, 28, "rgba(16,25,53,0.6)",
+                600, extra=' letter-spacing="3.5"')
+        + _text(x + 2 * r + 36, y + 58, value, value_px, value_color,
                 extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
         + "</g>"
     )
@@ -288,8 +289,8 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: the order count big on blue, savings and total spend on a
-    white panel."""
+    """Slide 2: the order count big on blue, the total spend on a white
+    panel."""
     body = [f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
             f'fill="{SKY}" />']
     # background shapes: sun quarter bottom left, coral dot, rings top right
@@ -325,26 +326,16 @@ def build_spending_svg(
         + "</g>",
     ]
 
-    # White panel with the two amounts
-    px, py, pw, ph = MARGIN, 860, CANVAS_W - 2 * MARGIN, 470
+    # White panel with the total spend
+    px, py, pw, ph = MARGIN, 880, CANVAS_W - 2 * MARGIN, 380
     body.append(
         f'  <g class="in"{_anim("rc-rise", 0.6, 1.0)}>'
         f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="40" '
         f'fill="{WHITE}" /></g>'
     )
     body.append(_stat_row(
-        py + 125, MINT, "%", text.fill(text.savings_label),
-        format_money(data.savings), MINT, fonts, 1.25,
-    ))
-    body.append(
-        f'  <path class="left" d="M{px + 40} {py + ph / 2} H{px + pw - 40}" '
-        'stroke="rgba(16,25,53,0.12)" stroke-width="3" '
-        'stroke-dasharray="2 12" stroke-linecap="round"'
-        f'{_anim("mn-grow", 0.6, 1.4)} />'
-    )
-    body.append(_stat_row(
-        py + ph - 115, CORAL, "đ", text.fill(text.spend_label),
-        format_money(data.total_spend), INK, fonts, 1.5,
+        py + ph / 2, CORAL, "đ", text.fill(text.spend_label),
+        format_money(data.total_spend), INK, fonts, 1.3,
     ))
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.5, 1.9)}>'
