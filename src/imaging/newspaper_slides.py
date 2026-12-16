@@ -80,12 +80,14 @@ _EXTRA_CSS = """
     50% { transform: scale(1.05); }
   }
   @keyframes np-slot {
-    0%, 100% { opacity: 0; }
-    0.5%, 99.5% { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
+  /* count-up frames: hidden unless their own animation runs, so a
+     finished frame never stays visible in <img> SVGs */
+  [style*="np-slot "] { opacity: 0; animation-fill-mode: none !important; }
+  [style*="np-hold "] { opacity: 0; }
   @keyframes np-hold {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
 """
 
