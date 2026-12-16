@@ -6,8 +6,8 @@
 # cartouches, logos on paper cartouches. No 3D artwork.
 #   image_1  cover: two carp circling in a turmeric medallion, "Cùng MWG
 #            nhìn lại", the year in a red cartouche, a start cartouche
-#   image_2  the order count in a red cartouche, savings and total spend on
-#            paper cartouches over a lotus pond
+#   image_2  the order count in a red cartouche, the total spend on a
+#            paper cartouche over a lotus pond
 #   image_3  "n/6 chuỗi MWG" in an indigo cartouche, the 6 chain logo
 #            cartouches, visited ones sealed in red
 #   image_4  the most bought chain in a turmeric medallion with a red "#1"
@@ -584,21 +584,25 @@ def build_cover_svg(
 
 def _amount_row(cy: float, badge: str, badge_fill: str, label: str,
                 amount: int, value_color: str, fonts: PosterFonts,
-                delay: float) -> str:
-    w, h = 700, 160
+                delay: float, h: float = 160,
+                value_max: float = 66) -> str:
+    w = 700
     x = 450 - w / 2
+    k = h / 160
     value = format_money(amount)
-    value_px = _fit(value, fonts.black, 66, w - 210, -0.02)
+    value_px = _fit(value, fonts.black, value_max, w - 210 * k, -0.02)
     extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g class="in"{_anim("fk-stamp", 0.5, delay)}>'
         + _cartouche(450, cy, w, h, PAPER_LIGHT, YELLOW)
-        + f'<circle cx="{x + 82}" cy="{cy}" r="44" fill="{badge_fill}" '
-        f'{_o(4)} filter="url(#wood)" />'
-        + _text(x + 82, cy + 16, badge, 44, PAPER_LIGHT, anchor="middle")
-        + _text(x + 156, cy - 22, label, 26, INK, 600,
+        + f'<circle cx="{x + 82 * k:.1f}" cy="{cy}" r="{44 * k:.1f}" '
+        f'fill="{badge_fill}" {_o(4)} filter="url(#wood)" />'
+        + _text(x + 82 * k, cy + 16 * k, badge, 44 * k, PAPER_LIGHT,
+                anchor="middle")
+        + _text(x + 156 * k, cy - 22 * k, label, 26 * k, INK, 600,
                 extra=' letter-spacing="3"')
-        + _count_up(amount, format_money, x + 154, cy + 46, value_px,
+        + _count_up(amount, format_money, x + 154 * k, cy + 46 * k,
+                    value_px,
                     value_color, delay + 0.16, 0.78, 8, 900, "start", extra)
         + "</g>"
     )
@@ -613,8 +617,8 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: the order count in a red cartouche, savings and total
-    spend on paper cartouches, a lotus pond at the bottom."""
+    """Slide 2: the order count in a red cartouche, the total spend
+    on a paper cartouche, a lotus pond at the bottom."""
     body = _base(icons_dir, 1, text)
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
@@ -638,13 +642,11 @@ def build_spending_svg(
         _centered(680, subtitle, _fit(subtitle, fonts.black, 54, TEXT_W),
                   INK, 0.7),
     ]
+    # the total spend alone, on a bigger cartouche centred in the space
+    # between the subtitle and the lotus pond
     body.append(_amount_row(
-        830, "%", GREEN, text.fill(text.savings_label),
-        data.savings, GREEN, fonts, 1.0,
-    ))
-    body.append(_amount_row(
-        1020, "đ", RED, text.fill(text.spend_label),
-        data.total_spend, RED, fonts, 1.2,
+        940, "đ", RED, text.fill(text.spend_label),
+        data.total_spend, RED, fonts, 1.0, h=220, value_max=92,
     ))
     body += [
         f'  <g class="in"{_anim("rc-rise", 0.6, 1.5)}>'
