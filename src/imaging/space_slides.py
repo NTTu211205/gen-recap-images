@@ -3,8 +3,8 @@
 # ellipses and a small rocket, all drawn in code (no 3D artwork).
 #   image_1  launch: "Cùng MWG nhìn lại", the year in yellow, the rocket
 #            lifting off and a start pill
-#   image_2  mission stats: the order count, savings and total spend on
-#            flat mission panels with planet icons
+#   image_2  mission stats: the order count and total spend on a flat
+#            mission panel with planet icons
 #   image_3  a solar system around the MWG sun: one station per chain on
 #            two orbits, the visited ones lit with a check; "n/6 chuỗi MWG"
 #   image_4  the biggest ringed planet carrying the top chain's logo, a "#1"
@@ -809,13 +809,16 @@ def build_cover_svg(
 def _mission_panel(y: float, planet: str, label: str, amount: int,
                    color: str, fonts: PosterFonts, delay: float,
                    pid: str, band: str, count_start: float,
-                   count_dur: float, max_steps: int) -> tuple[list[str], str]:
-    x, w, h = 70, 760, 200
+                   count_dur: float, max_steps: int, h: float = 200,
+                   max_px: float = 74) -> tuple[list[str], str]:
+    x, w = 70, 760
+    pad = (h - 200) / 2  # taller panels keep their content centred
     value = format_money(amount)
-    value_px = _fit(value, fonts.black, 74, w - 230, -0.02)
+    value_px = _fit(value, fonts.black, max_px, w - 270, -0.02)
     css, val_svg = _counter_text(
         f"cnt-{pid}", amount, money=True, start=count_start,
-        duration=count_dur, max_steps=max_steps, x=x + 192, y=y + 154,
+        duration=count_dur, max_steps=max_steps, x=x + 192,
+        y=y + pad + 154 + 0.75 * (value_px - 74),
         size=value_px, fill=color,
         extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
     )
@@ -831,8 +834,8 @@ def _mission_panel(y: float, planet: str, label: str, amount: int,
         f'rx="3.5" fill="{planet}" filter="url(#glow)" />'
         + _sheen_clip(f"sh-{pid}", x, y, w, h, 40, delay + 0.9)
         + _planet(pid, x + 104, y + h / 2, 46, planet, band, WHITE, -18, 2)
-        + _text(x + 196, y + 72, label, 26, LILAC, 600,
-                extra=' letter-spacing="3"')
+        + _text(x + 196, y + pad + 72 - 0.4 * (value_px - 74), label, 26,
+                LILAC, 600, extra=' letter-spacing="3"')
         + val_svg
         + f'<rect x="{x + 194}" y="{y + h - 26}" width="{bar_w}" height="6" '
         'rx="3" fill="rgba(255,255,255,0.1)" />'
@@ -854,8 +857,8 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: mission stats — the order count huge in yellow, savings and
-    total spend on flat mission panels."""
+    """Slide 2: mission stats — the order count huge in yellow, the
+    total spend on a flat mission panel."""
     body = _sky("spending")
     body += [
         f'  <g class="in"{_anim("rc-pop", 0.8, 0.3)}>'
@@ -869,7 +872,7 @@ def build_spending_svg(
     subtitle = text.fill(text.orders_subtitle)
     count = format_count(data.order_count)
     count_px = _fit(count, fonts.black, 290, TEXT_W, -0.04)
-    count_base = 350 + 0.74 * count_px
+    count_base = 420 + 0.74 * count_px
     ord_css, ord_svg = _counter_text(
         "cnt-orders", data.order_count, money=False, start=0.65,
         duration=1.15, max_steps=18, x=450, y=count_base, size=count_px,
@@ -878,7 +881,7 @@ def build_spending_svg(
     )
     body.append(_sunburst(450, count_base - count_px * 0.34, 130, 310, 16,
                           SUN, 0.1))
-    body.append(_centered(300, title, _fit(title, fonts.semibold, 44,
+    body.append(_centered(370, title, _fit(title, fonts.semibold, 44,
                                            TEXT_W), SOFT, 0.25, 600))
     body.append(
         f'  <g class="in" filter="url(#glow)"{_anim("rc-pop", 0.7, 0.45)}>'
@@ -887,23 +890,13 @@ def build_spending_svg(
     body.append(_centered(count_base + 84, subtitle,
                           _fit(subtitle, fonts.black, 54, TEXT_W), WHITE,
                           0.7))
-    # orbit line linking the two panels
-    body.append(
-        '  <path d="M140 1020 C40 1100 40 1200 140 1280" fill="none" '
-        'stroke="rgba(255,255,255,0.25)" stroke-width="3" '
-        'stroke-dasharray="2 12" stroke-linecap="round"'
-        f'{_loop("sp-orbit", 6, 0, "linear")} />'
-    )
-    save_css, save_node = _mission_panel(
-        880, MINT, text.fill(text.savings_label), data.savings,
-        MINT, fonts, 1.0, "save", "#33c98a", 1.25, 1.45, 22,
-    )
     spend_css, spend_node = _mission_panel(
-        1120, CORAL, text.fill(text.spend_label), data.total_spend,
-        WHITE, fonts, 1.25, "spend", "#f0663f", 1.6, 1.8, 26,
+        950, CORAL, text.fill(text.spend_label), data.total_spend,
+        WHITE, fonts, 1.0, "spend", "#f0663f", 1.25, 1.8, 26,
+        h=260, max_px=96,
     )
-    body.extend((save_node, spend_node, _orbit_dots(1)))
-    extra_css = [*ord_css, *save_css, *spend_css]
+    body.extend((spend_node, _orbit_dots(1)))
+    extra_css = [*ord_css, *spend_css]
     return _svg(width, height, body, _sky_defs(),
                 _css(fonts, (600, 900), extra_css))
 
