@@ -105,13 +105,14 @@ _EXTRA_CSS = """
     50% { opacity: 1; transform: scale(1.12); }
   }
   @keyframes ph-step {
-    0% { opacity: 0; }
-    1% { opacity: 1; }
-    100% { opacity: 0; }
+    0%, 100% { opacity: 1; }
   }
+  /* count-up frames: hidden unless their own animation runs, so a
+     finished frame never stays visible in <img> SVGs */
+  [style*="ph-step "] { opacity: 0; animation-fill-mode: none !important; }
+  [style*="ph-final "] { opacity: 0; }
   @keyframes ph-final {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
   @keyframes ph-check {
     from { stroke-dashoffset: 56; }
