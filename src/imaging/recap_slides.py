@@ -2,7 +2,7 @@
 # yellow / navy / blue MWG style:
 #   image_1  cover: "Cùng MWG nhìn lại", the outlined year, icon tiles and a
 #            scrolling "BẮT ĐẦU NÀO" ribbon
-#   image_2  the customer's order count, savings and total spend
+#   image_2  the customer's order count and total spend
 #   image_3  "Mạng lưới MWG của bạn": the 6 chains around an MWG hub, the
 #            ones the customer bought at lit up and checked
 #   image_4  the customer's most bought chain (#1): logo, name, orders
@@ -72,9 +72,9 @@ RIBBON_TEXT_PX = 40
 # image_2: navy slope from (0, 847) to (900, 605).
 SLOPE = ((0, 847), (900, 605))
 # cards: (face, shadow, centre x, centre y, rotation)
-SAVINGS_CARD = (WHITE, YELLOW, 449.5, 1021, -2)
-SPEND_CARD = (YELLOW, WHITE, 449.5, 1281, 2)
-STAT_CARD_SIZE = (780, 155)
+# the one stat card (total spend), centred in the navy area under the slope
+SPEND_CARD = (YELLOW, WHITE, 449.5, 1170, -2)
+STAT_CARD_SIZE = (780, 240)
 
 # image_3: hub and the 6 chain stations (chain, centre x, centre y): three
 # above the hub, one on each side, one below
@@ -665,8 +665,8 @@ def _stat_card(card: tuple, icon: str, label: str, value: str,
                value_color: str, fonts: PosterFonts, delay: float) -> str:
     face, shadow, cx, cy, rot = card
     w, h = STAT_CARD_SIZE
-    value_px = _fit(value, fonts.black, 56, w - 260)
-    label_px = _fit(label, fonts.black, 28.5, w - 260)
+    value_px = _fit(value, fonts.black, 84, w - 260)
+    label_px = _fit(label, fonts.black, 38, w - 260)
     return (
         f'  <g transform="translate({cx} {cy}) rotate({rot})">\n'
         f'    <g class="in"{_anim("rc-right", 0.6, delay)}>\n'
@@ -674,10 +674,10 @@ def _stat_card(card: tuple, icon: str, label: str, value: str,
         f'height="{h}" rx="28" fill="{shadow}" />\n'
         f'      <rect x="{-w / 2}" y="{-h / 2}" width="{w}" height="{h}" '
         f'rx="28" fill="{face}" stroke="{NAVY}" stroke-width="5" />\n'
-        f'      <g transform="translate({-w / 2 + 92} 0)">{ICONS[icon]()}'
-        "</g>\n"
-        f'      {_text(-w / 2 + 160, -16, label, label_px, NAVY)}\n'
-        f'      {_text(-w / 2 + 160, 40, value, value_px, value_color)}\n'
+        f'      <g transform="translate({-w / 2 + 110} 0) scale(1.4)">'
+        f"{ICONS[icon]()}</g>\n"
+        f'      {_text(-w / 2 + 200, -22, label, label_px, NAVY)}\n'
+        f'      {_text(-w / 2 + 200, 62, value, value_px, value_color)}\n'
         "    </g>\n"
         "  </g>"
     )
@@ -692,8 +692,8 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: the order count on yellow, then savings and total spend
-    cards on the navy slope."""
+    """Slide 2: the order count on yellow, then a big total-spend card on
+    the navy slope."""
     css = _font_face_css(fonts, (900,))
     body = _background(YELLOW, None)
     body.append(_logo_tile(icons_dir))
@@ -726,12 +726,8 @@ def build_spending_svg(
         f'0 {CANVAS_H}" fill="{NAVY}" />'
     )
     body.append(_stat_card(
-        SAVINGS_CARD, "pig", text.fill(text.savings_label),
-        format_money(data.savings), GREEN, fonts, 1.2,
-    ))
-    body.append(_stat_card(
         SPEND_CARD, "wallet", text.fill(text.spend_label),
-        format_money(data.total_spend), RED, fonts, 1.45,
+        format_money(data.total_spend), RED, fonts, 1.2,
     ))
     return _svg(width, height, body, css=css)
 

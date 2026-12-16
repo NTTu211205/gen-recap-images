@@ -387,11 +387,13 @@ class IntroRecapUnitTests(unittest.TestCase):
             texts.append(text)
         cover, spending, network, top_chain, outro = texts
         self.assertIn(">Cùng MWG<", cover)
-        # orders, savings (rounded to whole đồng) and total spend
+        # orders and total spend; savings are no longer shown
         for value in (">Bạn đã chốt<", ">1.024<", ">giao dịch năm 2026<",
-                      ">TIẾT KIỆM<", ">500đ<", ">TỔNG CHI TIÊU<",
+                      ">TỔNG CHI TIÊU<",
                       ">45.327.150đ<"):
             self.assertIn(value, spending)
+        self.assertNotIn("TIẾT KIỆM", spending)
+        self.assertNotIn(">500đ<", spending)
         # the chains bought at light up (the unknown one counts as Điện
         # máy XANH and is not repeated); the other 3 stay grey
         self.assertEqual(
@@ -457,8 +459,9 @@ class IntroRecapUnitTests(unittest.TestCase):
             fonts=DEFAULT_POSTER_FONTS,
             data=SpendingData(1234567, 1250000, 123456789000),
         )
-        for text in (">1.234.567<", ">1.250.000đ<", ">123.456.789.000đ<"):
+        for text in (">1.234.567<", ">123.456.789.000đ<"):
             self.assertIn(text, svg)
+        self.assertNotIn(">1.250.000đ<", svg)
         size = float(re.search(
             r'font-size="([0-9.]+)" font-weight="900" fill="#1440b8"', svg,
         )[1])
