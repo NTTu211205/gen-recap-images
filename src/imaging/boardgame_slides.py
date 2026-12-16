@@ -5,7 +5,7 @@
 #   image_1  cover: "Cùng MWG nhìn lại", the year on a season card, a path
 #            of spaces leading to the "BẮT ĐẦU NÀO" start square, a pawn
 #            and two dice
-#   image_2  dice + the order count, savings and total spend on game cards
+#   image_2  dice + the order count, the total spend on a game card
 #   image_3  a board of 6 property cards, one per chain: owned (visited)
 #            ones show the logo, a token and a check; "n/6 chuỗi MWG"
 #   image_4  the winner's card: trophy header, the chain's logo, "#1"
@@ -483,12 +483,15 @@ def build_cover_svg(
 
 def _stat_card(y: float, header: str, label: str, amount: int,
                value_color: str, glyph: str, fonts: PosterFonts,
-               rotation: float, delay: float) -> str:
-    w, h = CANVAS_W - 2 * MARGIN, 250
+               rotation: float, delay: float, h: float = 250,
+               max_px: float = 84) -> str:
+    w = CANVAS_W - 2 * MARGIN
     x = MARGIN
     cx = x + w / 2
+    mid = y + 70 + (h - 70) / 2  # centre of the card body
+    r = 52 * (h - 70) / 180
     value = format_money(amount)
-    value_px = _fit(value, fonts.black, 84, w - 200, -0.02)
+    value_px = _fit(value, fonts.black, max_px, w - 72 - 2 * r - 60, -0.02)
     extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g transform="rotate({rotation} {cx} {y + h / 2})">'
@@ -496,11 +499,12 @@ def _stat_card(y: float, header: str, label: str, amount: int,
         + _card_shape(x, y, w, h, header, 70)
         + _text(x + 40, y + 47, label, 28, CREAM, 600,
                 extra=' letter-spacing="4"')
-        + f'<circle cx="{x + 92}" cy="{y + 70 + 92}" r="52" '
+        + f'<circle cx="{x + 40 + r:.1f}" cy="{mid:.1f}" r="{r:.1f}" '
         f'fill="{header}" />'
-        + _text(x + 92, y + 70 + 92 + 17, glyph, 50, CREAM, anchor="middle")
+        + _text(x + 40 + r, mid + 0.33 * r, glyph, r, CREAM,
+                anchor="middle")
         + _count_up_text(
-            x + 172, y + 70 + 92 + 0.36 * value_px, amount, format_money,
+            x + 72 + 2 * r, mid + 0.36 * value_px, amount, format_money,
             value_px, value_color, delay + 0.18, 0.75, anchor="start",
             extra=extra, steps=7,
         )
@@ -518,18 +522,18 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: energetic dice + ease-out count-up on the order count,
-    then savings and total spend on game cards flipping in."""
+    then the total spend on a game card flipping in."""
     body, defs = _felt(1)
     body.append(_header(icons_dir, text, 1, fonts))
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
     count = format_count(data.order_count)
-    count_px = _fit(count, fonts.black, 250, 560, -0.03)
+    count_px = _fit(count, fonts.black, 290, 560, -0.03)
     count_extra = f' letter-spacing="{-0.03 * count_px:.2f}"'
-    body += _cream_lines([title], MARGIN, 280,
+    body += _cream_lines([title], MARGIN, 320,
                          _fit(title, fonts.semibold, 48, 540), 0.25,
                          weight=600)
-    count_base = 300 + 0.78 * count_px
+    count_base = 340 + 0.78 * count_px
     body.append(
         f'  <g class="in"{_anim("rc-pop", 0.6, 0.45)}>'
         + _count_up_text(
@@ -549,12 +553,8 @@ def build_spending_svg(
         _sparkle(830, 365, 14, 1.7),
     ]
     body.append(_stat_card(
-        800, GREEN, text.fill(text.savings_label),
-        data.savings, DEEP_GREEN, "%", fonts, -2, 1.0,
-    ))
-    body.append(_stat_card(
-        1100, RED, text.fill(text.spend_label),
-        data.total_spend, INK, "đ", fonts, 2, 1.25,
+        870, RED, text.fill(text.spend_label),
+        data.total_spend, INK, "đ", fonts, -2, 1.0, h=320, max_px=110,
     ))
     body += _track(1)
     return _svg(width, height, body, defs, _css(fonts, (600, 900)))
