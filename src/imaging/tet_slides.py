@@ -3,7 +3,7 @@
 #   image_2  "Bản đồ hành trình": a dotted route through the chain stations
 #            with the customer's order count
 #   image_3  "Sao kê mua sắm": a receipt printing out with the customer's
-#            name, order count, top chain, savings and total spend
+#            name, order count, top chain and total spend
 #   image_4  "Chuỗi cửa hàng được bạn mua nhiều nhất": a map pin holding the
 #            customer's top chain and its visit count
 #   image_5  the Tết poster
@@ -815,7 +815,8 @@ RECEIPT_DASH = "#7b87af"
 # the receipt: centre, size and tilt on the canvas; everything inside it is
 # laid out in its own (unrotated) 634x702 frame
 RECEIPT = (459.25, 817.5, 634, 702, -1.54)
-RECEIPT_ROWS_Y = (202, 241, 280, 318)
+RECEIPT_ROWS_Y = (208, 260, 312)
+RECEIPT_ROW_PX = 25.5
 RECEIPT_RIGHT = 589  # right edge of the values
 # barcode bars and gaps (px), repeated from x=63 to 571
 BARCODE_PATTERN = (4, 4, 6, 4, 2, 6)
@@ -893,7 +894,7 @@ def build_statement_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 3: a receipt prints out of a slot with the customer's name,
-    order count, most visited chain and savings; the total spend replaces
+    order count and most visited chain; the total spend replaces
     "???" last."""
     esc = html_lib.escape
     mono = fonts.mono
@@ -946,7 +947,6 @@ def build_statement_svg(
         ("Khách hàng", data.customer_name),
         ("Số đơn hàng", format_count(data.order_count)),
         ("Chuỗi ghé nhiều", data.top_chain),
-        ("Tiết kiệm", format_money(data.savings)),
     )
     inner = [
         f'<rect width="{rw}" height="{rh}" fill="{RECEIPT_PAPER}" '
@@ -964,12 +964,14 @@ def build_statement_svg(
             'stroke-width="2" stroke-dasharray="7 2" />'
         )
     for index, ((label, value), y) in enumerate(zip(rows, RECEIPT_ROWS_Y)):
-        room = RECEIPT_RIGHT - 45 - _text_width(label, mono, 23.5) - 24
-        value, value_px = _fit_mono(value, mono, 23.5, room)
+        room = (RECEIPT_RIGHT - 45
+                - _text_width(label, mono, RECEIPT_ROW_PX) - 24)
+        value, value_px = _fit_mono(value, mono, RECEIPT_ROW_PX, room)
         inner.append(
             f'<g class="in receipt-row"'
             f'{_anim("tt-fade", 0.35, 1.75 + index * 0.18, "ease-out")}>'
-            f'<text class="m" x="45" y="{y}" font-size="23.5" '
+            f'<text class="m" x="45" y="{y}" '
+            f'font-size="{RECEIPT_ROW_PX}" '
             f'font-weight="400" fill="{RECEIPT_INK}">{esc(label)}</text>'
             f'<text class="m receipt-value" x="{RECEIPT_RIGHT}" y="{y}" '
             f'font-size="{value_px}" font-weight="400" '

@@ -404,10 +404,12 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertNotIn("faint-thegioididong", top_chain)
         self.assertIn("faint-ankhang", top_chain)
         self.assertIn("Chúc", poster)
-        # the receipt: name, orders, top chain, savings and total spend
+        # the receipt: name, orders, top chain and total spend; no savings
         for value in (">Nguyễn Văn A<", ">1.024<", ">Thế Giới Di Động<",
-                      ">500đ<", ">45.327.150đ<", ">???<"):
+                      ">45.327.150đ<", ">???<"):
             self.assertIn(value, receipt)
+        self.assertNotIn("Tiết kiệm", receipt)
+        self.assertNotIn(">500đ<", receipt)
         self.assertNotIn("45.327.150", journey + top_chain)
 
     def test_chain_names_map_to_slide_chains(self):
@@ -534,10 +536,11 @@ class IntroRecapUnitTests(unittest.TestCase):
         )
         for text in (">SAO KÊ MUA SẮM<", ">của bạn<", ">HÓA ĐƠN NĂM 2026<",
                      ">Kỳ: 01/01/2026 — 31/12/2026<", ">1.024<",
-                     ">Nhà thuốc An Khang<", ">1.250.000đ<",
+                     ">Nhà thuốc An Khang<",
                      ">123.456.789.000đ<", ">MWG 2026 0001<",
                      ">Cảm ơn bạn đã mua sắm cùng MWG<"):
             self.assertIn(text, svg)
+        self.assertNotIn("1.250.000", svg)
         # a name too long for the row is cut with "…" at the minimum size
         self.assertIn("…<", svg)
         self.assertNotIn("Ngọc Anh<", svg)

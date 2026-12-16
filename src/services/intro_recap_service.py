@@ -77,7 +77,7 @@ GIF_SLIDE_SPEED: dict[str, float] = {}
 # Slides built only from .env text (no customer data): identical for every
 # customer, so the GIF renderer captures them once and reuses the frames.
 GIF_STATIC_SLIDES = frozenset({"image_1", "image_5"})
-_GIF_CACHE_VERSION = "tet-story-v3"
+_GIF_CACHE_VERSION = "tet-story-v3-nosave"
 # shown on the receipt when the customer has no full_name
 DEFAULT_CUSTOMER_NAME = "Quý khách"
 
