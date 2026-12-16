@@ -5,8 +5,8 @@
 # logos, no 3D.
 #   image_1  night level: "Cùng MWG nhìn lại", the year with a double
 #            shadow, spinning coins, a blinking "▶ BẮT ĐẦU NÀO" prompt
-#   image_2  day level with clouds: the order count, savings and total
-#            spend in dialog boxes
+#   image_2  day level with clouds: the order count and the total
+#            spend in a dialog box
 #   image_3  inventory: "n/6 chuỗi MWG", a 6-block bar and 6 item slots,
 #            unlocked (logo + check) or locked (dark + padlock)
 #   image_4  trophy screen: a bobbing pixel trophy, the logo, name, orders
@@ -208,8 +208,7 @@ _EXTRA_CSS = """
     100% { opacity: 0; }
   }
   @keyframes px-step-hold {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from, to { opacity: 1; }
   }
 """
 
@@ -568,24 +567,26 @@ def build_cover_svg(
 
 def _stat_box(y: float, sprite: Sequence[str], label: str, amount: int,
               color: str, bar_color: str, fill_pct: float,
-              fonts: PosterFonts, delay: float) -> str:
-    x, w, h = 70, 760, 198
+              fonts: PosterFonts, delay: float, h: float = 198,
+              max_px: float = 70) -> str:
+    x, w = 70, 760
     sw, sh = _sprite_size(sprite, 9)
     final = format_money(amount)
-    value_px = _fit(final, fonts.black, 70, w - 230, -0.01)
+    value_px = _fit(final, fonts.black, max_px, w - 250, -0.01)
     vals = _countup_values(max(0, int(amount)), steps=6)
     frames = [
-        _text(x + 178, y + 136, format_money(v), value_px, color,
+        _text(x + 178, y + h - 78, format_money(v), value_px, color,
               extra=f' letter-spacing="{-0.01 * value_px:.2f}"')
         for v in vals
     ]
-    bar_x, bar_y, bar_w, bar_h = x + 178, y + 154, w - 216, 18
+    bar_x, bar_y, bar_w, bar_h = x + 178, y + h - 44, w - 216, 18
     fill_w = max(24.0, (bar_w - 8) * fill_pct)
     return (
         f'  <g class="in"{_anim("px-pop", 0.45, delay, "steps(5, end)")}>'
         + _box(x, y, w, h, WHITE)
         + _sprite(sprite, x + 50 + (100 - sw) / 2, y + (h - sh) / 2, 9)
-        + _text(x + 180, y + 62, label, 26, SLATE, extra=' letter-spacing="3"')
+        + _text(x + 180, y + h - 100 - value_px, label, 26, SLATE,
+                extra=' letter-spacing="3"')
         + _stepped_frames(frames, delay + 0.25, 0.7)
         + f'<g class="px">'
         f'<rect x="{bar_x}" y="{bar_y}" width="{bar_w}" height="{bar_h}" '
@@ -607,7 +608,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: day level with clouds, the order count huge with a hard
-    shadow, savings and total spend in dialog boxes with HP/XP bars."""
+    shadow, the total spend in a dialog box with an XP bar."""
     body = _day_sky()
     body += _ground()
     body += _hud(icons_dir, 1, text)
@@ -639,12 +640,8 @@ def build_spending_svg(
         _star_sprite(760, 440, 8, 0.9),
     ]
     body.append(_stat_box(
-        850, COIN, text.fill(text.savings_label), data.savings,
-        GREEN, LIME, 0.72, fonts, 1.1,
-    ))
-    body.append(_stat_box(
-        1090, BAG, text.fill(text.spend_label), data.total_spend,
-        RED, ORANGE, 0.94, fonts, 1.35,
+        900, BAG, text.fill(text.spend_label), data.total_spend,
+        RED, ORANGE, 0.94, fonts, 1.1, h=260, max_px=92,
     ))
     body.append(_xp_bar(1))
     return _svg(width, height, body, css=_css(fonts))
