@@ -520,7 +520,10 @@ def build_summary_svg(
     customer_id: str = "0001",
     include_stars: bool = True,
 ) -> str:
-    """Slide 2: Dark navy shopping statement with tilted printed receipt."""
+    """Slide 2: Dark navy shopping statement with tilted printed receipt.
+
+    ``total_savings`` is accepted for compatibility but not rendered.
+    """
     css = _shared_css(title_font_path, subtitle_font_path)
     logo_uri = _load_data_uri(
         str((icons_dir / "mwg_logo.png").resolve()), "image/png",
@@ -550,20 +553,6 @@ def build_summary_svg(
         anchor="end",
         font_family="'SF Mono','Menlo','Consolas',monospace",
     )
-    save_svg = _render_countup_text(
-        elem_id="save-val",
-        raw_value=total_savings,
-        suffix="đ",
-        x=214,
-        y=-20,
-        font_size=22.0,
-        fill="#0D1947",
-        start_delay=0.45,
-        total_duration=0.95,
-        anchor="end",
-        font_family="'SF Mono','Menlo','Consolas',monospace",
-    )
-
     body = f"""
   <defs>
     <radialGradient id="s2-bg" cx="50%" cy="48%" r="65%">
@@ -607,28 +596,23 @@ def build_summary_svg(
             stroke-width="2" stroke-dasharray="6 5"/>
 
       <!-- Row 1: Khách hàng -->
-      <text class="mono" x="-214" y="-116" font-size="20" font-weight="600"
+      <text class="mono" x="-214" y="-108" font-size="22" font-weight="600"
             fill="#404F78">Khách hàng</text>
-      <text class="mono" x="214" y="-116" text-anchor="end" font-size="20"
+      <text class="mono" x="214" y="-108" text-anchor="end" font-size="22"
             font-weight="800" fill="#0D1947">{_esc(display_name)}</text>
 
       <!-- Row 2: Số đơn hàng -->
-      <text class="mono" x="-214" y="-84" font-size="20" font-weight="600"
+      <text class="mono" x="-214" y="-68" font-size="22" font-weight="600"
             fill="#404F78">Số đơn hàng</text>
-      <text id="txn-val" class="mono" x="214" y="-84" text-anchor="end"
-            font-size="20" font-weight="800"
+      <text id="txn-val" class="mono" x="214" y="-68" text-anchor="end"
+            font-size="22" font-weight="800"
             fill="#0D1947">{_esc(transaction_count)}</text>
 
       <!-- Row 3: Chuỗi ghé nhiều -->
-      <text class="mono" x="-214" y="-52" font-size="20" font-weight="600"
+      <text class="mono" x="-214" y="-28" font-size="22" font-weight="600"
             fill="#404F78">Chuỗi ghé nhiều</text>
-      <text class="mono" x="214" y="-52" text-anchor="end" font-size="20"
+      <text class="mono" x="214" y="-28" text-anchor="end" font-size="22"
             font-weight="800" fill="#0D1947">{_esc(display_chain)}</text>
-
-      <!-- Row 4: Tiết kiệm -->
-      <text class="mono" x="-214" y="-20" font-size="20" font-weight="600"
-            fill="#404F78">Tiết kiệm</text>
-      {save_svg}
 
       <line x1="-214" y1="10" x2="214" y2="10" stroke="#BAC3D8"
             stroke-width="2" stroke-dasharray="6 5"/>

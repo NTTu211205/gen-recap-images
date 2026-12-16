@@ -78,7 +78,7 @@ DEFAULT_OUTRO_FOOTER_LINE2 = "đang chờ bạn"
 
 GIF_SLIDE_SPEED: dict[str, float] = {}
 GIF_STATIC_SLIDES = frozenset({"image_1", "image_5"})
-_GIF_CACHE_VERSION = "fastoctree-fs-v5-holo"
+_GIF_CACHE_VERSION = "fastoctree-fs-v5-holo-nosave"
 
 REQUIRED_ICONS = (
     "mwg_logo.png",

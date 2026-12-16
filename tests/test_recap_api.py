@@ -419,7 +419,8 @@ class IntroRecapUnitTests(unittest.TestCase):
         self.assertIn("SAO KÊ MUA SẮM", svg_2)
         self.assertIn("Võ Thụy Sơn Thảo", svg_2)
         self.assertIn("45.327.150đ", svg_2)
-        self.assertIn("500đ", svg_2)
+        self.assertNotIn("500đ", svg_2)
+        self.assertNotIn("Tiết kiệm", svg_2)
         self.assertIn(">24<", svg_2)
         orders_repo.get_customer_spending.assert_called_with(
             "1053047337", year=2026,
@@ -466,9 +467,9 @@ class IntroRecapUnitTests(unittest.TestCase):
             total_savings="500",
         )
         self.assertIn("45.327.150đ", svg2)
-        self.assertIn("500đ", svg2)
+        self.assertNotIn("500đ", svg2)
         self.assertIn('id="spend-val"', svg2)
-        self.assertIn('id="save-val"', svg2)
+        self.assertNotIn('id="save-val"', svg2)
 
         svg3 = build_journey_svg(
             width=720,
