@@ -122,13 +122,14 @@ _EXTRA_CSS = """
     50% { transform: translateX(8px); }
   }
   @keyframes bg-step {
-    0% { opacity: 0; }
-    1% { opacity: 1; }
-    100% { opacity: 0; }
+    0%, 100% { opacity: 1; }
   }
+  /* count-up frames: hidden unless their own animation runs, so a
+     finished frame never stays visible in <img> SVGs */
+  [style*="bg-step "] { opacity: 0; animation-fill-mode: none !important; }
+  [style*="bg-step-last "] { opacity: 0; }
   @keyframes bg-step-last {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
 """
 
