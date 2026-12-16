@@ -4,7 +4,7 @@
 # marquee bands scrolling in opposite directions. No illustrations.
 #   image_1  black + orange: "Cùng MWG nhìn lại", the year as the hero, a
 #            "BẮT ĐẦU NÀO" line with a growing bar
-#   image_2  cream + black: the order count as the hero, savings (solid) and
+#   image_2  cream + black: the order count as the hero and the
 #            total spend (outlined)
 #   image_3  orange + black: "n/6" as the hero and one band per chain, the
 #            visited ones solid with a check
@@ -366,7 +366,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: cream and black. Pure-CSS ease-out count-up on the giant
-    order count, savings (solid) and total spend (outlined)."""
+    order count and the total spend (outlined)."""
     body = [_bg(CREAM), _band(1, BLACK, CREAM, icons_dir, text)]
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
@@ -393,37 +393,30 @@ def build_spending_svg(
               BLACK),
         0.72, "kn-slide-r",
     ))
-    savings_label = text.fill(text.savings_label)
     spend_label = text.fill(text.spend_label)
     body.append(_marquee(count_base + 140, 96,
-                         f"{savings_label}  {spend_label}".upper(), 52,
+                         spend_label.upper(), 52,
                          BLACK, CREAM, fonts, "l", speed=115))
-    rows = (
-        (savings_label, data.savings, False, "kn-slide"),
-        (spend_label, data.total_spend, True, "kn-slide-r"),
+    # the total spend alone fills the space under the marquee: a rule,
+    # then the label and the outlined amount, sized up
+    y = count_base + 360
+    body.append(
+        f'  <rect class="left" x="{MARGIN}" y="{y - 70:.1f}" '
+        f'width="{TEXT_W}" height="4" fill="{BLACK}"'
+        f'{_anim("kn-grow", 0.7, 0.95)} />'
     )
-    top = count_base + 300
-    for i, (label, amount, outline, anim_name) in enumerate(rows):
-        y = top + i * 230
-        value = format_money(amount)
-        value_px = _fit(value, fonts.black, 116, TEXT_W, -0.035)
-        row_delay = 1.0 + i * 0.22
-        body.append(_rise(
-            _text(MARGIN, y, label, 28, BLACK, 600,
-                  extra=' letter-spacing="5"')
-            + _count_up_word(
-                MARGIN - 4, y + 18 + 0.74 * value_px, amount, format_money,
-                value_px, BLACK, row_delay + 0.12, 0.72, outline=outline,
-                anchor="start", tracking=-0.035, steps=7,
-            ),
-            row_delay, anim_name,
-        ))
-        if i == 0:
-            body.append(
-                f'  <rect class="left" x="{MARGIN}" '
-                f'y="{y + 52 + 0.74 * value_px:.1f}" width="{TEXT_W}" '
-                f'height="4" fill="{BLACK}"{_anim("kn-grow", 0.7, 1.2)} />'
-            )
+    value = format_money(data.total_spend)
+    value_px = _fit(value, fonts.black, 140, TEXT_W - 40, -0.035)
+    body.append(_rise(
+        _text(MARGIN, y, spend_label, 34, BLACK, 600,
+              extra=' letter-spacing="6"')
+        + _count_up_word(
+            MARGIN - 4, y + 22 + 0.74 * value_px, data.total_spend,
+            format_money, value_px, BLACK, 1.12, 0.72, outline=True,
+            anchor="start", tracking=-0.035, steps=7,
+        ),
+        1.0, "kn-slide-r",
+    ))
     body.append(_marquee(1440, 110, subtitle.upper(), 76, None, BLACK,
                          fonts, "r", outline=True, speed=105))
     return _svg(width, height, body, css=_css(fonts))
