@@ -5,7 +5,7 @@
 # marks, pure-CSS count-ups, and layered ink halo bursts. No 3D artwork.
 #   image_1  cover: shimmering halftone sun & half moon, "Cùng MWG nhìn
 #            lại", 2-ink overprint year with registration shift & button
-#   image_2  pure-CSS 2-ink count-up order count, savings & total spend
+#   image_2  pure-CSS 2-ink count-up order count & total spend
 #            count-up on overprinting ink blocks
 #   image_3  stepped "0/6 -> n/6 chuỗi MWG" and 6 paper tags with
 #            sequential ink-stamp illumination and drawn checkmarks
@@ -386,17 +386,18 @@ def build_cover_svg(
 
 
 def _ink_block(y: float, rotation: float, ink: str, label: str, amount: int,
-               fonts: PosterFonts, delay: float) -> str:
+               fonts: PosterFonts, delay: float, h: float = 190,
+               max_px: float = 84) -> str:
     """Solid ink block with pure-CSS count-up paper-white amount."""
-    w, h = TEXT_W, 190
+    w = TEXT_W
     final_str = format_money(amount)
-    value_px = _fit(final_str, fonts.black, 84, w - 80, -0.02)
+    value_px = _fit(final_str, fonts.black, max_px, w - 110, -0.02)
     steps = [format_money(v) for v in _count_up_values(amount)]
     dots = "ht-blue-fine" if ink == PINK else "ht-pink-fine"
     val_layers = "".join(_step_layers(
         steps,
         lambda s: _text(
-            MARGIN + 36, y + 150, s, value_px, WHITE,
+            MARGIN + 36, y + h - 40, s, value_px, WHITE,
             extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
         ),
         delay + 0.14,
@@ -427,7 +428,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: pure-CSS 2-ink count-up order count in pink over blue on a
-    halftone moon, savings and total spend on overprinting ink blocks."""
+    halftone moon, total spend on an overprinting ink block."""
     body = _paper()
     body += [
         _halftone("circle", 760, 390, 220, BLUE, 0.2),
@@ -461,12 +462,8 @@ def build_spending_svg(
         + "</g>",
     ]
     body.append(_ink_block(
-        960, -2, PINK, text.fill(text.savings_label),
-        data.savings, fonts, 1.0,
-    ))
-    body.append(_ink_block(
-        1200, 1.5, BLUE, text.fill(text.spend_label),
-        data.total_spend, fonts, 1.25,
+        940, -1.5, BLUE, text.fill(text.spend_label),
+        data.total_spend, fonts, 1.0, h=280, max_px=112,
     ))
     return _svg(width, height, body, _base_defs(), _css(fonts, (600, 900)))
 
