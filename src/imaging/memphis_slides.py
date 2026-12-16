@@ -4,7 +4,7 @@
 # cylinders, blocky layouts with type on coloured blocks. No 3D artwork.
 #   image_1  cover: shapes composition, "Cùng MWG nhìn lại" on colour
 #            blocks, the year with a black offset copy, a start button
-#   image_2  the order count, savings and total spend on outlined cards
+#   image_2  the order count and total spend on an outlined card
 #   image_3  "n/6 chuỗi MWG" and the 6 chain logo cards, visited ones
 #            checked
 #   image_4  the most bought chain: logo card on a dotted sun, "#1" badge,
@@ -107,12 +107,10 @@ _EXTRA_CSS = """
     100% { opacity: 1; transform: scale(1) rotate(0deg); }
   }
   @keyframes mp-slot {
-    0%, 100% { opacity: 0; }
-    0.5%, 99.5% { opacity: 1; }
+    from, to { opacity: 1; }
   }
   @keyframes mp-hold {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
+    from, to { opacity: 1; }
   }
 """
 
@@ -244,9 +242,12 @@ def _ease_out_values(target: int, steps: int = 8) -> list[int]:
 
 
 def _step_css(name: str, dur: float, delay: float) -> str:
+    # Hidden by default; shown only while the animation runs (mp-slot) or
+    # from its start on (mp-hold, fill forwards).
+    fill = "forwards" if name == "mp-hold" else "none"
     return (
-        f' style="animation: {name} {dur:.2f}s steps(1, end) '
-        f'{delay:.2f}s 1 both;"'
+        f' style="opacity:0;animation: {name} {dur:.2f}s steps(1, end) '
+        f'{delay:.2f}s 1 {fill};"'
     )
 
 
@@ -468,10 +469,13 @@ def build_cover_svg(
 
 def _stat_card(cx: float, cy: float, rotation: float, band: str,
                glyph: str, label: str, raw_value: int, value_color: str,
-               fonts: PosterFonts, delay: float) -> str:
-    w, h = 780, 200
+               fonts: PosterFonts, delay: float, h: float = 200,
+               max_px: float = 70) -> str:
+    w = 780
     value = format_money(raw_value)
-    value_px = _fit(value, fonts.black, 70, w - 230, -0.02)
+    value_px = _fit(value, fonts.black, max_px, w - 290, -0.02)
+    value_y = h / 2 - 46
+    label_y = value_y - value_px - 14
     extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g transform="translate({cx} {cy}) rotate({rotation})">'
@@ -487,10 +491,11 @@ def _stat_card(cx: float, cy: float, rotation: float, band: str,
         f'<g class="left"{_anim("mp-block", 0.65, delay + 0.2)}>'
         f'<rect x="{-w / 2 + 154}" y="{h / 2 - 16}" width="{w - 158}" '
         f'height="12" fill="{band}" opacity="0.55" /></g>'
-        + _text(-w / 2 + 75, 26, glyph, 76, BLACK, anchor="middle")
-        + _text(-w / 2 + 190, -30, label, 26, BLACK, 600,
+        + _text(-w / 2 + 75, 28 + h / 2 - 100, glyph, 76 + (h - 200) / 3,
+                BLACK, anchor="middle")
+        + _text(-w / 2 + 190, label_y, label, 26, BLACK, 600,
                 extra=' letter-spacing="3"')
-        + _count_up_text(-w / 2 + 186, 54, raw_value, format_money,
+        + _count_up_text(-w / 2 + 186, value_y, raw_value, format_money,
                          value_px, value_color, delay + 0.15, 0.75,
                          extra=extra)
         + "</g></g>"
@@ -507,7 +512,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: yellow with grid dots, the order count big with a black
-    copy, savings and total spend on outlined cards."""
+    copy, the total spend on an outlined card."""
     body = _bg(YELLOW, terrazzo=False)
     body.append(
         f'  <rect width="{CANVAS_W}" height="{CANVAS_H}" '
@@ -540,12 +545,8 @@ def build_spending_svg(
         + "</g>"
     )
     body.append(_stat_card(
-        450, 1030, -2, TEAL, "%", text.fill(text.savings_label),
-        data.savings, BLACK, fonts, 1.0,
-    ))
-    body.append(_stat_card(
-        450, 1280, 2, PINK, "đ", text.fill(text.spend_label),
-        data.total_spend, PURPLE, fonts, 1.25,
+        450, 1120, -2, PINK, "đ", text.fill(text.spend_label),
+        data.total_spend, PURPLE, fonts, 1.0, h=270, max_px=96,
     ))
     body += _confetti((
         ("ring", 120, 860, 20, PURPLE, 0), ("bar", 820, 1130, 26, BLACK, 40),
