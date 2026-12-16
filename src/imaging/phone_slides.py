@@ -4,7 +4,7 @@
 #   image_1  lock screen: "Cùng MWG nhìn lại", the year as the big clock,
 #            two stacked notifications, a "BẮT ĐẦU NÀO" slide-to-start pill
 #   image_2  a chat with MWG Recap: "Bạn đã chốt", the order count bubble,
-#            savings / total spend widgets with tiny bar charts
+#            a total spend widget with a tiny bar chart
 #   image_3  a home screen: title widget with "n/6 chuỗi MWG", one app icon
 #            per chain (visited ones with a green badge), a progress dock
 #   image_4  the most bought chain's "app" card: logo, "#1" badge, name,
@@ -501,10 +501,10 @@ def _bubble(x: float, y: float, w: float, h: float, fill: str,
 
 def _widget(y: float, label: str, amount: int, color: str, glyph: str,
             fonts: PosterFonts, delay: float, seed: str,
-            sheen_id: str) -> str:
-    x, w, h = CARD_X, CARD_W, 196
+            sheen_id: str, h: float = 196, value_max: float = 66) -> str:
+    x, w = CARD_X, CARD_W
     value = format_money(amount)
-    value_px = _fit(value, fonts.black, 66, w - 300, -0.02)
+    value_px = _fit(value, fonts.black, value_max, w - 300, -0.02)
     extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         f'  <g class="in"{_anim("rc-rise", 0.55, delay)}>'
@@ -516,9 +516,9 @@ def _widget(y: float, label: str, amount: int, color: str, glyph: str,
         + _text(x + 64, y + 69, glyph, 30, WHITE, anchor="middle")
         + _text(x + 104, y + 68, label, 24, MUTED, 600,
                 extra=' letter-spacing="2"')
-        + _count_up(amount, format_money, x + 38, y + 158, value_px, color,
-                    delay + 0.18, 0.78, 8, 900, "start", extra)
-        + _mini_bars(x + w - 190, y + 162, color, seed, delay + 0.25)
+        + _count_up(amount, format_money, x + 38, y + h - 38, value_px,
+                    color, delay + 0.18, 0.78, 8, 900, "start", extra)
+        + _mini_bars(x + w - 190, y + h - 34, color, seed, delay + 0.25)
         + "</g>"
     )
 
@@ -533,7 +533,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: a chat with MWG Recap: the order count in a bubble, then
-    savings and total spend widgets with pure-CSS ease-out count-up."""
+    a total spend widget with pure-CSS ease-out count-up."""
     body, defs = _wallpaper(
         ((0, "#e0f2fe"), (1, "#ede9fe")),
         ((800, 300, 360, "#c4b5fd"), (100, 1400, 380, "#a5f3fc")),
@@ -544,10 +544,8 @@ def build_spending_svg(
     sub_px = _fit(subtitle, fonts.black, 44, CARD_W - 90)
     bh = 0.74 * count_px + 150
     wy = 360 + bh + 60
-    defs += (
-        _sheen_clip("sh-w1", CARD_X, wy, CARD_W, 196, 44)
-        + _sheen_clip("sh-w2", CARD_X, wy + 220, CARD_W, 196, 44)
-    )
+    wh = 330
+    defs += _sheen_clip("sh-w1", CARD_X, wy, CARD_W, wh, 44)
     body.append(_status_bar(text, False))
     # chat header
     body.append(
@@ -581,14 +579,12 @@ def build_spending_svg(
         + _text(CARD_X + 44, 390 + 0.74 * count_px + 72, subtitle, sub_px,
                 INK),
     ))
-    body.append(_widget(wy, text.fill(text.savings_label),
-                        data.savings, GREEN, "%", fonts, 1.0,
-                        "save", "sh-w1"))
-    body.append(_widget(wy + 220, text.fill(text.spend_label),
+    # the total spend is the one widget: taller, with a bigger amount
+    body.append(_widget(wy, text.fill(text.spend_label),
                         data.total_spend, PINK, "đ", fonts,
-                        1.2, "spend", "sh-w2"))
+                        1.0, "spend", "sh-w1", h=wh, value_max=112))
     # typing indicator
-    ty = min(wy + 460, 1270)
+    ty = min(wy + wh + 44, 1270)
     dots = "".join(
         f'<g{_loop("ph-type", 1.2, 1.6 + i * 0.2)}>'
         f'<circle cx="{CARD_X + 46 + i * 34}" cy="{ty + 42}" r="10" '
