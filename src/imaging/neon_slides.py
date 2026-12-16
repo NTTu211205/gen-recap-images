@@ -5,7 +5,7 @@
 # pure-CSS count-up numerals underlined in neon. No 3D artwork.
 #   image_1  cover: neon orbits around the year, "Cùng MWG nhìn lại", an
 #            equalizer and a glass "BẮT ĐẦU NÀO" pill
-#   image_2  ease-out count-up order count, savings and total spend on glass
+#   image_2  ease-out count-up order count, total spend on a big glass
 #            cards with glowing neon progress bars
 #   image_3  stepped "0/6 -> n/6 chuỗi MWG", neon energy beams connecting 6
 #            glass tiles with sequential glow illumination and progress bar
@@ -465,32 +465,32 @@ def build_cover_svg(
 def _stat_card(y: float, color: str, glyph: str, label: str, amount: int,
                value_color: str, fonts: PosterFonts, delay: float,
                ratio: float, clip_id: str) -> list[str]:
-    x, w, h = 60, 780, 210
+    x, w, h = 60, 780, 280
     final_str = format_money(amount)
-    value_px = _fit(final_str, fonts.black, 74, w - 230, -0.02)
+    value_px = _fit(final_str, fonts.black, 100, w - 300, -0.02)
     steps = [format_money(v) for v in _count_up_values(amount)]
-    icx, icy = x + 100, y + h / 2 - 6
-    prog_x, prog_w = x + 186, w - 226
+    icx, icy = x + 118, y + h / 2 - 10
+    prog_x, prog_w = x + 226, w - 266
     fill_w = max(44.0, prog_w * min(1.0, max(0.12, ratio)))
     return [
         f'  <g class="in"{_anim("rc-rise", 0.6, delay)}>'
         + _glass(x, y, w, h, 40, "rgba(255,255,255,0.22)")
-        + f'<circle cx="{icx}" cy="{icy}" r="52" fill="none" '
-        f'stroke="{color}" stroke-width="4" filter="url(#glow)" />'
-        + _text(icx, icy + 17, glyph, 48, color, anchor="middle")
-        + _text(x + 190, y + 66, label, 26, SOFT, 600,
+        + f'<circle cx="{icx}" cy="{icy}" r="70" fill="none" '
+        f'stroke="{color}" stroke-width="5" filter="url(#glow)" />'
+        + _text(icx, icy + 23, glyph, 66, color, anchor="middle")
+        + _text(x + 230, y + 84, label, 32, SOFT, 600,
                 extra=' letter-spacing="3"')
-        + f'<rect x="{prog_x}" y="{y + 172}" width="{prog_w}" height="10" '
-        'rx="5" fill="rgba(255,255,255,0.09)" />'
-        + f'<rect class="prog" x="{prog_x}" y="{y + 172}" '
-        f'width="{fill_w:.1f}" height="10" rx="5" fill="{color}" '
+        + f'<rect x="{prog_x}" y="{y + 228}" width="{prog_w}" height="12" '
+        'rx="6" fill="rgba(255,255,255,0.09)" />'
+        + f'<rect class="prog" x="{prog_x}" y="{y + 228}" '
+        f'width="{fill_w:.1f}" height="12" rx="6" fill="{color}" '
         f'filter="url(#glow)"{_anim("nn-prog", 0.9, delay + 0.25, "ease-out")}'
         ' />'
         + "</g>",
         *_step_layers(
             steps,
             lambda s: _text(
-                x + 186, y + 142, s, value_px, value_color,
+                x + 226, y + 186, s, value_px, value_color,
                 extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
             ),
             delay + 0.12,
@@ -510,7 +510,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: pure-CSS ease-out count-up order count with magenta
-    underline, savings and total spend on glass cards with neon bars."""
+    underline, total spend on one big glass card with a neon bar."""
     body = _night(1)
     body.append(_header(icons_dir, text, fonts))
     title = text.fill(text.orders_title)
@@ -541,17 +541,11 @@ def build_spending_svg(
                             _fit(subtitle, fonts.black, 52, TEXT_W), WHITE,
                             0.8)
     # decorative orbit arc behind the cards
-    body.append(_neon_line("M-40 970 C200 860 700 860 940 970", CYAN,
+    body.append(_neon_line("M-40 1340 C200 1230 700 1230 940 1340", CYAN,
                            1.0, 2.5, 1.2, glow=False))
-    spend_base = max(1, data.total_spend)
-    sav_ratio = min(1.0, max(0.22, data.savings / spend_base * 3.0))
     body += _stat_card(
-        875, LIME, "%", text.fill(text.savings_label),
-        data.savings, LIME, fonts, 1.1, sav_ratio, "nn-sav-sh",
-    )
-    body += _stat_card(
-        1115, CYAN, "đ", text.fill(text.spend_label),
-        data.total_spend, WHITE, fonts, 1.3, 1.0, "nn-spd-sh",
+        930, CYAN, "đ", text.fill(text.spend_label),
+        data.total_spend, WHITE, fonts, 1.1, 1.0, "nn-spd-sh",
     )
     body.append(_footer(1))
     return _svg(width, height, body, _defs(), _css(fonts, (600, 900)))
