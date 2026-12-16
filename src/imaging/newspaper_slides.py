@@ -393,18 +393,19 @@ def build_cover_svg(
 
 
 def _table_row(y: float, label: str, raw_val: int, color: str,
-               fonts: PosterFonts, delay: float) -> str:
+               fonts: PosterFonts, delay: float,
+               max_px: float = 70) -> str:
     x0, x1 = LEFT + 30, RIGHT - 30
     label_w = _text_width(label, fonts.black, 26, 3)
     value = format_money(raw_val)
-    value_px = _fit(value, fonts.black, 70, x1 - x0, -0.02)
+    value_px = _fit(value, fonts.black, max_px, x1 - x0, -0.02)
     extra = f' letter-spacing="{-0.02 * value_px:.2f}"'
     return (
         _text(x0, y, label, 26, INK, extra=' letter-spacing="3"')
         + f'<path d="M{x0 + label_w + 14:.1f} {y - 7} H{x1}" stroke="{INK}" '
         'stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" />'
-        + _count_up(x1, y + 82, raw_val, format_money, value_px, color,
-                    delay, 0.75, anchor="end", extra=extra)
+        + _count_up(x1, y + 12 + value_px, raw_val, format_money, value_px,
+                    color, delay, 0.75, anchor="end", extra=extra)
     )
 
 
@@ -418,7 +419,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: the finance page: "Bạn đã chốt <count> giao dịch" as the
-    headline, savings and total spend in a boxed table."""
+    headline, the total spend in a boxed table."""
     body = _masthead(icons_dir, 1, text, fonts, "TÀI CHÍNH")
     body.append(_fade(_kicker(LEFT, 330, "CHI TIÊU", fonts), 0.35))
     title = text.fill(text.orders_title)
@@ -439,8 +440,8 @@ def build_spending_svg(
     ]
 
     # Boxed table
-    ty = count_base + 130
-    th = 470
+    ty = count_base + 150
+    th = 340
     head = "BẢNG CHI TIÊU"
     table = (
         f'<rect x="{LEFT + 1}" y="{ty + 1}" width="{WIDTH - 2}" '
@@ -452,11 +453,8 @@ def build_spending_svg(
                 extra=' letter-spacing="4"')
         + _text(RIGHT - 30, ty + 38, "ĐƠN VỊ: ĐỒNG", 20, PAPER, 600, "end",
                 ' letter-spacing="3"')
-        + _table_row(ty + 120, text.fill(text.savings_label),
-                     data.savings, RED, fonts, 1.1)
-        + _rule(LEFT + 30, RIGHT - 30, ty + 255, 2)
-        + _table_row(ty + 320, text.fill(text.spend_label),
-                     data.total_spend, INK, fonts, 1.35)
+        + _table_row(ty + 140, text.fill(text.spend_label),
+                     data.total_spend, INK, fonts, 1.2, max_px=120)
     )
     body.append(_wipe(table, 1.0, 0.8))
     cy = ty + th + 34
