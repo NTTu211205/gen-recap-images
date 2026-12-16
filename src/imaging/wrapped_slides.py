@@ -3,7 +3,7 @@
 # blobs, centred sentence-case type, huge stat numbers, white rounded cards
 # with soft shadows and twinkling 4-point sparkles. No 3D artwork.
 #   image_1  cover: "Cùng MWG nhìn lại", the year in yellow, a start pill
-#   image_2  the order count, then savings and total spend on tilted cards
+#   image_2  the order count, then total spend on a big tilted card
 #   image_3  "n/6 chuỗi MWG" and one pill row per chain, visited ones white
 #            with a check
 #   image_4  the most bought chain: logo card in a yellow glow, "#1" badge,
@@ -276,18 +276,18 @@ def build_cover_svg(
 def _stat_card(cy: float, rotation: float, tint: str, glyph: str,
                glyph_color: str, label: str, value: str, value_color: str,
                fonts: PosterFonts, delay: float) -> str:
-    w, h = 740, 196
-    value_px = _fit(value, fonts.black, 74, w - 250, -0.02)
+    w, h = 760, 270
+    value_px = _fit(value, fonts.black, 100, w - 290, -0.02)
     return (
         f'  <g transform="translate(450 {cy}) rotate({rotation})">'
         f'<g class="in"{_anim("rc-pop", 0.6, delay)}>'
         f'<rect x="{-w / 2}" y="{-h / 2}" width="{w}" height="{h}" rx="44" '
         f'fill="{WHITE}" filter="url(#soft)" />'
-        f'<circle cx="{-w / 2 + 104}" cy="0" r="58" fill="{tint}" />'
-        + _text(-w / 2 + 104, 18, glyph, 52, glyph_color, anchor="middle")
-        + _text(-w / 2 + 196, -26, label, 26, MUTED, 600,
+        f'<circle cx="{-w / 2 + 124}" cy="0" r="78" fill="{tint}" />'
+        + _text(-w / 2 + 124, 25, glyph, 72, glyph_color, anchor="middle")
+        + _text(-w / 2 + 240, -40, label, 32, MUTED, 600,
                 extra=' letter-spacing="2"')
-        + _text(-w / 2 + 192, 52, value, value_px, value_color,
+        + _text(-w / 2 + 236, 66, value, value_px, value_color,
                 extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
         + "</g></g>"
     )
@@ -303,7 +303,7 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: pastel cream to pink, the order count huge in violet,
-    savings and total spend on tilted white cards."""
+    total spend on one big tilted white card."""
     body, bg = _background(((0, "#fff3e0"), (1, "#ffd1e3")))
     defs = "\n".join((bg, _glow_defs(("#b9a4ff", YELLOW)), _SOFT_SHADOW))
     body += [
@@ -329,12 +329,8 @@ def build_spending_svg(
                             _fit(subtitle, fonts.black, 54, TEXT_W), INK,
                             0.7)
     body.append(_stat_card(
-        1010, -3, "#d4f7e5", "%", GREEN, text.fill(text.savings_label),
-        format_money(data.savings), GREEN, fonts, 1.0,
-    ))
-    body.append(_stat_card(
-        1250, 3, "#e6dcff", "đ", VIOLET, text.fill(text.spend_label),
-        format_money(data.total_spend), INK, fonts, 1.25,
+        1080, -3, "#e6dcff", "đ", VIOLET, text.fill(text.spend_label),
+        format_money(data.total_spend), INK, fonts, 1.0,
     ))
     body += [
         _sparkle(120, 560, 30, VIOLET, 0.8),
