@@ -102,8 +102,7 @@ _EXTRA_CSS = """
     0%, 100% { opacity: 1; }
   }
   @keyframes cm-hold {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
 """
 
