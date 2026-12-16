@@ -4,8 +4,8 @@
 # chunky type with an offset rust shadow. No 3D artwork.
 #   image_1  cover: "Cùng MWG nhìn lại", a rainbow over a sunburst, the
 #            year, a flowing stripe ribbon and the start pill
-#   image_2  the order count in a cream arch, savings and total spend on
-#            rust-bordered panels
+#   image_2  the order count in a cream arch, total spend on a
+#            rust-bordered panel
 #   image_3  "n/6 chuỗi MWG" pill and the 6 chain logo panels, the visited
 #            ones bordered in rust with an olive check
 #   image_4  the most bought chain: logo panel on a sunburst, "#1" badge,
@@ -416,13 +416,13 @@ def build_cover_svg(
 
 def _stat_panel(y: float, icon_color: str, glyph: str, label: str,
                 amount: int, value_color: str, fonts: PosterFonts,
-                delay: float) -> str:
-    x, w, h = 76, 748, 172
+                delay: float, h: float = 172, max_px: float = 72) -> str:
+    x, w = 76, 748
     final = format_money(amount)
-    value_px = _fit(final, fonts.black, 72, w - 220, -0.02)
+    value_px = _fit(final, fonts.black, max_px, w - 250, -0.02)
     vals = _countup_values(max(0, int(amount)), steps=6)
     frames = [
-        _text(x + 166, y + 136, format_money(v), value_px, value_color,
+        _text(x + 166, y + h - 36, format_money(v), value_px, value_color,
               extra=f' letter-spacing="{-0.02 * value_px:.2f}"')
         for v in vals
     ]
@@ -436,7 +436,7 @@ def _stat_panel(y: float, icon_color: str, glyph: str, label: str,
         + f'<circle cx="{x + 92}" cy="{y + h / 2}" r="42" fill="none" '
         f'stroke="{CREAM}" stroke-width="2" opacity="0.45" />'
         + _text(x + 92, y + h / 2 + 17, glyph, 48, CREAM, anchor="middle")
-        + _text(x + 170, y + 66, label, 26, CHOCOLATE, 600,
+        + _text(x + 170, y + h / 2 - 20, label, 26, CHOCOLATE, 600,
                 extra=' letter-spacing="3"')
         + _stepped_frames(frames, delay + 0.25, 0.7)
         + "</g>"
@@ -452,8 +452,8 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: mustard, the order count in a cream arch, savings and total
-    spend on rust-bordered panels, a stripe ribbon below."""
+    """Slide 2: mustard, the order count in a cream arch, total spend on
+    a rust-bordered panel, a stripe ribbon below."""
     body, defs = _background(MUSTARD, glow="#ffe08a", cy="34%")
     body.append(_sunburst(450, 520, 300, 470, "#f7bd4a", 22, 34, 1, 0.1))
     body += _header(icons_dir, text, 1, fonts, light=True)
@@ -501,12 +501,8 @@ def build_spending_svg(
         + "</g>"
     )
     body.append(_stat_panel(
-        860, OLIVE, "%", text.fill(text.savings_label),
-        data.savings, OLIVE, fonts, 0.95,
-    ))
-    body.append(_stat_panel(
-        1070, ORANGE, "đ", text.fill(text.spend_label),
-        data.total_spend, RUST, fonts, 1.15,
+        900, ORANGE, "đ", text.fill(text.spend_label),
+        data.total_spend, RUST, fonts, 0.95, h=250, max_px=96,
     ))
     body.append(_ribbon(1340, (CHOCOLATE, RUST, ORANGE, CREAM), 1.3))
     body.append(_daisy(800, 1490, 46, CREAM, ORANGE, 1.6))
