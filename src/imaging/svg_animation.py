@@ -1,7 +1,7 @@
 # Generate the 5 self-contained animated SVG recap slides with pure CSS.
 # Zero JavaScript is used so animations run natively inside <img src="...">:
 # - Slide 1 (image_1): Intro with floating 3D shopping icons + bottom CTA card.
-# - Slide 2 (image_2): "3 lá bài của năm {year}" with 3 tilted stat cards.
+# - Slide 2 (image_2): "2 lá bài của năm {year}" with 2 tilted stat cards.
 # - Slide 3 (image_3): "Chuyến xe mua sắm đi qua những đâu?" 7-chain road map.
 # - Slide 4 (image_4): Bento grid showing top chain, orders, and categories.
 # - Slide 5 (image_5): Happy New Year outro with Tet goat, festive ring & card.
@@ -774,7 +774,7 @@ def build_intro_svg(
 
 
 # =========================================================================
-# SLIDE 2 (image_2): "3 lá bài của năm {year}"
+# SLIDE 2 (image_2): "2 lá bài của năm {year}"
 # =========================================================================
 def build_summary_svg(
     *,
@@ -791,12 +791,14 @@ def build_summary_svg(
     total_savings: str = "20.000",
     include_stars: bool = True,
 ) -> str:
-    """Slide 2: Pastel pink summary with 3 tilted cards & count-up metrics."""
+    """Slide 2: Pastel pink summary with 2 tilted cards & count-up metrics.
+
+    ``total_savings`` is accepted for compatibility but not rendered.
+    """
     css = _shared_css(title_font_path, subtitle_font_path)
 
     txn_size = _fit_font_size(transaction_count, 58.0, 350.0)
     spend_size = _fit_font_size(f"{total_spend}đ", 54.0, 380.0)
-    save_size = _fit_font_size(f"{total_savings}đ", 54.0, 380.0)
 
     txn_svg = _render_countup_text(
         elem_id="txn-val",
@@ -820,18 +822,6 @@ def build_summary_svg(
         start_delay=0.55,
         total_duration=1.20,
     )
-    save_svg = _render_countup_text(
-        elem_id="save-val",
-        raw_value=total_savings,
-        suffix="đ",
-        x=-194,
-        y=36,
-        font_size=save_size,
-        fill="#0F9D58",
-        start_delay=0.80,
-        total_duration=1.10,
-    )
-
     body = f"""
   <defs>
     <linearGradient id="s2-bg" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -848,13 +838,14 @@ def build_summary_svg(
   <rect width="{_VB_W}" height="{_VB_H}" fill="url(#s2-glow)"/>
   {_mwg_pill_badge(icons_dir)}
   <text x="48" y="186" font-size="54" font-weight="800"
-        fill="#1D2246">3 lá bài</text>
+        fill="#1D2246">2 lá bài</text>
   <text x="48" y="242" font-size="54" font-weight="800"
         fill="#1D2246">của năm {_esc(year)}</text>
 
   <!-- Card 1: Giao dịch -->
   <g class="card-rise" style="animation-delay:0.12s">
-    <g transform="translate(274, 456) rotate(-5.2)" filter="url(#card-shadow)">
+    <g transform="translate(316, 560) rotate(-5.2) scale(1.18)"
+       filter="url(#card-shadow)">
       <rect x="-228" y="-82" width="456" height="174" rx="44" fill="#ECEAF2"/>
       <rect x="-228" y="-88" width="456" height="170" rx="44" fill="#FFFFFF"/>
       <text x="-194" y="-32" font-size="24" font-weight="700"
@@ -866,25 +857,14 @@ def build_summary_svg(
 
   <!-- Card 2: Tổng chi tiêu -->
   <g class="card-rise" style="animation-delay:0.32s">
-    <g transform="translate(446, 696) rotate(4.2)" filter="url(#card-shadow)">
+    <g transform="translate(392, 868) rotate(4.2) scale(1.18)"
+       filter="url(#card-shadow)">
       <rect x="-228" y="-82" width="456" height="174" rx="44" fill="#F0E7B2"/>
       <rect x="-228" y="-88" width="456" height="170" rx="44" fill="#FFF8D2"/>
       <text x="-194" y="-32" font-size="24" font-weight="700"
             fill="#7D86A0">Tổng chi tiêu</text>
       {spend_svg}
       {_icon_shopping_bag(178, -80, 0.78, -2, "float-sm")}
-    </g>
-  </g>
-
-  <!-- Card 3: Tiết kiệm -->
-  <g class="card-rise" style="animation-delay:0.52s">
-    <g transform="translate(288, 938) rotate(-2.8)" filter="url(#card-shadow)">
-      <rect x="-228" y="-82" width="456" height="174" rx="44" fill="#C4E8D5"/>
-      <rect x="-228" y="-88" width="456" height="170" rx="44" fill="#DFF7EA"/>
-      <text x="-194" y="-32" font-size="24" font-weight="700"
-            fill="#7D86A0">Tiết kiệm</text>
-      {save_svg}
-      {_icon_coin_d(172, -80, 0.92, 5, "float-sm")}
     </g>
   </g>
 
