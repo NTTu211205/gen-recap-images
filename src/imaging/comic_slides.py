@@ -4,7 +4,7 @@
 # and caption boxes for the copy, and action lines. No 3D artwork.
 #   image_1  cover: "Cùng MWG nhìn lại" in a balloon, the year on a red
 #            burst, a "BẮT ĐẦU NÀO" balloon with an arrow
-#   image_2  the order count on a burst, savings and total spend panels
+#   image_2  the order count on a burst and a total spend panel
 #   image_3  "n/6" on a burst and one panel per chain: visited chains in
 #            colour with a check burst, the others grey
 #   image_4  the most bought chain's logo on a white card in an action
@@ -428,9 +428,10 @@ def build_cover_svg(
 
 
 def _amount_panel(label: str, raw_value: int, color: str, fonts: PosterFonts,
-                  top: float, delay: float, glyph: str) -> list[str]:
+                  top: float, delay: float, glyph: str,
+                  max_px: float = 104) -> list[str]:
     value = format_money(raw_value)
-    value_px = _fit(value, fonts.black, 104, 590, -0.02)
+    value_px = _fit(value, fonts.black, max_px, 640, -0.02)
     return [
         _caption(60, top, label, 30, fonts, WHITE, -2),
         _burst(780, top + 70, 74, YELLOW if color != YELLOW else RED,
@@ -454,42 +455,38 @@ def build_spending_svg(
     data: SpendingData,
     text: SlideText = SlideText(),
 ) -> str:
-    """Slide 2: the order count on a cyan burst, savings and total spend
-    in their own panels."""
+    """Slide 2: the order count on a cyan burst and the total spend in its
+    own panel."""
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
     count = format_count(data.order_count)
-    count_px = _fit(count, fonts.black, 230, 600, -0.03)
+    count_px = _fit(count, fonts.black, 260, 600, -0.03)
 
     body: list[str] = []
-    body += _panel("p1", ((GUTTER, GUTTER), (EDGE, GUTTER), (EDGE, 760),
-                          (GUTTER, 820)), YELLOW, 0.0, [
-        _speed_lines(450, 480, 260, step_deg=11.25, delay=0.5,
+    body += _panel("p1", ((GUTTER, GUTTER), (EDGE, GUTTER), (EDGE, 930),
+                          (GUTTER, 1000)), YELLOW, 0.0, [
+        _speed_lines(450, 560, 280, step_deg=11.25, delay=0.5,
                      color=WHITE, width=4),
         _header(icons_dir, text, 1, fonts),
         _caption(60, 168, title, 40, fonts, WHITE, -3),
-        _burst(450, 480, 286, WHITE, 0.35, spikes=18),
-        _burst(450, 480, 260, CYAN, 0.42, spikes=18),
-        _comic_star(135, 420, 28, RED, 0.65),
-        _comic_star(770, 560, 30, WHITE, 0.75),
+        _burst(450, 560, 316, WHITE, 0.35, spikes=18),
+        _burst(450, 560, 290, CYAN, 0.42, spikes=18),
+        _comic_star(130, 480, 28, RED, 0.65),
+        _comic_star(775, 660, 30, WHITE, 0.75),
         f'<g class="in"{_anim("rc-pop", 0.55, 0.55)}>'
-        + _count_up_outlined(450, 480 + 0.36 * count_px, data.order_count,
+        + _count_up_outlined(450, 560 + 0.36 * count_px, data.order_count,
                              format_count, count_px, WHITE, 0.6, 0.85,
                              tracking=-0.03)
         + "</g>",
         f'<g class="in"{_anim("rc-rise", 0.45, 0.85)}>'
         + _caption(450 - (_text_width(subtitle, fonts.black, 40) + 52) / 2,
-                   660, subtitle, 40, fonts, WHITE, 2)
+                   790, subtitle, 40, fonts, WHITE, 2)
         + "</g>",
     ])
-    body += _panel("p2", ((GUTTER, 840), (EDGE, 780), (EDGE, 1180),
-                          (GUTTER, 1210)), CYAN, 0.3, _amount_panel(
-        text.fill(text.savings_label), data.savings, CYAN,
-        fonts, 850, 0.6, "%"))
-    body += _panel("p3", ((GUTTER, 1230), (EDGE, 1200), (EDGE, BOTTOM),
-                          (GUTTER, BOTTOM)), RED, 0.5, _amount_panel(
+    body += _panel("p3", ((GUTTER, 1020), (EDGE, 950), (EDGE, BOTTOM),
+                          (GUTTER, BOTTOM)), RED, 0.4, _amount_panel(
         text.fill(text.spend_label), data.total_spend, RED,
-        fonts, 1250, 0.8, "đ"))
+        fonts, 1180, 0.7, "đ", max_px=132))
     defs = _dot_defs((YELLOW, CYAN, RED))
     return _page(body, defs, width, height, fonts)
 
