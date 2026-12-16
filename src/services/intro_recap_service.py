@@ -74,7 +74,7 @@ GIF_SLIDE_SPEED: dict[str, float] = {}
 # Slides built only from .env text (no customer data): identical for every
 # customer, so the GIF renderer captures them once and reuses the frames.
 GIF_STATIC_SLIDES = frozenset({"image_1", "image_5"})
-_GIF_CACHE_VERSION = "infographic-recap-v16"
+_GIF_CACHE_VERSION = "infographic-recap-v16-nosave"
 
 
 @dataclass(frozen=True)

@@ -5,8 +5,8 @@
 # from the customer's numbers. No 3D artwork.
 #   image_1  cover: "Cùng MWG nhìn lại", the year in blue, a 12-month
 #            timeline card with drawn trendline and a "BẮT ĐẦU NÀO" button
-#   image_2  pure-CSS count-up KPI card with live sparkline, savings and
-#            total spend tiles with mini sparklines, and a stacked bar
+#   image_2  pure-CSS count-up KPI card with live sparkline and a big
+#            total spend tile with its own sparkline
 #   image_3  stepped "0/6 -> n/6 chuỗi MWG" with a 6-segment meter,
 #            animated node connections and sequential badge checkmarks
 #   image_4  elevated podium chart with glossy sweep: the #1 column
@@ -269,16 +269,6 @@ def _rise(delay: float, content: str) -> str:
     return f'  <g class="in"{_anim("rc-rise", 0.55, delay)}>{content}</g>'
 
 
-def _percent(part: int, total: int) -> str:
-    """part / total as "25%" (one decimal under 10%, "0%" for no total)."""
-    if total <= 0 or part <= 0:
-        return "0%"
-    value = part * 100 / total
-    if value >= 10 or value == int(value):
-        return f"{round(value)}%"
-    return f"{value:.1f}%".replace(".", ",")
-
-
 def _check(cx: float, cy: float, r: float = 22, delay: float = 1.0) -> str:
     return (
         f'<circle cx="{cx:g}" cy="{cy:g}" r="{r + 6:g}" fill="none" '
@@ -442,26 +432,27 @@ def build_cover_svg(
 def _kpi_tile(y: float, dot: str, label: str, amount: int, color: str,
               fonts: PosterFonts, delay: float, spark: Sequence[float],
               clip_id: str) -> list[str]:
-    h = 190
+    h = 520
     final_str = format_money(amount)
-    value_px = _fit(final_str, fonts.black, 66, INNER_W - 220, -0.02)
+    value_px = _fit(final_str, fonts.black, 104, INNER_W - 76, -0.02)
     steps = [format_money(v) for v in _count_up_values(amount)]
     return [
         _rise(delay, (
             _card(LEFT, y, INNER_W, h, 24)
-            + f'<circle cx="{LEFT + 48}" cy="{y + 50}" r="9" fill="{dot}" />'
-            + _label(LEFT + 70, y + 58, label)
+            + f'<circle cx="{LEFT + 50}" cy="{y + 62}" r="11" fill="{dot}" />'
+            + _label(LEFT + 76, y + 72, label, size=30)
         )),
         *_step_layers(
             steps,
             lambda s: _text(
-                LEFT + 38, y + 146, s, value_px, color,
+                LEFT + 38, y + h - 56, s, value_px, color,
                 extra=f' letter-spacing="{-0.02 * value_px:.2f}"',
             ),
             delay + 0.12,
             0.78,
         ),
-        *_sparkline(RIGHT - 180, y + 48, 136, 94, spark, dot, delay + 0.35),
+        *_sparkline(LEFT + 40, y + 120, INNER_W - 80, 220, spark, dot,
+                    delay + 0.35),
         *_gloss_sweep(LEFT, y, INNER_W, h, 24, clip_id, delay + 1.0),
     ]
 
@@ -476,12 +467,11 @@ def build_spending_svg(
     text: SlideText = SlideText(),
 ) -> str:
     """Slide 2: pure-CSS count-up order count KPI with live sparkline,
-    savings and total spend tiles, and a stacked bar of paid vs saved."""
+    then one big total spend tile with its own sparkline."""
     body = _background(icons_dir, text, 1, fonts)
     title = text.fill(text.orders_title)
     subtitle = text.fill(text.orders_subtitle)
     count = format_count(data.order_count)
-    savings_label = text.fill(text.savings_label)
     spend_label = text.fill(text.spend_label)
 
     body.append(_rise(0.2, _text(
@@ -489,8 +479,8 @@ def build_spending_svg(
         extra=' letter-spacing="-1"',
     )))
     # Order count KPI with pure-CSS ease-out count-up and live sparkline
-    top, h = 290, 360
-    count_px = _fit(count, fonts.black, 220, INNER_W - 80, -0.04)
+    top, h = 290, 560
+    count_px = _fit(count, fonts.black, 300, INNER_W - 80, -0.04)
     count_steps = [format_count(v) for v in _count_up_values(data.order_count)]
     body.append(_rise(0.35, _card(LEFT, top, INNER_W, h)))
     body += _sparkline(RIGHT - 210, top + 42, 164, 72,
@@ -498,7 +488,7 @@ def build_spending_svg(
     body += _step_layers(
         count_steps,
         lambda s: _text(
-            LEFT + 34, top + 40 + 0.74 * count_px, s, count_px, BLUE,
+            LEFT + 34, top + 90 + 0.74 * count_px, s, count_px, BLUE,
             extra=f' letter-spacing="{-0.04 * count_px:.2f}"',
         ),
         0.45,
@@ -510,64 +500,9 @@ def build_spending_svg(
     )))
 
     body += _kpi_tile(
-        top + h + 30, TEAL, savings_label, data.savings, TEAL, fonts, 0.9,
-        (0.25, 0.5, 0.42, 0.72, 0.88, 1.0), "ig-sav-gl",
+        top + h + 40, BLUE, spend_label, data.total_spend, SLATE,
+        fonts, 0.9, (0.3, 0.48, 0.64, 0.58, 0.82, 1.0), "ig-spd-gl",
     )
-    body += _kpi_tile(
-        top + h + 30 + 190 + 28, BLUE, spend_label, data.total_spend, SLATE,
-        fonts, 1.05, (0.3, 0.48, 0.64, 0.58, 0.82, 1.0), "ig-spd-gl",
-    )
-
-    # Stacked bar: paid (blue) vs saved (teal) out of the full value
-    ctop, ch = top + h + 30 + 2 * (190 + 28), 290
-    whole = max(0, data.total_spend) + max(0, data.savings)
-    bar_x, bar_w, bar_y, bar_h = LEFT + 40, INNER_W - 80, ctop + 70, 52
-    paid_w = bar_w * data.total_spend / whole if whole else 0
-    saved_w = bar_w - paid_w if whole else 0
-    bar = [
-        _card(LEFT, ctop, INNER_W, ch),
-        f'<rect x="{bar_x}" y="{bar_y}" width="{bar_w}" height="{bar_h}" '
-        f'rx="{bar_h / 2}" fill="{TRACK}" />',
-    ]
-    body.append(_rise(1.2, "".join(bar)))
-    clip = (
-        '  <clipPath id="bar-clip">'
-        f'<rect x="{bar_x}" y="{bar_y}" width="{bar_w}" height="{bar_h}" '
-        f'rx="{bar_h / 2}" /></clipPath>'
-    )
-    fills = []
-    if paid_w > 0:
-        fills.append(
-            f'<rect x="{bar_x}" y="{bar_y}" width="{paid_w:.1f}" '
-            f'height="{bar_h}" fill="{BLUE}" />'
-        )
-    if saved_w > 0:
-        fills.append(
-            f'<rect x="{bar_x + paid_w:.1f}" y="{bar_y}" '
-            f'width="{saved_w:.1f}" height="{bar_h}" fill="{TEAL}" />'
-        )
-    body += [
-        clip,
-        '  <g clip-path="url(#bar-clip)">'
-        f'<g class="left"{_anim("ig-grow", 0.9, 1.4, "ease-out")}>'
-        + "".join(fills) + "</g></g>",
-    ]
-    # Legend with shares
-    legend_y = bar_y + bar_h + 78
-    paid_pct = _percent(data.total_spend, whole)
-    saved_pct = _percent(data.savings, whole)
-    half = bar_x + bar_w / 2 + 10
-    body.append(_rise(1.7, (
-        f'<rect x="{bar_x}" y="{legend_y - 20}" width="22" height="22" '
-        f'rx="6" fill="{BLUE}" />'
-        + _label(bar_x + 34, legend_y, spend_label, SLATE, size=20)
-        + _text(half - 30, legend_y + 2, paid_pct, 30, BLUE, anchor="end")
-        + f'<rect x="{half}" y="{legend_y - 20}" width="22" height="22" '
-        f'rx="6" fill="{TEAL}" />'
-        + _label(half + 34, legend_y, savings_label, SLATE, size=20)
-        + _text(RIGHT - 40, legend_y + 2, saved_pct, 30, TEAL,
-                anchor="end")
-    )))
     return _svg(width, height, body, _DEFS, _css(fonts))
 
 
