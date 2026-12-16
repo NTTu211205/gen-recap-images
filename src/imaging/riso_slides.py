@@ -101,12 +101,14 @@ _EXTRA_CSS = """
     to { stroke-dashoffset: 0; }
   }
   @keyframes rs-tick {
-    0% { opacity: 1; }
-    100% { opacity: 0; }
+    0%, 100% { opacity: 1; }
   }
+  /* count-up frames: hidden unless their own animation runs, so a
+     finished frame never stays visible in <img> SVGs */
+  [style*="rs-tick "] { opacity: 0; animation-fill-mode: none !important; }
+  [style*="rs-hold "] { opacity: 0; }
   @keyframes rs-hold {
-    0% { opacity: 1; }
-    100% { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
 """
 
