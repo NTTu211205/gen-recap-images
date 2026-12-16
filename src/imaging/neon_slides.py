@@ -119,9 +119,12 @@ _EXTRA_CSS = """
     to { transform: scaleX(1); }
   }
   @keyframes nn-tick {
-    0% { opacity: 1; }
-    100% { opacity: 0; }
+    0%, 100% { opacity: 1; }
   }
+  /* count-up frames: hidden unless their own animation runs, so a
+     finished frame never stays visible in <img> SVGs */
+  [style*="nn-tick "] { opacity: 0; animation-fill-mode: none !important; }
+  [style*="nn-hold "] { opacity: 0; }
   @keyframes nn-hold {
     0% { opacity: 1; }
     100% { opacity: 1; }
