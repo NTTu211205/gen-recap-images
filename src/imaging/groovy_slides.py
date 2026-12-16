@@ -99,8 +99,7 @@ _EXTRA_CSS = """
     100% { opacity: 0; }
   }
   @keyframes gv-step-hold {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    0%, 100% { opacity: 1; }
   }
 """
 
